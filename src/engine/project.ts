@@ -89,10 +89,6 @@ export function secondsToTicks(seconds: number): number {
   return Math.round(seconds * STUDIO.TICKS_PER_SECOND);
 }
 
-export function ticksToSeconds(ticks: number): number {
-  return ticks / STUDIO.TICKS_PER_SECOND;
-}
-
 function clampStars(stars: number): number {
   return Math.max(STUDIO.STARS_MIN, Math.min(STUDIO.STARS_MAX, Math.round(stars)));
 }
@@ -138,10 +134,6 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
     log: [],
     review: null,
   };
-}
-
-export function isOver(p: Project): boolean {
-  return p.review !== null;
 }
 
 export function isFree(e: Employee): boolean {
@@ -236,14 +228,4 @@ function finish(p: Project): void {
     offSkill: done.filter((t) => !t.onSkill).length,
     unfinished: p.tasks.length - done.length,
   };
-}
-
-/** كم باقي من الوقت (0..1) لحلقة الوقت. */
-export function timeLeftFraction(p: Project): number {
-  return Math.max(0, 1 - p.tick / p.totalTicks);
-}
-
-/** كم خلّص الموظف من مهمته الحالية (0..1) لحلقة الشغل. */
-export function workFraction(e: Employee): number {
-  return e.taskId === null || e.workNeeded === 0 ? 0 : Math.min(1, e.workDone / e.workNeeded);
 }

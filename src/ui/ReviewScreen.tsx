@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
 import { feel } from './feel';
 import { Box } from './GameBox';
@@ -66,14 +67,14 @@ function CriticCard({ index, score, width, onFlip }: { index: number; score: num
 
   const h = Math.round(width * 1.35);
   const rotate = wobble.interpolate({ inputRange: [-1, 1], outputRange: ['-4deg', '4deg'] });
-  const good = score >= 8;
+  const good = score >= STUDIO.HIT_AVERAGE;
   return (
     // تنقلب أول ما يلمسها الإصبع (نظام اللمس مباشرة، بدون تأخير): أسرع إحساساً، وما تعتمد
     // على «click» اللي متصفح الجوال أحياناً ما يرسله لو كان الإصبع يسحب لحظة انتهاء الوقت.
     <View
       testID={`critic-${index}`}
       accessibilityRole="button"
-      accessibilityLabel={open ? `ناقد: ${score} من 10` : 'ورقة ناقد مقلوبة'}
+      accessibilityLabel={open ? `ناقد: ${score} من ${STUDIO.SCORE_MAX}` : 'ورقة ناقد مقلوبة'}
       onStartShouldSetResponder={() => true}
       onResponderGrant={press}
     >
@@ -93,7 +94,7 @@ function CriticCard({ index, score, width, onFlip }: { index: number; score: num
             </View>
             <View style={styles.cardBody}>
               <Text style={[styles.score, { fontSize: Math.round(width * 0.58), lineHeight: Math.round(width * 0.78) }]}>{score}</Text>
-              <Text style={styles.outOf}>من 10</Text>
+              <Text style={styles.outOf}>من {STUDIO.SCORE_MAX}</Text>
             </View>
           </>
         ) : (
