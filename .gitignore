@@ -40,3 +40,5 @@ yarn-error.*
 /ios
 /android
 prototype/dist/
+# نسخة الويب (npm run web:build)
+dist-web/
