@@ -1,6 +1,7 @@
 import { memo, useRef } from 'react';
 import { PanResponder, StyleSheet, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
+import { fingerMoved, startFinger, trackFinger, type Finger } from './finger';
 import { SkillIcon } from './icons';
 import { COLORS, HARD_SHADOW, LINE, SKILL_COLOR, SKILL_INK, SKILL_NAME, hardShadow } from './theme';
 
@@ -58,6 +59,8 @@ function TaskTileBase(props: Props) {
   const latest = useRef(props);
   latest.current = props;
   const viewRef = useRef<HostInstance>(null);
+  /** الإصبع اللي مسك المهمة (مو متوسط كل الأصابع: إصبع ثاني على الشاشة ما يحرّكها). */
+  const finger = useRef<Finger | null>(null);
 
   const responder = useRef(
     PanResponder.create({
@@ -65,13 +68,27 @@ function TaskTileBase(props: Props) {
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
-      onPanResponderGrant: () => latest.current.onGrab(latest.current.taskId, viewRef.current),
-      onPanResponderMove: (_e, g) => latest.current.onMove(g.dx, g.dy, g.moveX, g.moveY),
-      onPanResponderRelease: (_e, g) => {
-        const moved = Math.abs(g.dx) + Math.abs(g.dy) > 4;
-        latest.current.onDrop(latest.current.taskId, g.moveX, g.moveY, moved);
+      onPanResponderGrant: (e) => {
+        finger.current = startFinger(e.nativeEvent);
+        latest.current.onGrab(latest.current.taskId, viewRef.current);
       },
-      onPanResponderTerminate: () => latest.current.onDrop(latest.current.taskId, 0, 0, false),
+      onPanResponderMove: (e) => {
+        const f = finger.current;
+        if (!f) return;
+        trackFinger(f, e.nativeEvent);
+        latest.current.onMove(f.x - f.startX, f.y - f.startY, f.x, f.y);
+      },
+      onPanResponderRelease: (e) => {
+        const f = finger.current;
+        finger.current = null;
+        if (!f) return;
+        trackFinger(f, e.nativeEvent);
+        latest.current.onDrop(latest.current.taskId, f.x, f.y, fingerMoved(f));
+      },
+      onPanResponderTerminate: () => {
+        finger.current = null;
+        latest.current.onDrop(latest.current.taskId, 0, 0, false);
+      },
     }),
   ).current;
 

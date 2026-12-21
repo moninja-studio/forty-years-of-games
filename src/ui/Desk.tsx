@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { FEMALE_NAMES } from '../data/names';
 import type { Employee, Skill } from '../engine/project';
 import { SkillIcon, Stars } from './icons';
 import { Ring } from './Ring';
@@ -66,7 +67,7 @@ function DeskBase({ runner, employee, workingOn, width, shake, pop, ripple, drag
     <Animated.View
       ref={viewRef}
       testID={`desk-${employee.id}`}
-      accessibilityLabel={`${employee.name}، ${SKILL_NAME[skill].person}`}
+      accessibilityLabel={`${employee.name}، ${FEMALE_NAMES.includes(employee.name) ? SKILL_NAME[skill].personF : SKILL_NAME[skill].person}`}
       aria-busy={busy}
       onLayout={() => onView(employee.id, viewRef.current)}
       style={[

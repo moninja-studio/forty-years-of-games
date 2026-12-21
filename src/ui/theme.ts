@@ -56,9 +56,9 @@ export const SKILL_INK: Record<Skill, string> = {
   art: PALETTE.ink,
 };
 
-export const SKILL_NAME: Record<Skill, { task: string; person: string }> = {
-  code: { task: 'برمجة', person: 'مبرمج' },
-  art: { task: 'رسم', person: 'رسّام' },
+export const SKILL_NAME: Record<Skill, { task: string; person: string; personF: string }> = {
+  code: { task: 'برمجة', person: 'مبرمج', personF: 'مبرمجة' },
+  art: { task: 'رسم', person: 'رسّام', personF: 'رسّامة' },
 };
 
 /**
