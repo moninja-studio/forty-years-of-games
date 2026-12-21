@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Animated, Easing, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { isFree, type Skill, type Task } from '../engine/project';
-import { Desk } from './Desk';
+import { DESK_PAD_TOP, DESK_RING, Desk } from './Desk';
 import { DragHint, type Point } from './DragHint';
+import { feel } from './feel';
 import { GameBoxWithTime } from './GameBox';
+import { Awning } from './icons';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { TaskSquare, TaskTile } from './TaskTile';
-import { COLORS, MIN_TOUCH, USE_NATIVE_DRIVER } from './theme';
+import { AWNING_H, COLORS, MIN_TOUCH, MOTION, SKILL_COLOR, USE_NATIVE_DRIVER } from './theme';
 
 interface Rect {
   x: number;
@@ -24,6 +26,15 @@ interface Drag {
   size: number;
 }
 
+/** مهمة خلصت وتطير من الموظف لخانتها في الشريط. */
+interface Flight {
+  taskId: number;
+  skill: Skill;
+  from: Point;
+  to: Rect;
+  t: Animated.Value;
+}
+
 interface Props {
   runner: ProjectRunner;
   /** ترتيب وصول المهام للصندوق (يتعبى هنا، والتقييم يقراه). */
@@ -36,22 +47,25 @@ interface Props {
 
 const DROP_SLOP = 8;
 const TASK_COLS = 5;
+/** حجم المربع داخل دائرة الموظف (منه تبدأ الطيارة). */
+const HELD = 30;
 
 export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: Props) {
-  useRunnerVersion(runner);
+  const version = useRunnerVersion(runner);
   const p = runner.project;
   const { width, height } = useWindowDimensions();
   const W = Math.min(width, 480);
 
-  // أحجام بسيطة تتكيف مع الشاشة
-  const ringSize = Math.round(Math.min(W * 0.56, height * 0.3, 230));
+  // أحجام تتكيف مع الشاشة (أصغرها 320×568)
+  const pad = W < 360 ? 12 : 16;
+  const gap = W < 360 ? 8 : 10;
+  const ringSize = Math.round(Math.min(W * 0.64, height * 0.32, 260));
   const boxSize = Math.round(ringSize * 0.6);
-  const tile = Math.max(MIN_TOUCH + 4, Math.min(64, Math.floor((W - 32 - 10 * (TASK_COLS - 1)) / TASK_COLS)));
-  const deskW = Math.floor((W - 32 - 2 * 10) / 3);
+  const tile = Math.max(MIN_TOUCH + 2, Math.min(64, Math.floor((W - 2 * pad - gap * (TASK_COLS - 1)) / TASK_COLS)));
+  const deskW = Math.floor((W - 2 * pad - 2 * 10) / 3);
 
   // ترتيب وصول المهام للصندوق
   for (const t of p.tasks) if (t.status === 'done' && !order.includes(t.id)) order.push(t.id);
-  const done = order.map((id) => p.tasks[id]);
 
   // ----- القياسات (إحداثيات النافذة) -----
   const [layoutRev, setLayoutRev] = useState(0);
@@ -61,6 +75,7 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
   const deskRects = useRef<(Rect | undefined)[]>([]);
   const tileViews = useRef<(HostInstance | null)[]>([]);
   const tileRects = useRef<(Rect | undefined)[]>([]);
+  const slotViews = useRef<(HostInstance | null)[]>([]);
 
   /** يحفظ القياس، ويعيد الرسم إذا تغيّر (عشان اليد المتحركة تلقى مكانها). */
   const store = useCallback((list: (Rect | undefined)[], id: number, r: Rect) => {
@@ -96,15 +111,15 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
     },
     [store],
   );
+  const onSlotView = useCallback((index: number, view: HostInstance | null) => {
+    slotViews.current[index] = view;
+  }, []);
 
-  // ----- السحب -----
-  const pan = useRef(new Animated.ValueXY()).current;
-  const [drag, setDrag] = useState<Drag | null>(null);
-  /** المهمة اللي تحت الإصبع الحين (أو null). */
-  const grabbed = useRef<number | null>(null);
-  const shakes = useRef(p.employees.map(() => new Animated.Value(0))).current;
-  const hintOn = useRef(showHint);
-  const [hintVisible, setHintVisible] = useState(showHint);
+  // ----- ردود فعل الموظفين (هز، نبضة، موجة) -----
+  const n = p.employees.length;
+  const shakes = useRef(Array.from({ length: n }, () => new Animated.Value(0))).current;
+  const pops = useRef(Array.from({ length: n }, () => new Animated.Value(1))).current;
+  const ripples = useRef(Array.from({ length: n }, () => new Animated.Value(0))).current;
 
   const shake = useCallback(
     (id: number) => {
@@ -115,12 +130,53 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
     [shakes],
   );
 
+  /** قبول السحبة: المطابق ينضغط ويطلع موجة بلونه، وغير المطابق نبضة صغيرة بس. */
+  const accept = useCallback(
+    (id: number, match: boolean) => {
+      pops[id].setValue(match ? 0.82 : 0.92);
+      Animated.spring(pops[id], { toValue: 1, speed: 28, bounciness: match ? 16 : 6, useNativeDriver: USE_NATIVE_DRIVER }).start();
+      if (match) {
+        ripples[id].setValue(0);
+        Animated.timing(ripples[id], { toValue: 1, duration: MOTION.accept, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }).start();
+      }
+    },
+    [pops, ripples],
+  );
+
+  /** الموظف سلّم المهمة: نطة صغيرة «خلصت!». */
+  const hop = useCallback(
+    (id: number) => {
+      Animated.sequence([
+        Animated.timing(pops[id], { toValue: 1.12, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+        Animated.spring(pops[id], { toValue: 1, speed: 24, bounciness: 10, useNativeDriver: USE_NATIVE_DRIVER }),
+      ]).start();
+    },
+    [pops],
+  );
+
+  // ----- السحب -----
+  const pan = useRef(new Animated.ValueXY()).current;
+  const [drag, setDrag] = useState<Drag | null>(null);
+  /** المهمة اللي تحت الإصبع الحين (أو null). */
+  const grabbed = useRef<number | null>(null);
+  const hintOn = useRef(showHint);
+  const [hintVisible, setHintVisible] = useState(showHint);
+  const [hover, setHover] = useState<number | null>(null);
+  const hoverRef = useRef<number | null>(null);
+
+  const setHovered = useCallback((desk: number | null) => {
+    if (hoverRef.current === desk) return;
+    hoverRef.current = desk;
+    setHover(desk);
+  }, []);
+
   const onGrab = useCallback(
     (taskId: number, view: HostInstance | null) => {
       if (runner.project.review) return;
       pan.stopAnimation(); // لو مربع سابق راجع لمكانه، يوصل فوراً
       grabbed.current = taskId;
       pan.setValue({ x: 0, y: 0 });
+      setHovered(null);
       measureRoot();
       runner.project.employees.forEach((e) => measureDesk(e.id));
       const skill = runner.project.tasks[taskId].skill;
@@ -128,15 +184,14 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
         setDrag(null);
         return;
       }
+      feel.pick();
       view.measureInWindow((x, y, w) => {
         if (grabbed.current !== taskId) return; // انفلت قبل القياس
         setDrag({ taskId, skill, x: x - rootPos.current.x, y: y - rootPos.current.y, size: w });
       });
     },
-    [measureDesk, measureRoot, pan, runner],
+    [measureDesk, measureRoot, pan, runner, setHovered],
   );
-
-  const onMove = useCallback((dx: number, dy: number) => pan.setValue({ x: dx, y: dy }), [pan]);
 
   const deskAt = useCallback((x: number, y: number): number | null => {
     for (let i = 0; i < deskRects.current.length; i++) {
@@ -147,16 +202,29 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
     return null;
   }, []);
 
+  const onMove = useCallback(
+    (dx: number, dy: number, x: number, y: number) => {
+      pan.setValue({ x: dx, y: dy });
+      if (grabbed.current !== null) setHovered(deskAt(x, y));
+    },
+    [deskAt, pan, setHovered],
+  );
+
   const onDrop = useCallback(
     (taskId: number, x: number, y: number, moved: boolean) => {
       if (grabbed.current !== taskId) return;
       grabbed.current = null;
+      setHovered(null);
       const desk = moved ? deskAt(x, y) : null;
       if (desk !== null) {
         const res = runner.assign(taskId, desk);
         if (res === 'ok') {
+          const match = runner.project.tasks[taskId].onSkill;
           pan.setValue({ x: 0, y: 0 });
           setDrag(null);
+          accept(desk, match);
+          if (match) feel.match();
+          else feel.offMatch();
           if (hintOn.current) {
             hintOn.current = false;
             setHintVisible(false);
@@ -164,15 +232,59 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
           }
           return;
         }
-        if (res === 'busy') shake(desk);
+        if (res === 'busy') {
+          shake(desk);
+          feel.reject();
+        }
       }
       // ترجع مكانها
       Animated.spring(pan, { toValue: { x: 0, y: 0 }, speed: 24, bounciness: 4, useNativeDriver: false }).start(({ finished }) => {
         if (finished && grabbed.current === null) setDrag(null);
       });
     },
-    [deskAt, onFirstAssign, pan, runner, shake],
+    [accept, deskAt, onFirstAssign, pan, runner, setHovered, shake],
   );
+
+  // ----- المهمة تطير للشريط -----
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const [landed, setLanded] = useState<ReadonlySet<number>>(() => new Set());
+  const launched = useRef(0);
+
+  const land = useCallback((taskId: number) => {
+    setLanded((s) => new Set(s).add(taskId));
+    feel.land();
+  }, []);
+
+  useEffect(() => {
+    while (launched.current < order.length) {
+      const index = launched.current++;
+      const task = p.tasks[order[index]];
+      const empId = task.employeeId;
+      if (empId !== null) hop(empId);
+      const desk = empId === null ? undefined : deskRects.current[empId];
+      const slot = slotViews.current[index];
+      if (!desk || !slot) {
+        land(task.id);
+        continue;
+      }
+      slot.measureInWindow((x, y, w, h) => {
+        const o = rootPos.current;
+        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + DESK_PAD_TOP + DESK_RING / 2 - o.y };
+        // من غير التخصص تعبّي نص الخانة (تحت)
+        const to = task.onSkill ? { x: x - o.x, y: y - o.y, w, h } : { x: x - o.x, y: y - o.y + h / 2, w, h: h / 2 };
+        const f: Flight = { taskId: task.id, skill: task.skill, from, to, t: new Animated.Value(0) };
+        setFlights((fs) => [...fs, f]);
+        Animated.timing(f.t, { toValue: 1, duration: MOTION.flight, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start(() => {
+          setFlights((fs) => fs.filter((g) => g !== f));
+          land(task.id);
+        });
+      });
+    }
+    // version: نشيك بعد كل حدث
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
+
+  const shownDone = order.map((id) => (landed.has(id) ? p.tasks[id] : undefined));
 
   // ----- البداية والنهاية -----
   useEffect(() => {
@@ -198,21 +310,34 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
     return {
       skill: task.skill,
       from: { x: a.x + a.w / 2 - o.x, y: a.y + a.h / 2 - o.y },
-      to: { x: b.x + b.w / 2 - o.x, y: b.y + b.h * 0.35 - o.y },
+      to: { x: b.x + b.w / 2 - o.x, y: b.y + DESK_PAD_TOP + DESK_RING / 2 - o.y },
     };
     // layoutRev: نعيد الحساب بعد القياسات
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hintVisible, drag, layoutRev, runner.version]);
 
+  const dragSkill = drag?.skill ?? null;
+
   return (
     <View ref={rootRef} style={styles.root} onLayout={measureRoot}>
-      <View style={[styles.column, { width: W }]}>
+      <View style={styles.awning}>
+        <Awning width={width} height={AWNING_H} />
+      </View>
+      <View style={[styles.column, { width: W, paddingHorizontal: pad }]}>
         <View style={styles.top}>
-          <GameBoxWithTime runner={runner} ringSize={ringSize} size={boxSize} done={done} total={p.tasks.length} />
+          <GameBoxWithTime
+            runner={runner}
+            ringSize={ringSize}
+            size={boxSize}
+            done={shownDone}
+            total={p.tasks.length}
+            onSlotView={onSlotView}
+            bump={landed.size}
+          />
         </View>
 
         <View style={styles.middle}>
-          <View style={[styles.taskGrid, { width: tile * TASK_COLS + 10 * (TASK_COLS - 1) }]}>
+          <View style={[styles.taskGrid, { width: tile * TASK_COLS + gap * (TASK_COLS - 1), gap }]}>
             {p.tasks.map((t: Task) =>
               t.status === 'waiting' ? (
                 <TaskTile
@@ -221,6 +346,7 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
                   skill={t.skill}
                   size={tile}
                   hidden={drag?.taskId === t.id}
+                  dim={over}
                   onGrab={onGrab}
                   onMove={onMove}
                   onDrop={onDrop}
@@ -242,6 +368,10 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
               workingOn={e.taskId === null ? null : p.tasks[e.taskId].skill}
               width={deskW}
               shake={shakes[e.id]}
+              pop={pops[e.id]}
+              ripple={ripples[e.id]}
+              dragSkill={dragSkill}
+              hovered={hover === e.id}
               onView={onDeskView}
             />
           ))}
@@ -250,12 +380,15 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
 
       {/* طبقة التراكب: إحداثيات يسار/فوق ثابتة بغض النظر عن اتجاه الواجهة */}
       <View style={[StyleSheet.absoluteFill, styles.overlay]}>
+        {flights.map((f) => (
+          <FlyingTask key={f.taskId} flight={f} />
+        ))}
         {hint && <DragHint from={hint.from} to={hint.to} skill={hint.skill} tile={tile} />}
         {drag && (
           <Animated.View
-            style={[styles.ghost, { left: drag.x, top: drag.y, transform: pan.getTranslateTransform() }]}
+            style={[styles.ghost, { left: drag.x, top: drag.y, transform: [...pan.getTranslateTransform(), { scale: 1.1 }] }]}
           >
-            <TaskSquare skill={drag.skill} size={drag.size} />
+            <TaskSquare skill={drag.skill} size={drag.size} lifted />
           </Animated.View>
         )}
       </View>
@@ -263,17 +396,48 @@ export function MakeScreen({ runner, order, showHint, onFirstAssign, onOver }: P
   );
 }
 
+/** المهمة الطايرة: تطلع من دائرة الموظف بقوس وتكبر لين تصير بحجم خانتها. */
+function FlyingTask({ flight }: { flight: Flight }) {
+  const { from, to, t, skill } = flight;
+  const cx = to.x + to.w / 2;
+  const cy = to.y + to.h / 2;
+  // X وY بتسارع مختلف = مسار مقوّس (تطلع لفوق أول وبعدها تميل للخانة)
+  const tx = t.interpolate({ inputRange: [0, 1], outputRange: [from.x - cx, 0], easing: Easing.inOut(Easing.quad) });
+  const ty = t.interpolate({ inputRange: [0, 1], outputRange: [from.y - cy, 0], easing: Easing.out(Easing.cubic) });
+  const sx = t.interpolate({ inputRange: [0, 1], outputRange: [HELD / to.w, 1] });
+  const sy = t.interpolate({ inputRange: [0, 1], outputRange: [HELD / to.h, 1] });
+  return (
+    <Animated.View
+      testID="flying"
+      style={[
+        styles.flying,
+        {
+          left: to.x,
+          top: to.y,
+          width: to.w,
+          height: to.h,
+          backgroundColor: SKILL_COLOR[skill],
+          transform: [{ translateX: tx }, { translateY: ty }, { scaleX: sx }, { scaleY: sy }],
+        },
+      ]}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg },
-  column: { flex: 1, paddingHorizontal: 16, paddingTop: 28, paddingBottom: 20 },
-  top: { alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  taskGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
+  root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
+  awning: { position: 'absolute', top: 0, left: 0, right: 0, height: AWNING_H, pointerEvents: 'none' },
+  column: { flex: 1, paddingTop: AWNING_H + 6, paddingBottom: 18 },
+  top: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 6 },
+  taskGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   desks: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   overlay: { direction: 'ltr', pointerEvents: 'none' },
-  ghost: {
+  ghost: { position: 'absolute' },
+  flying: {
     position: 'absolute',
-    borderRadius: 12,
-    boxShadow: '0px 6px 14px rgba(0, 0, 0, 0.3)',
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: COLORS.ink,
   },
 });

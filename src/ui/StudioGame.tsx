@@ -77,5 +77,5 @@ const WEB_NO_GESTURES = (Platform.OS === 'web'
   : {}) as unknown as ViewStyle;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.bg, direction: 'rtl' },
+  root: { flex: 1, backgroundColor: COLORS.bg, direction: 'rtl', overflow: 'hidden' },
 });

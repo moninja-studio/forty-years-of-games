@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import type { Skill } from '../engine/project';
 import { TaskSquare } from './TaskTile';
-import { COLORS, USE_NATIVE_DRIVER } from './theme';
+import { COLORS, LINE, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 export interface Point {
   x: number;
@@ -69,8 +69,8 @@ const styles = StyleSheet.create({
     width: 16,
     height: 30,
     borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
+    backgroundColor: COLORS.card,
+    borderWidth: LINE,
     borderColor: COLORS.ink,
     marginBottom: -8,
     zIndex: 1,
@@ -79,8 +79,9 @@ const styles = StyleSheet.create({
     width: HAND_W,
     height: 32,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
+    backgroundColor: COLORS.card,
+    borderWidth: LINE,
     borderColor: COLORS.ink,
+    boxShadow: hardShadow(3),
   },
 });

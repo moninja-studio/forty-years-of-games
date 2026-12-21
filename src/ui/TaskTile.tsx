@@ -1,26 +1,35 @@
 import { memo, useRef } from 'react';
-import { PanResponder, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { PanResponder, StyleSheet, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { SKILL_COLOR, SKILL_INK } from './theme';
+import { SkillIcon } from './icons';
+import { COLORS, HARD_SHADOW, LINE, SKILL_COLOR, SKILL_INK, SKILL_NAME, hardShadow } from './theme';
 
-/** أيقونة بسيطة للتخصص (الفنان يبدّلها). */
+/** أيقونة التخصص بلون يبان فوق لون المربع. */
 export function TaskIcon({ skill, size }: { skill: Skill; size: number }) {
-  const ink = SKILL_INK[skill];
-  if (skill === 'code') {
-    return <Text style={[styles.codeIcon, { color: ink, fontSize: size * 0.34 }]}>{'</>'}</Text>;
-  }
-  const d = size * 0.42;
-  return (
-    <View style={{ width: d, height: d, borderRadius: d / 2, borderWidth: Math.max(2, size * 0.07), borderColor: ink, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: d * 0.3, height: d * 0.3, borderRadius: d, backgroundColor: ink }} />
-    </View>
-  );
+  return <SkillIcon skill={skill} size={size * 0.58} color={SKILL_INK[skill]} />;
 }
 
-/** مربع المهمة: شكله بس، بدون سحب (للشبح واليد والمكاتب). */
-export function TaskSquare({ skill, size }: { skill: Skill; size: number }) {
+/**
+ * مربع المهمة: قطعة بلاستيك ملوّنة بحد حبر وظل صلب تحتها.
+ * lifted = مرفوعة بالإصبع (ظل أبعد وأخف).
+ */
+export function TaskSquare({ skill, size, lifted = false }: { skill: Skill; size: number; lifted?: boolean }) {
+  const big = size >= 40;
+  const shadow = lifted ? '0px 12px 0px rgba(20, 48, 42, 0.28)' : hardShadow(big ? HARD_SHADOW : 2);
   return (
-    <View style={[styles.square, { width: size, height: size, borderRadius: size * 0.18, backgroundColor: SKILL_COLOR[skill] }]}>
+    <View
+      style={[
+        styles.square,
+        {
+          width: size,
+          height: size,
+          borderRadius: size * 0.22,
+          borderWidth: big ? LINE : 2,
+          backgroundColor: SKILL_COLOR[skill],
+          boxShadow: shadow,
+        },
+      ]}
+    >
       <TaskIcon skill={skill} size={size} />
     </View>
   );
@@ -28,7 +37,8 @@ export function TaskSquare({ skill, size }: { skill: Skill; size: number }) {
 
 export interface DragHandlers {
   onGrab(taskId: number, view: HostInstance | null): void;
-  onMove(dx: number, dy: number): void;
+  /** dx,dy = الإزاحة من نقطة البداية. x,y = مكان الإصبع في النافذة. */
+  onMove(dx: number, dy: number, x: number, y: number): void;
   /** x,y = مكان الإصبع في النافذة. moved = هل تحرك فعلاً. */
   onDrop(taskId: number, x: number, y: number, moved: boolean): void;
 }
@@ -39,6 +49,8 @@ interface Props extends DragHandlers {
   size: number;
   /** مخفي وهو ينسحب (الشبح هو اللي يتحرك). */
   hidden: boolean;
+  /** خلص الوقت وما انعطت: باهتة. */
+  dim?: boolean;
   onLayoutView?(taskId: number, view: HostInstance | null): void;
 }
 
@@ -54,7 +66,7 @@ function TaskTileBase(props: Props) {
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => latest.current.onGrab(latest.current.taskId, viewRef.current),
-      onPanResponderMove: (_e, g) => latest.current.onMove(g.dx, g.dy),
+      onPanResponderMove: (_e, g) => latest.current.onMove(g.dx, g.dy, g.moveX, g.moveY),
       onPanResponderRelease: (_e, g) => {
         const moved = Math.abs(g.dx) + Math.abs(g.dy) > 4;
         latest.current.onDrop(latest.current.taskId, g.moveX, g.moveY, moved);
@@ -67,9 +79,9 @@ function TaskTileBase(props: Props) {
     <View
       ref={viewRef}
       testID={`task-${props.taskId}`}
-      accessibilityLabel={props.skill === 'code' ? 'مهمة برمجة' : 'مهمة رسم'}
+      accessibilityLabel={`مهمة ${SKILL_NAME[props.skill].task}`}
       onLayout={() => props.onLayoutView?.(props.taskId, viewRef.current)}
-      style={{ opacity: props.hidden ? 0 : 1 }}
+      style={{ opacity: props.hidden ? 0 : props.dim ? 0.35 : 1 }}
       {...responder.panHandlers}
     >
       <TaskSquare skill={props.skill} size={props.size} />
@@ -80,6 +92,5 @@ function TaskTileBase(props: Props) {
 export const TaskTile = memo(TaskTileBase);
 
 const styles = StyleSheet.create({
-  square: { alignItems: 'center', justifyContent: 'center' },
-  codeIcon: { fontWeight: '800', writingDirection: 'ltr' },
+  square: { alignItems: 'center', justifyContent: 'center', borderColor: COLORS.ink },
 });
