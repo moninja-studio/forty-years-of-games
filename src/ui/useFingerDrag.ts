@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { PanResponder, type GestureResponderHandlers } from 'react-native';
 import { fingerMoved, startFinger, trackFinger, type Finger } from './finger';
+import { holdTouch } from './holdTouch';
 
 export interface FingerDrag {
   onGrab(): void;
@@ -26,6 +27,7 @@ export function useFingerDrag(handlers: FingerDrag): GestureResponderHandlers {
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: (e) => {
+        holdTouch(e.nativeEvent.target);
         finger.current = startFinger(e.nativeEvent);
         latest.current.onGrab();
       },
