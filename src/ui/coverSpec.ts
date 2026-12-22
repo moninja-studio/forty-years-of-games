@@ -8,8 +8,8 @@
 import type { Genre } from '../engine/run';
 
 export type RaceView = 'desert' | 'night' | 'dunes' | 'mountain' | 'coast' | 'valley' | 'storm' | 'dawn';
-export type RaceExtra = 'bolt' | 'flag' | 'dust' | 'wheel' | 'wind' | 'sign' | 'falcon' | 'turn';
-export type QuestView = 'castle' | 'island' | 'oasis' | 'cave' | 'tower' | 'ship' | 'temple' | 'forest';
+export type RaceExtra = 'bolt' | 'flag' | 'dust' | 'wheel' | 'wind' | 'sign' | 'rally' | 'turn';
+export type QuestView = 'castle' | 'island' | 'oasis' | 'cave' | 'tower' | 'ship' | 'ruins' | 'forest';
 export type QuestExtra = 'keyhole' | 'chest' | 'shield' | 'walker' | 'trail' | 'steps' | 'gate' | 'sparks';
 export type PuzzleView = 'piece' | 'maze' | 'cubes' | 'key' | 'box' | 'rings' | 'sort' | 'threads' | 'doors';
 export type PuzzleExtra = 'mirror' | 'dots' | 'digits' | 'shadow' | 'stars' | 'clocks' | 'letters' | 'glass' | 'none';
@@ -36,11 +36,11 @@ export const RACE_VIEW: Record<string, RaceView> = {
 };
 export const RACE_EXTRA: Record<string, RaceExtra> = {
   برق: 'bolt', سباق: 'flag', غبار: 'dust', عجلات: 'wheel',
-  ريح: 'wind', طريق: 'sign', صقور: 'falcon', منعطف: 'turn',
+  ريح: 'wind', طريق: 'sign', رالي: 'rally', منعطف: 'turn',
 };
 export const QUEST_VIEW: Record<string, QuestView> = {
-  القلعة: 'castle', الجزيرة: 'island', الواحة: 'oasis', الكهف: 'cave',
-  البرج: 'tower', البحّارة: 'ship', المعبد: 'temple', الغابة: 'forest',
+  القلعة: 'castle', الجزيرة: 'island', الواحة: 'oasis', المغارة: 'cave',
+  البرج: 'tower', البحار: 'ship', الأطلال: 'ruins', الغابة: 'forest',
 };
 export const QUEST_EXTRA: Record<string, QuestExtra> = {
   سر: 'keyhole', كنز: 'chest', حارس: 'shield', رحلة: 'walker',

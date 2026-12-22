@@ -5,6 +5,14 @@ export function isFemale(name: string): boolean {
   return FEMALE_NAMES.includes(name);
 }
 
+/**
+ * سطر لوحة الدورة قبل ما تسحب أحد. lastGame = ما باقي إلا لعبة وحدة: اللي يروح الحين يغيب عنها،
+ * ونجمته ما تلحق تفيد في هذي الجولة. نقولها بدل ما يدفع 60 ويكتشفها.
+ */
+export function trainHint(lastGame: boolean): string {
+  return lastGame ? 'يغيب عن آخر لعبة' : 'يغيب مشروع، ويرجع بنجمة زيادة';
+}
+
 /** سطر لوحة الدورة عن اللي راحوا لها. */
 export function awayHint(names: readonly string[]): string {
   if (names.length > 1) return 'يغيبون مشروع، ويرجعون بنجمة';

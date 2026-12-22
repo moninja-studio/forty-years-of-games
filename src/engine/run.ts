@@ -79,6 +79,11 @@ export type TrainResult = 'ok' | 'max' | 'poor' | 'away' | 'last' | 'invalid';
 /** عدد مشاريع الجولة كاملة. */
 export const RUN_PROJECTS = ERAS.reduce((n, e) => n + e.projects, 0);
 
+/** كم مشروع باقي في الجولة بعد الحالي. صفر = هذا آخر واحد. */
+export function projectsLeft(run: Run): number {
+  return RUN_PROJECTS - 1 - run.index;
+}
+
 export function eraOf(index: number): Era {
   let left = index;
   for (const era of ERAS) {
@@ -228,7 +233,7 @@ export function settle(run: Run): Settlement {
 
   run.settlement = { sales: review.sales, salaries, cashBefore, cashAfter: run.cash, graduates };
   if (run.cash < 0) run.outcome = 'bankrupt';
-  else if (run.index + 1 >= RUN_PROJECTS) run.outcome = 'finished';
+  else if (projectsLeft(run) <= 0) run.outcome = 'finished';
   run.phase = run.outcome ? 'over' : 'shop';
   return run.settlement;
 }

@@ -4,7 +4,7 @@ import { GAME_NAMES } from '../src/data/gameNames';
 import { bestGenre, makeByHand, playRun, randomGenre, runHitRate, type GenrePolicy } from '../src/engine/bots';
 import { advance, assign, secondsToTicks, step } from '../src/engine/project';
 import {
-  checkTrain, chooseGenre, createRun, hitsOf, mixCounts, nextProject, presentTeam, RUN_PROJECTS, salariesOf, seatsOf, settle, train, yearOf,
+  checkTrain, chooseGenre, createRun, hitsOf, mixCounts, nextProject, presentTeam, projectsLeft, RUN_PROJECTS, salariesOf, seatsOf, settle, train, yearOf,
   type Genre, type Run,
 } from '../src/engine/run';
 
@@ -195,6 +195,7 @@ describe('الربط: اللي ينتقل واللي يبدأ من جديد', ()
       const people = run.team.map((m) => [m.id, m.name, m.skill]);
       for (let i = 0; ; i++) {
         expect(yearOf(run.index)).toBe(1985 + 2 * i);
+        expect(projectsLeft(run)).toBe(RUN_PROJECTS - 1 - i);
         expect(run.shelf).toHaveLength(i);
         play(run);
         const { genre, name, project } = run.current!;

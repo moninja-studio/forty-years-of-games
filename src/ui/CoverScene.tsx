@@ -153,8 +153,13 @@ const RACE_EXTRAS: Record<RaceExtra, (t: Tone) => ReactNode> = {
       <Path d="M16 64V55M12.5 58L16 54.5L19.5 58" {...PEN} stroke={INK} strokeWidth={2.2} />
     </>
   ),
-  falcon: () => (
-    <Path d="M16 24Q23 14 29 22Q35 14 42 24Q35 21 29 28Q23 21 16 24zM68 18Q73 11 77 16.5Q81 11 86 18Q81 16 77 21Q73 16 68 18z" fill={INK} />
+  // بوابة انطلاق فوق الطريق
+  rally: () => (
+    <>
+      <Path d="M29 67V40M71 67V40" {...EDGE} strokeWidth={3.4} />
+      <Rect x={25} y={31} width={50} height={11} fill={WHITE} {...EDGE} strokeWidth={2.4} />
+      <Path d="M25 31h6.25v5.5h-6.25zM37.5 31h6.25v5.5h-6.25zM50 31h6.25v5.5h-6.25zM62.5 31h6.25v5.5h-6.25zM31.25 36.5h6.25V42h-6.25zM43.75 36.5h6.25V42h-6.25zM56.25 36.5h6.25V42h-6.25zM68.75 36.5h6.25V42h-6.25z" fill={INK} />
+    </>
   ),
   turn: (t) => (
     <>
@@ -288,15 +293,16 @@ const QUEST_VIEWS: Record<QuestView, (t: Tone) => ReactNode> = {
       </G>
     </>
   ),
-  temple: (t) => (
+  // أعمدة مكسورة: عمودين واقفين فوقهم حجر، وعمودين طاح نصهم، وقطعة على الأرض
+  ruins: (t) => (
     <>
       <Hills t={t} />
       <Land t={t} />
-      <Rect x={26} y={43} width={48} height={27} fill={t.deep} />
-      <Path d="M27 43h7v27h-7zM39.5 43h7v27h-7zM53.5 43h7v27h-7zM66 43h7v27h-7z" fill={WHITE} {...EDGE} strokeWidth={2.2} />
-      <Path d="M20 43L50 22L80 43z" fill={t.light} {...EDGE} />
-      <Circle cx={50} cy={35} r={3.5} fill={INK} />
-      <Path d="M18 78h64v-4.5h-64zM23 73.5h54V69H23z" fill={t.light} {...EDGE} strokeWidth={2.2} />
+      <Path d="M27 36h7.5v33H27zM40 36h7.5v33H40z" fill={WHITE} {...EDGE} strokeWidth={2.2} />
+      <Path d="M54 69V50l2.6 3 2.4-4 2.5 3.5V69zM67 69V60l2.4-3 2.6 3.5 2.5-2V69z" fill={WHITE} {...EDGE} strokeWidth={2.2} />
+      <Path d="M22 36v-8h27l-2 3.5 5 1.5-3 3z" fill={t.light} {...EDGE} />
+      <Path d="M18 78h64v-4.5H18zM23 73.5h54V69H23z" fill={t.light} {...EDGE} strokeWidth={2.2} />
+      <Path d="M15 82h15v7.5H15a3.75 3.75 0 0 1 0-7.5z" fill={WHITE} {...EDGE} strokeWidth={2.2} />
     </>
   ),
   forest: (t) => (
@@ -525,7 +531,7 @@ const PUZZLE_EXTRAS: Record<PuzzleExtra, (t: Tone, n: number) => ReactNode> = {
     <>
       {CORNERS.map(([x, y], i) => (
         <SvgText key={`${x}-${y}`} x={x} y={y + 6} fontSize={22} fontFamily={FONTS.display} textAnchor="middle" fill={markOn(t)}>
-          {'سصقعطوهـم'[(n + i * 2) % 7]}
+          {'سصقعطوه'[(n + i * 2) % 7]}
         </SvgText>
       ))}
     </>

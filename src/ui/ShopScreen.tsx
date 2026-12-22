@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Animated, Easing, I18nManager, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { RUN } from '../data/balance';
-import { checkTrain, presentTeam, train, yearOf, type Member, type Run, type TrainResult } from '../engine/run';
+import { checkTrain, presentTeam, projectsLeft, train, yearOf, type Member, type Run, type TrainResult } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { AwayDesk, deskHeight, HEAD_PEEK, personLabel, ShopDesk } from './Desk';
 import { feel } from './feel';
@@ -12,7 +12,7 @@ import { Backdrop, CashBox, ShopWindow, YearPage } from './ShopParts';
 import { DESK_GAP, shopLayout, stageLayout, type Rect } from './stage';
 import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
-import { awayHint, isFemale } from './words';
+import { awayHint, isFemale, trainHint } from './words';
 
 interface Props {
   run: Run;
@@ -119,6 +119,7 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
   const shelf = shelfLayout(inner, L.shelfMax);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const graduates = run.settlement?.graduates ?? [];
+  const lastGame = projectsLeft(run) === 1;
 
   const rootRef = useRef<HostInstance>(null);
   const boardRef = useRef<HostInstance>(null);
@@ -318,7 +319,7 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
           <Animated.View
             ref={boardRef}
             testID="training"
-            accessibilityLabel={`لوحة التدريب: اسحب موظف هنا. السعر ${RUN.TRAIN_COST}، ويغيب مشروع ويرجع بنجمة زيادة`}
+            accessibilityLabel={`لوحة التدريب: اسحب موظف هنا. السعر ${RUN.TRAIN_COST}. ${trainHint(lastGame)}`}
             style={[
               styles.board,
               { width: L.boardW, height: L.board, opacity: dimBoard ? 0.5 : 1, transform: [{ scale: boardPop }] },
@@ -332,7 +333,7 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
               </Text>
               {refusal === null && (
                 <Text style={[styles.boardHint, L.tight && styles.boardHintSmall]}>
-                  {trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : 'يغيب مشروع، ويرجع بنجمة زيادة'}
+                  {trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : trainHint(lastGame)}
                 </Text>
               )}
             </View>
@@ -386,7 +387,7 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
         </View>
 
         <View style={styles.next}>
-          <BigButton testID="next-project" label="المشروع الجاي" onPress={next} />
+          <BigButton testID="next-project" label={lastGame ? 'المشروع الأخير' : 'المشروع الجاي'} onPress={next} />
         </View>
       </View>
 

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { STUDIO } from '../data/balance';
 import { SKILLS, type Task } from '../engine/project';
 import type { Cover, Genre, ShelfGame } from '../engine/run';
 import { CoverScene } from './CoverScene';
@@ -82,7 +83,7 @@ export function coverLabel(cover: Cover): string {
 }
 
 export function gameLabel(g: ShelfGame): string {
-  return `${g.name}، ${GENRE_NAME[g.genre]}، ${g.year}، ${averageText(g.average)} من 10${g.hit ? '، ضربة' : ''}`;
+  return `${g.name}، ${GENRE_NAME[g.genre]}، ${g.year}، ${averageText(g.average)} من ${STUDIO.SCORE_MAX}${g.hit ? '، ضربة' : ''}`;
 }
 
 const styles = StyleSheet.create({

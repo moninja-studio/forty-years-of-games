@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { yearOf, type Cover, type Genre, type Run } from '../engine/run';
+import { projectsLeft, yearOf, type Cover, type Genre, type Run } from '../engine/run';
 import { AwayDesk, Desk, DESK_H, HEAD_PEEK } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover } from './GameCover';
@@ -142,7 +142,7 @@ export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
         <View style={[styles.header, { height: headerH }]}>
           <YearPage testID="year" year={yearOf(run.index)} height={headerH} />
           <View style={styles.titles}>
-            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : 'اختر اللعبة الجاية'}</Text>
+            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : projectsLeft(run) === 0 ? 'اختر آخر لعبة' : 'اختر اللعبة الجاية'}</Text>
             <Text style={styles.sub} numberOfLines={1}>
               المربعات مهامها، وفريقك تحت
             </Text>

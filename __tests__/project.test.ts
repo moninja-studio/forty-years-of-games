@@ -127,13 +127,13 @@ describe('القاعدة 2: السرعة حسب التخصص والنجوم', ()
     return ticksUntilFree(p, 0);
   }
 
-  test('من التخصص: نجمة 4 ث، نجمتين 3 ث، 3 نجوم 2 ث (حسب balance)', () => {
+  test('من التخصص: نجمة 4 ث، نجمتين 2.5 ث، 3 نجوم 2 ث (حسب balance)', () => {
     for (const stars of [1, 2, 3]) {
       const sec = STUDIO.TASK_SECONDS_BY_STARS[stars - 1];
       expect(measure(stars, 'code', 'code')).toBe(secondsToTicks(sec));
       expect(measure(stars, 'art', 'art')).toBe(secondsToTicks(sec));
     }
-    expect(STUDIO.TASK_SECONDS_BY_STARS).toEqual([4, 3, 2]);
+    expect(STUDIO.TASK_SECONDS_BY_STARS).toEqual([4, 2.5, 2]);
   });
 
   test('النجوم الأكثر أسرع دائماً', () => {
