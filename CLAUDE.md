@@ -8,12 +8,13 @@
 | `game-concept` | فكرة اللعبة وتدقيقها | `docs/studio/GDD.md` |
 | `game-programmer` | البرمجة | `src/` |
 | `game-artist` | الشكل والواجهة وإحساس اللعب | `docs/studio/ART.md` + `src/` |
+| `game-audio` | الصوت: المؤثرات والموسيقى | `docs/studio/AUDIO.md` + `assets/sounds/` + `src/ui` |
 | `game-qa` | فحص الأخطاء وإصلاحها | `docs/studio/QA.md` |
 | `game-reviewer` | المراجعة النهائية قبل التسليم | `docs/studio/REVIEW.md` |
 
 ## خط الإنتاج
 1. `game-concept` يكتب GDD → **موافقة المدير**.
-2. لكل مرحلة بناء: `game-programmer` ← `game-artist` ← `game-qa` ← `game-reviewer`.
+2. لكل مرحلة بناء: `game-programmer` ← `game-artist` ← `game-audio` ← `game-qa` ← `game-reviewer`.
 3. يُقدَّم للمدير فقط ما قال عنه `game-reviewer` "جاهزة"، مع تقريره.
 4. المدير يجرب ويقرر: نكمل، نعدّل، أو نوقف الفكرة.
 
