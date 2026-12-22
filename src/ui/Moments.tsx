@@ -8,11 +8,11 @@ import type { Era } from '../data/balance';
 import { eraSkills } from '../engine/run';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
-import { DiscCase, FloppyBody } from './GameBox';
+import { DISC_SPINE, DiscCase, FloppyBody } from './GameBox';
 import { gameForm } from './GameCover';
 import { GenreIcon } from './icons';
 import { TaskSquare } from './TaskTile';
-import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, HQ_NAME, fixture, hardShadow } from './theme';
 
 const linear = Easing.linear;
 
@@ -92,6 +92,8 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
   const bigger = era.taskLength > from.taskLength;
   const w = Math.round(Math.min(width - 12, h * (low ? 1.6 : bigger ? 1.35 : 1.2)));
   const plate = Math.round(h * 0.14);
+  /** القرص الطالع فوق العلبة. */
+  const peek = Math.round(h * 0.11);
   const roomy = h > 225;
   const skills = eraSkills(era).filter((s) => !eraSkills(from).includes(s));
   const genres = era.genres.map((g) => g.genre).filter((g) => !from.genres.some((x) => x.genre === g));
@@ -111,9 +113,9 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
           ],
         }}
       >
-        <View style={styles.floppyShade} />
-        {floppy ? <FloppyBody w={w} h={h} plate={plate} /> : <DiscCase w={w} h={h} />}
-        <View style={[styles.label, { marginTop: floppy ? plate + 8 : 12 }]}>
+        <View style={[styles.floppyShade, !floppy && { top: peek + 12, borderRadius: 7 }]} />
+        {floppy ? <FloppyBody w={w} h={h} plate={plate} /> : <DiscCase w={w} h={h} peek={peek} />}
+        <View style={[styles.label, { marginTop: floppy ? plate + 8 : peek + 10 }, !floppy && { marginRight: Math.round(w * (DISC_SPINE + 0.018)) + 9, marginBottom: 10, borderRadius: 4 }]}>
           <View style={styles.stripes}>
             {era.genres.map(({ genre }) => (
               <View key={genre} style={[styles.stripe, { backgroundColor: STRIPE[genre] }]} />
@@ -160,8 +162,8 @@ function DeskMark({ fresh, order, size }: { fresh: boolean; order: number; size:
   );
 }
 
-/** «المحل لك!» أو «الدور لك!»: لافتة خشب معلّقة تنزل فوق الرف، وعليها مكاتبك: اللي كان عندك واللي زاد. */
-export function MoveInSign({ name, before, after, width, room, onLand }: { name: string; before: number; after: number; width: number; room: number; onLand(): void }) {
+/** «المحل لك!» أو «الدور لك!»: لافتة معلّقة تنزل فوق الرف (خشب للمحل، وحديد للدور)، وعليها مكاتبك: اللي كان عندك واللي زاد. */
+export function MoveInSign({ hq, before, after, width, room, onLand }: { hq: number; before: number; after: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(260, MOTION.dealStay, () => {
     feel.sign();
     onLand();
@@ -185,9 +187,9 @@ export function MoveInSign({ name, before, after, width, room, onLand }: { name:
           <View style={styles.rope} />
           <View style={styles.rope} />
         </View>
-        <View style={[styles.board, { width: width * 0.84, height: h }]}>
+        <View style={[styles.board, { width: width * 0.84, height: h, backgroundColor: fixture(hq) }]}>
           <View style={styles.boardFrame}>
-            <Text style={[styles.boardTitle, roomy && styles.boardTitleBig]}>ال{name} لك!</Text>
+            <Text style={[styles.boardTitle, roomy && styles.boardTitleBig]}>ال{HQ_NAME[hq]} لك!</Text>
             <View style={[styles.marks, after > 5 && styles.marksTight]}>
               {Array.from({ length: after }, (_, i) => (
                 <DeskMark key={i} fresh={i >= before} order={i - before} size={after > 5 ? 26 : roomy ? 36 : 30} />
@@ -242,7 +244,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: LINE,
     borderColor: COLORS.ink,
-    backgroundColor: SHOP.wood,
     boxShadow: hardShadow(6),
   },
   boardFrame: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly', borderRadius: 7, borderWidth: 2, borderColor: COLORS.card },

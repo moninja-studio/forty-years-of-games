@@ -4,7 +4,7 @@
  *   مغامرة = معلم واحد كبير بالنص (قلعة، سفينة، نخلة) فوق أرض.
  *   ألغاز  = شكل هندسي على مربعات، بدون أفق.
  *   إيقاع  = طبلة كبيرة تحت بالنص، والمكان وراها.
- *   أدوار  = البطل من ورا بعباءته بالنص، يطالع المكان، وغرضه جنبه. (رسمة مؤقتة لين الفنان)
+ *   أدوار  = البطل من ورا بالنص (غترة وعقال وبشت) يطالع المكان، وغرضه جنبه.
  * وش ينرسم بالضبط يحدده coverSpec.ts من اسم اللعبة.
  *
  * مربع الرسم 100×100، والمهم كله بين 14 و86 لأن الغلاف يقص الأطراف حسب مقاسه.
@@ -749,102 +749,147 @@ function BeatScene({ view, extra, flip, tone: t }: { view: BeatView; extra: Beat
 
 // ----- أدوار -----
 
+/** الجبال والأحجار بوجهين، فاتح وظل: عصر الأبعاد. */
 const ROLE_VIEWS: Record<RoleView, (t: Tone) => ReactNode> = {
   fog: (t) => (
     <>
-      <Path d="M-5 70L22 30L46 58L70 26L105 70z" fill={t.far} />
-      <Path d="M-5 42H60M34 52H105M-5 62H48" {...PEN} stroke={t.light} strokeWidth={6} />
+      <Path d="M-5 74L20 26L44 74zM52 74L78 22L106 74z" fill={t.far} {...EDGE} />
+      <Path d="M20 26L44 74H26zM78 22L106 74H84z" fill={t.ground} />
+      <Path d="M-6 44H34M66 40H106M-6 58H26M74 56H106" {...PEN} stroke={INK} strokeWidth={10.5} />
+      <Path d="M-6 44H34M66 40H106M-6 58H26M74 56H106" {...PEN} stroke={t.light} strokeWidth={6} />
     </>
   ),
-  hills: (t) => <Path d="M-5 70V52Q14 28 34 46Q52 22 74 42Q90 32 105 48V70z" fill={t.far} {...EDGE} />,
+  hills: (t) => (
+    <>
+      <Path d="M-6 76V46Q14 22 36 42Q42 48 48 76z" fill={t.far} {...EDGE} />
+      <Path d="M52 76Q60 30 80 28T106 46V76z" fill={t.far} {...EDGE} />
+      <Path d="M-6 76V62Q8 48 26 60T44 76zM60 76Q70 52 86 54T106 64V76z" fill={t.ground} />
+    </>
+  ),
   palms: (t) => (
     <>
-      <Palm x={18} y={72} h={44} tone={t} />
-      <Palm x={84} y={72} h={50} tone={t} />
+      <Palm x={17} y={74} h={42} tone={t} />
+      <Palm x={86} y={74} h={48} tone={t} />
     </>
   ),
   sunset: (t) => (
     <>
-      <Circle cx={50} cy={50} r={26} fill={t.pop} {...EDGE} />
-      <Path d="M6 40H18M82 40H94M12 22L20 28M88 22L80 28" {...PEN} stroke={t.light} strokeWidth={3} />
+      <Circle cx={50} cy={48} r={29} fill={t.pop} {...EDGE} />
+      <Path d="M3 44H14M86 44H97M9 23L17 28M91 23L83 28" {...PEN} stroke={INK} strokeWidth={3.4} />
+      <Path d="M-5 62H16M84 62H105" {...PEN} stroke={t.far} strokeWidth={5} />
     </>
   ),
   springs: (t) => (
     <>
-      <Path d="M8 72V24H36V72zM66 72V30H94V72z" fill={t.far} {...EDGE} />
-      <Path d="M16 26V70M24 26V70M74 32V70M84 32V70" {...PEN} stroke={t.light} strokeWidth={3.4} />
+      <Path d="M-6 76V22H12L20 30H33V76zM106 76V28H88L80 24H67V76z" fill={t.far} {...EDGE} />
+      <Path d="M7 26V74M17 31V74M75 27V74M91 31V74" {...PEN} stroke={t.light} strokeWidth={5} />
+      <Path d="M-4 73q6-6 12 0t12 0t12 0M68 73q6-6 12 0t12 0t12 0" {...PEN} stroke={INK} strokeWidth={2.6} />
     </>
   ),
   haze: (t) => (
     <>
-      <Path d={`M6 38${CLOUD}`} fill={t.pop} {...EDGE} />
-      <Path d={`M54 52${CLOUD}`} fill={t.light} {...EDGE} />
+      <Path d={`M-3 44${CLOUD}`} fill={t.pop} {...EDGE} />
+      <Path d={`M62 38${CLOUD}`} fill={t.light} {...EDGE} />
+      <Path d={`M66 66${CLOUD}`} fill={t.far} {...EDGE} />
+      <Path d={`M-12 70${CLOUD}`} fill={t.far} {...EDGE} />
     </>
   ),
-  valleys: (t) => <Path d="M-5 72V14H18L26 34L40 72zM105 72V20H84L76 38L60 72z" fill={t.far} {...EDGE} />,
+  valleys: (t) => (
+    <>
+      <Path d="M-6 76V14H16L24 32L22 44L38 76zM106 76V18H86L78 36L80 48L62 76z" fill={t.far} {...EDGE} />
+      <Path d="M8 14H16L24 32L22 44L38 76H20L12 46zM94 18H86L78 36L80 48L62 76H82L90 48z" fill={t.ground} />
+    </>
+  ),
   gems: (t) => (
     <>
-      <Path d="M14 70L8 44L20 24L32 44L28 70zM72 70L68 48L82 20L94 46L88 70z" fill={t.far} {...EDGE} />
-      <Path d="M8 44H32M20 24V70M68 48L94 46M82 20L80 70" {...PEN} stroke={t.light} strokeWidth={2} />
+      <Path d="M12 74L4 44L17 20L31 42L26 74zM72 74L70 46L84 22L97 44L90 74z" fill={t.pop} {...EDGE} />
+      <Path d="M17 20L31 42L26 74H18zM84 22L97 44L90 74H82z" fill={t.far} />
+      <Path d="M4 44L17 48L31 42M17 48V74M70 46L83 50L97 44M83 50L82 74" {...PEN} stroke={INK} strokeWidth={2} />
+      <Path d="M12 74L4 44L17 20L31 42L26 74zM72 74L70 46L84 22L97 44L90 74z" fill="none" {...EDGE} />
     </>
   ),
 };
 
-/** غرض البطل. */
+/** شخص ثاني واقف جنب البطل: أصغر منه، ومن ورا مثله. */
+const Mate = ({ x, y, s, t }: { x: number; y: number; s: number; t: Tone }) => (
+  <G transform={`translate(${x} ${y}) scale(${s})`}>
+    <Path d="M-13 34Q-13 8-8 2H8Q13 8 13 34z" fill={t.far} {...EDGE} />
+    <Path d="M0-17C-7-17-9-11-9-6L-10 5Q0 9 10 5L9-6C9-11 7-17 0-17z" fill={t.light} {...EDGE} />
+    <Path d="M-8.5-8Q0-3 8.5-8" {...PEN} stroke={INK} strokeWidth={4} />
+  </G>
+);
+
+/** غرض البطل، على يمينه وكبير: ينشاف وهو على الرف بعرض 60 نقطة. */
 const ROLE_EXTRAS: Record<RoleExtra, (t: Tone) => ReactNode> = {
+  // سيف معقوف
   knight: (t) => (
     <>
-      <Path d="M80 88V46" {...EDGE} strokeWidth={5} />
-      <Path d="M80 40V80" {...PEN} stroke={t.light} strokeWidth={2.4} />
-      <Path d="M71 74H89" {...EDGE} strokeWidth={5} />
+      <Path d="M77 72Q93 58 88 32Q71 46 69 68z" fill={t.pop} {...EDGE} />
+      <Path d="M64 66L82 76" {...PEN} stroke={INK} strokeWidth={6} />
+      <Path d="M72 72L67 82" {...PEN} stroke={INK} strokeWidth={7} />
     </>
   ),
-  tale: (t) => <Path d="M66 70Q74 64 81 70Q88 64 96 70V88Q88 82 81 88Q74 82 66 88zM81 70V88" fill={t.pop} {...EDGE} />,
-  heir: (t) => (
+  tale: (t) => (
     <>
-      <Circle cx={82} cy={66} r={7} fill="none" stroke={INK} strokeWidth={6} />
-      <Path d="M82 74V90M82 83H90" {...EDGE} strokeWidth={5} />
-      <Circle cx={82} cy={66} r={7} fill="none" stroke={t.pop} strokeWidth={2} />
+      <Path d="M62 58Q72 51 81 58Q90 51 100 58V80Q90 73 81 80Q72 73 62 80z" fill={t.pop} {...EDGE} />
+      <Path d="M81 58V80M67 63.5Q72 61 76 63.5M67 70Q72 67.5 76 70M86 63.5Q91 61 95 63.5M86 70Q91 67.5 95 70" {...PEN} stroke={INK} strokeWidth={2.2} />
     </>
   ),
-  crown: (t) => <Path d="M64 86L61 64L71 73L80 60L89 73L99 64L96 86z" fill={t.pop} {...EDGE} />,
-  path: (t) => <Path d="M81 90V60M68 58H90L97 65L90 72H68z" fill={t.pop} {...EDGE} />,
+  heir: (t) => <Mate x={82} y={66} s={0.92} t={t} />,
+  crown: (t) => (
+    <>
+      <Path d="M65 80L61 54L72 64L81 47L90 64L101 54L97 80z" fill={t.pop} {...EDGE} />
+      <Path d="M65 73H97" {...PEN} stroke={INK} strokeWidth={2.4} />
+      <Circle cx={81} cy={46} r={3.6} fill={t.light} {...EDGE} strokeWidth={2} />
+    </>
+  ),
+  path: (t) => (
+    <>
+      <Path d="M82 86V46" {...PEN} stroke={INK} strokeWidth={6} />
+      <Path d="M66 42H90L99 50L90 58H66zM98 61H76L68 68L76 75H98z" fill={t.pop} {...EDGE} />
+    </>
+  ),
   scroll: (t) => (
     <>
-      <Path d="M69 64H93V88H69z" fill={t.pop} {...EDGE} />
-      <Path d="M65 64H97M65 88H97" {...EDGE} strokeWidth={5} />
-      <Path d="M75 72H88M75 79H84" {...PEN} stroke={INK} strokeWidth={2.4} />
+      <Path d="M68 50H94V80H68z" fill={t.pop} {...EDGE} />
+      <Path d="M65 50H97M65 80H97" {...PEN} stroke={INK} strokeWidth={8} />
+      <Path d="M65 50H97M65 80H97" {...PEN} stroke={t.light} strokeWidth={3} />
+      <Path d="M74 59H88M74 65H85" {...PEN} stroke={INK} strokeWidth={2.4} />
+      <Circle cx={88} cy={71} r={4} fill={INK} />
     </>
   ),
+  // عصا وفانوس
   sage: (t) => (
     <>
-      <Path d="M80 92V50" {...EDGE} strokeWidth={4.5} />
-      <Circle cx={80} cy={46} r={7.5} fill={t.pop} {...EDGE} />
+      <Path d="M74 92V34Q76 28 85 32V40" {...PEN} stroke={INK} strokeWidth={5} />
+      <Path d="M79 46L85 39L91 46zM78 46H92L90 64H80zM78 64H92" fill={t.pop} {...EDGE} />
+      <Path d="M85 60Q80 55 85 49Q90 55 85 60z" fill={INK} />
     </>
   ),
   friends: (t) => (
     <>
-      {[17, 83].map((x) => (
-        <G key={x}>
-          <Path d={`M${x - 11} 100L${x - 6} 78H${x + 6}L${x + 11} 100z`} fill={t.far} {...EDGE} />
-          <Circle cx={x} cy={71} r={7} fill={t.pop} {...EDGE} />
-        </G>
-      ))}
+      <Mate x={17} y={66} s={0.95} t={t} />
+      <Mate x={83} y={66} s={0.95} t={t} />
     </>
   ),
 };
 
+/** البطل ثابت: من ورا، بغترة وعقال وبشت، والدرب يبدأ من عنده. المكان وغرضه من الاسم. */
 function RoleScene({ view, extra, flip, tone: t }: { view: RoleView; extra: RoleExtra; flip: boolean; tone: Tone }) {
   return (
     <>
       <Rect width={100} height={100} fill={t.sky} />
       <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>{ROLE_VIEWS[view](t)}</G>
-      <Path d="M-5 102V72Q50 62 105 72V102z" fill={t.ground} {...EDGE} />
+      <Path d="M-5 102V75Q50 66 105 75V102z" fill={t.ground} {...EDGE} />
       {ROLE_EXTRAS[extra](t)}
-      <Path d="M30 104Q34 66 43 60H57Q66 66 70 104z" fill={t.deep} {...EDGE} strokeWidth={3} />
-      <Path d="M50 62V100" {...PEN} stroke={t.far} strokeWidth={2.4} />
-      <Circle cx={50} cy={49} r={11.5} fill={t.light} {...EDGE} strokeWidth={3} />
-      <Path d="M38.5 47H61.5" {...PEN} stroke={INK} strokeWidth={3} />
+      {/* البطل يسار النص، عشان غرضه يبان كامل */}
+      <G transform={extra === 'friends' ? undefined : 'translate(-9 0)'}>
+        <Path d="M37 57Q27 74 25 104H75Q73 74 63 57z" fill={t.deep} {...EDGE} strokeWidth={3} />
+        <Path d="M50 66V104M33 73Q30.5 86 30 104M67 73Q69.5 86 70 104" {...PEN} stroke={t.pop} strokeWidth={2.2} />
+        <Path d="M50 26C41 26 38 33.5 38 41L35 62Q50 70 65 62L62 41C62 33.5 59 26 50 26z" fill={WHITE} {...EDGE} strokeWidth={3} />
+        <Path d="M44 48L42.5 59M56 48L57.5 59" {...PEN} stroke={t.far} strokeWidth={2.2} />
+        <Path d="M39 36Q50 42.5 61 36" {...PEN} stroke={INK} strokeWidth={5.8} />
+      </G>
     </>
   );
 }

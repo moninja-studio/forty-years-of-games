@@ -18,6 +18,7 @@ import { isGrave, RiskTag } from './Risk';
 import { Shelf, shelfLayout } from './Shelf';
 import { Backdrop, BillTag, CashBox, ShopWindow, YearPage } from './ShopParts';
 import { HEAD_PEEK, inRows, shopLayout, stageLayout, WALL_GAP, type Rect } from './stage';
+import { TaskSquare } from './TaskTile';
 import { COLORS, FONTS, HQ_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
 import { awayHint, earlyHq, isFemale, lastDeskText, placeHint, salaryHint, trainHint } from './words';
@@ -512,7 +513,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
         <View style={styles.shelf}>
           <Shelf games={run.shelf} width={inner} layout={shelf} hq={run.hq} flyFrom={flyFrom} />
           {eraNext !== eraNow && !opening && <EraBanner from={eraNow} era={eraNext} year={yearOf(run.index + 1)} width={inner} room={shelf.height} onLand={shakeAll} />}
-          {opening && <MoveInSign name={HQ_NAME[run.hq]} before={opening.desks} after={desks.length} width={inner} room={shelf.height} onLand={shakeAll} />}
+          {opening && <MoveInSign hq={run.hq} before={opening.desks} after={desks.length} width={inner} room={shelf.height} onLand={shakeAll} />}
         </View>
 
         <View style={[styles.wall, { height: L.board }]}>
@@ -544,6 +545,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
                 </View>
               )}
             </View>
+            {/* آخر مكتب: التخصص الناقص نفسه اللي على المكتب، عشان الكلام والمكان ينربطون */}
+            {warn && <TaskSquare skill={warn.skill} size={L.tight ? 30 : 36} />}
             <View ref={seatRef} style={[styles.seats, !showSeats && styles.hidden, warn && styles.gone]}>
               {(canTrain ? [] : trainees).map((m, k) => (
                 <View key={m.id} style={k > 0 && overlap(seat * 0.35)}>
@@ -580,7 +583,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
               }}
             />
           ) : (
-            <ShopWindow width={inner - WALL_GAP - L.boardW} height={L.board} day={run.index} />
+            <ShopWindow width={inner - WALL_GAP - L.boardW} height={L.board} day={run.index} hq={run.hq} />
           )}
         </View>
 
@@ -729,8 +732,8 @@ const styles = StyleSheet.create({
   boardOver: { borderColor: COLORS.card },
   boardText: { flex: 1 },
   boardTitle: { fontFamily: FONTS.display, fontSize: 20, lineHeight: 27, color: COLORS.card },
-  // تحذير آخر مكتب: سطرين، ومكان المقعد له بعد
-  boardWarn: { fontSize: 19, lineHeight: 24 },
+  // تحذير آخر مكتب: سطرين، وأيقونة الناقص مكان المقعد
+  boardWarn: { fontSize: 17.5, lineHeight: 23 },
   boardWarnSmall: { fontSize: 15.5, lineHeight: 18 },
   gone: { display: 'none' },
   boardTitleSmall: { fontSize: 16, lineHeight: 21 },

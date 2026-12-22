@@ -91,7 +91,7 @@ function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: 
       {genre === 'rpg' && (
         <>
           <Path d="M12 1.6 21 4.4v7.8c0 5-3.6 8.4-9 10.2-5.4-1.8-9-5.2-9-10.2V4.4z" fill={color} />
-          <Path d="M7.4 7.6L12 11l4.6-3.4M7.4 12.6L12 16l4.6-3.4" stroke={hole} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Path d="M12 5.8 16.6 12 12 18.2 7.4 12z" fill={hole} />
         </>
       )}
       {genre === 'rhythm' && (
@@ -189,16 +189,40 @@ function Awning({ width, height }: { width: number; height: number }) {
   );
 }
 
-/** لافتة المحل: خشب عريض بإطار. وفي العمارة حبر (مؤقت، للفنان). اللي فوق راسك تغيّر، يعني المكان تغيّر. */
-function ShopSign({ tower }: { tower: boolean }) {
+/** لافتة المحل: خشب عريض بإطار. اللي فوق راسك تغيّر، يعني المكان تغيّر. */
+function ShopSign() {
   return (
-    <View style={[styles.sign, tower && { backgroundColor: COLORS.ink }]}>
+    <View style={styles.sign}>
       <Text style={styles.signText}>استوديو الألعاب</Text>
     </View>
   );
 }
 
-/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل. hq = رقم المقر. drop (0..1) = توّه وسّع: اللي قبله ينشال واللافتة تنزل مكانها. */
+/** لمبات الأدوار على اليمين: دورك هو المنوّر. */
+const FLOORS = 5;
+const YOUR_FLOOR = 3;
+
+/** لافتة الدور: حديد فوقها لوحة بيضاء مثبّتة، ولمبات المصعد جنبها (اليسار لزر الكتم). */
+function TowerSign() {
+  return (
+    <View style={[styles.sign, styles.steel]}>
+      <View style={styles.plate}>
+        <Text style={[styles.signText, styles.plateText]}>استوديو الألعاب</Text>
+      </View>
+      <View style={styles.lift}>
+        <Svg width={46} height={12} viewBox="0 0 46 12" pointerEvents="none">
+          {Array.from({ length: FLOORS }, (_, i) => (
+            <Circle key={i} cx={5 + i * 9} cy={6} r={i === YOUR_FLOOR ? 4 : 2.6} fill={i === YOUR_FLOOR ? COLORS.card : COLORS.ink} stroke={COLORS.ink} strokeWidth={i === YOUR_FLOOR ? 1.6 : 0} />
+          ))}
+        </Svg>
+      </View>
+    </View>
+  );
+}
+
+const SignOf = ({ hq }: { hq: number }) => (hq > 1 ? <TowerSign /> : <ShopSign />);
+
+/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل، وبعدها لوحة الدور. hq = رقم المقر. drop (0..1) = توّه وسّع: اللي قبله ينشال واللافتة تنزل مكانها. */
 export function ShopTop({ hq, drop }: { hq: number; drop?: Animated.Value | null }) {
   const { width } = useWindowDimensions();
   const slide = (outputRange: number[]) => drop && { transform: [{ translateY: drop.interpolate({ inputRange: [0, 0.35, 1], outputRange }) }] };
@@ -206,12 +230,12 @@ export function ShopTop({ hq, drop }: { hq: number; drop?: Animated.Value | null
     <View testID={`hq-${hq}`} style={styles.top}>
       {(hq === 0 || drop) && (
         <Animated.View style={[styles.fill, slide([0, -AWNING_H - 12, -AWNING_H - 12])]}>
-          {hq > 1 ? <ShopSign tower={false} /> : <Awning width={width} height={AWNING_H} />}
+          {hq > 1 ? <SignOf hq={hq - 1} /> : <Awning width={width} height={AWNING_H} />}
         </Animated.View>
       )}
       {hq > 0 && (
         <Animated.View style={[styles.fill, slide([-AWNING_H - 12, -AWNING_H - 12, 0])]}>
-          <ShopSign tower={hq > 1} />
+          <SignOf hq={hq} />
         </Animated.View>
       )}
     </View>
@@ -230,5 +254,9 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ink,
     backgroundColor: SHOP.wood,
   },
+  steel: { backgroundColor: SHOP.steel },
+  plate: { height: 19, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 4, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.card },
+  plateText: { fontSize: 14, lineHeight: 19, color: COLORS.ink },
+  lift: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
   signText: { fontFamily: FONTS.display, fontSize: 15, lineHeight: 20, color: COLORS.card },
 });

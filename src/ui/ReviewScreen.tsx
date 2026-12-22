@@ -7,7 +7,7 @@ import type { Genre, Seat, Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
-import { coverHeight, GameCover, gameForm } from './GameCover';
+import { coverHeight, GameCover, gameForm, type GameForm } from './GameCover';
 import { ShopTop } from './icons';
 import { countNumber, signed } from './numbers';
 import { Head } from './People';
@@ -41,6 +41,58 @@ type Step = 'cards' | 'sales' | 'bill' | 'done';
 /** غلاف كل مجلة بلون: ألوان الأغلفة، ولا وحدة منها لون تخصص. */
 const MAGAZINE = [COVER_TONES.racing[0].far, COVER_TONES.adventure[0].ground, COVER_TONES.puzzle[1].sky];
 
+/** ناقد 2001: تلفزيون. جسمه بلاستيك فاتح، وشاشته قبل ما تلمسها أشرطة اختبار البث. كلها من ألوان الأغلفة. */
+const TV_SET = [COVER_TONES.racing[0].sky, COVER_TONES.adventure[0].sky, COVER_TONES.puzzle[0].sky];
+const TV_BARS = [COVER_TONES.rpg[0].light, COVER_TONES.rhythm[2].far, COVER_TONES.adventure[2].light, COVER_TONES.puzzle[2].ground, COVER_TONES.racing[0].sky, COVER_TONES.rpg[0].far];
+
+/** الناقد يتغير مع الزمن: جريدة 1985، ومجلة 1993، وبرنامج تلفزيون 2001. */
+type Critic = 'paper' | 'magazine' | 'tv';
+const CRITIC: Record<GameForm, Critic> = { cartridge: 'paper', floppy: 'magazine', disc: 'tv' };
+
+/** شاشة التلفزيون: تنطفي لخط وتفتح على الدرجة (نفس مدة قلبة الورقة)، وتحتها شريط البرنامج أخضر إذا الدرجة عالية. */
+function TvFace({ open, score, width, height: h, flip }: { open: boolean; score: number; width: number; height: number; flip: Animated.Value }) {
+  const foot = Math.round(h * 0.13);
+  const screen = { w: width - 2 * LINE - 12, h: h - 2 * LINE - 10 - foot };
+  const band = Math.max(20, Math.round(screen.h * 0.25));
+  return (
+    <View style={styles.tv}>
+      <View style={[styles.tvGlass, { width: screen.w, height: screen.h }]}>
+        <Animated.View style={[styles.tvPicture, { transform: [{ scaleY: flip.interpolate({ inputRange: [0, 1], outputRange: [0.04, 1] }) }] }]}>
+          {open ? (
+            <>
+              <View style={styles.tvScore}>
+                <Text style={[styles.score, { fontSize: Math.round(width * 0.55), lineHeight: Math.round(width * 0.64) }]}>{score}</Text>
+              </View>
+              <View style={[styles.tvBand, { height: band }, score >= STUDIO.HIT_AVERAGE && styles.tvBandGood]}>
+                <Text style={styles.tvBandText}>من {STUDIO.SCORE_MAX}</Text>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={styles.tvBars}>
+                {TV_BARS.map((color) => (
+                  <View key={color} style={{ flex: 1, backgroundColor: color }} />
+                ))}
+              </View>
+              <View style={[styles.tvDisc, { width: screen.h * 0.74, height: screen.h * 0.74, borderRadius: screen.h }]}>
+                <Text style={[styles.backMark, { fontSize: Math.round(screen.h * 0.5), lineHeight: Math.round(screen.h * 0.7) }]}>؟</Text>
+              </View>
+            </>
+          )}
+        </Animated.View>
+      </View>
+      <View style={[styles.tvFoot, { height: foot }]}>
+        <View style={styles.tvKnob} />
+        <View style={styles.tvKnob} />
+        <View style={styles.tvSpeaker}>
+          <View style={styles.tvSlit} />
+          <View style={styles.tvSlit} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /** باركود المجلة. */
 function Barcode({ h }: { h: number }) {
   return (
@@ -52,9 +104,11 @@ function Barcode({ h }: { h: number }) {
 
 /**
  * ورقة ناقد: مقلوبة تتمايل «المسني»، تلمسها فتنقلب وتبان درجته من 10.
- * الناقد يتغير مع الزمن: جريدة في 1985، ومن 1993 مجلة ملوّنة لها كعب وعنوان وباركود.
+ * جريدة في 1985، ومن 1993 مجلة ملوّنة لها كعب وعنوان وباركود، ومن 2001 تلفزيون: شاشته هي اللي تنقلب، والجهاز ثابت.
  */
-function CriticCard({ index, score, width, height: h, magazine, onFlip }: { index: number; score: number; width: number; height: number; magazine: boolean; onFlip(i: number): void }) {
+function CriticCard({ index, score, width, height: h, kind, onFlip }: { index: number; score: number; width: number; height: number; kind: Critic; onFlip(i: number): void }) {
+  const magazine = kind === 'magazine';
+  const tv = kind === 'tv';
   const [open, setOpen] = useState(false);
   const flip = useRef(new Animated.Value(1)).current;
   const lift = useRef(new Animated.Value(0)).current;
@@ -114,7 +168,7 @@ function CriticCard({ index, score, width, height: h, magazine, onFlip }: { inde
     <View
       testID={`critic-${index}`}
       accessibilityRole="button"
-      accessibilityLabel={open ? `ناقد: ${score} من ${STUDIO.SCORE_MAX}` : 'ورقة ناقد مقلوبة'}
+      accessibilityLabel={open ? `ناقد: ${score} من ${STUDIO.SCORE_MAX}` : tv ? 'تلفزيون ناقد ما انفتح' : 'ورقة ناقد مقلوبة'}
       // المفتوحة تعدّي اللمسة للشاشة: وقت العد، اللمسة تختصره من أي مكان
       onStartShouldSetResponder={() => !open}
       onResponderGrant={press}
@@ -127,10 +181,13 @@ function CriticCard({ index, score, width, height: h, magazine, onFlip }: { inde
           open ? styles.cardOpen : styles.cardClosed,
           magazine && styles.magazine,
           magazine && !open && { backgroundColor: MAGAZINE[index % MAGAZINE.length] },
-          { transform: [{ translateY: lift }, { rotate }, { scaleX: flip }, { scale: pop }] },
+          tv && [styles.tvSet, { backgroundColor: TV_SET[index % TV_SET.length] }],
+          { transform: [{ translateY: lift }, { rotate }, { scaleX: tv ? 1 : flip }, { scale: pop }] },
         ]}
       >
-        {open ? (
+        {tv ? (
+          <TvFace open={open} score={score} width={width} height={h} flip={flip} />
+        ) : open ? (
           <>
             {/* راس الجريدة أو المجلة: أخضر إذا الدرجة عالية */}
             <View style={[styles.masthead, { height: h * (magazine ? 0.22 : 0.16), backgroundColor: good ? COLORS.brand : COLORS.ink }]}>
@@ -406,7 +463,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
         <View style={styles.cards}>
           {review.critics.map((c, i) => (
-            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} magazine={gameForm(year) !== 'cartridge'} onFlip={onFlip} />
+            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} kind={CRITIC[gameForm(year)]} onFlip={onFlip} />
           ))}
         </View>
 
@@ -445,7 +502,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
                     ],
                   }}
                 >
-                  <Head name={m.name} size={headSize} />
+                  <Head name={m.name} size={headSize} writer={m.skill === 'story'} />
                 </Animated.View>
               ))}
             </View>
@@ -543,6 +600,20 @@ const styles = StyleSheet.create({
   magLine: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.8)' },
   magFoot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   outOfMag: { marginTop: 0, fontSize: 13, lineHeight: 17 },
+  tvSet: { borderRadius: 12 },
+  tv: { flex: 1, alignItems: 'center', paddingTop: 5 },
+  tvGlass: { borderRadius: 9, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.ink, overflow: 'hidden' },
+  tvPicture: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.card },
+  tvBars: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
+  tvDisc: { alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.card, backgroundColor: COLORS.ink },
+  tvScore: { flex: 1, justifyContent: 'center' },
+  tvBand: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.ink },
+  tvBandGood: { backgroundColor: COLORS.brand },
+  tvBandText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.card },
+  tvFoot: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, marginTop: 1 },
+  tvKnob: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.ink },
+  tvSpeaker: { flex: 1, gap: 2, marginStart: 4 },
+  tvSlit: { height: 2, borderRadius: 1, backgroundColor: COLORS.ink },
   mastBlock: { borderRadius: 2, backgroundColor: COLORS.card },
   masthead: { alignItems: 'center', justifyContent: 'center' },
   mastLine: { height: 3, borderRadius: 2, backgroundColor: COLORS.card },

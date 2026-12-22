@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type HostInstance } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Task } from '../engine/project';
 import type { Genre } from '../engine/run';
 import { feel } from './feel';
@@ -8,7 +8,7 @@ import type { GameForm } from './GameCover';
 import { GenreIcon } from './icons';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
-import { COLORS, HARD_SHADOW, SKILL_COLOR, URGENT_FRACTION, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, COVER_TONES, HARD_SHADOW, SKILL_COLOR, URGENT_FRACTION, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 /** أعمدة الخانات: لعبة 14 مهمة بعمودين تطلع خاناتها خيوط. */
 const colsFor = (total: number) => (total > 10 ? 3 : 2);
@@ -93,13 +93,34 @@ export function FloppyBody({ w, h, plate }: { w: number; h: number; plate: numbe
   );
 }
 
-/** علبة القرص: غطا بزوايا حادة، ومفصّل بارز على اليمين (كعبها، عربي). مؤقت: شكلها النهائي للفنان. */
-export function DiscCase({ w, h }: { w: number; h: number }) {
-  const hinge = Math.max(3, w * 0.05);
+/** كعب العلبة على اليمين (عربي)، من عرضها. */
+export const DISC_SPINE = 0.07;
+
+/** قطاع من القرص: لمعة مسطحة. من زاوية لزاوية (بالدرجات، وصفر = فوق). */
+function shine(cx: number, cy: number, r: number, from: number, to: number): string {
+  const at = (deg: number) => `${(cx + r * Math.sin((deg * Math.PI) / 180)).toFixed(1)} ${(cy - r * Math.cos((deg * Math.PI) / 180)).toFixed(1)}`;
+  return `M${cx.toFixed(1)} ${cy.toFixed(1)}L${at(from)}A${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${at(to)}z`;
+}
+
+/**
+ * علبة القرص: زوايا شبه حادة، وكعب على اليمين بقفلين، والقرص نفسه طالع من فوقها (peek): هو اللي يقول «قرص» من بعيد.
+ * h فيها القرص، والعلبة تبدأ من peek. القرص مايل يمين عشان ختم «ضربة!» على اليسار ما يغطيه.
+ */
+export function DiscCase({ w, h, peek }: { w: number; h: number; peek: number }) {
+  const spine = w * DISC_SPINE;
+  const line = Math.max(1.5, w * 0.018);
+  const r = w * 0.38;
+  const [cx, cy] = [w * 0.54, r + line / 2];
+  const x = w - spine - line;
   return (
     <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Rect width={w} height={h} rx={Math.max(2, w * 0.03)} fill={COLORS.ink} />
-      <Path d={`M${w - hinge / 2 - 1} ${h * 0.03}V${h * 0.2}M${w - hinge / 2 - 1} ${h * 0.8}V${h * 0.97}`} stroke={COLORS.track} strokeWidth={hinge * 0.6} />
+      <Circle cx={cx} cy={cy} r={r} fill={COLORS.card} />
+      <Path d={shine(cx, cy, r, -40, -16)} fill={COVER_TONES.racing[0].sky} />
+      <Path d={shine(cx, cy, r, 12, 38)} fill={COVER_TONES.adventure[2].light} />
+      <Circle cx={cx} cy={cy} r={r} fill="none" stroke={COLORS.ink} strokeWidth={line} />
+      <Rect y={peek} width={w} height={h - peek} rx={Math.max(2, w * 0.035)} fill={COLORS.ink} />
+      <Rect x={x} y={peek + line} width={spine} height={h - peek - line * 2} rx={line} fill={COLORS.track} />
+      <Path d={`M${x} ${peek + (h - peek) * 0.2}h${spine}M${x} ${peek + (h - peek) * 0.8}h${spine}`} stroke={COLORS.ink} strokeWidth={line * 1.6} />
     </Svg>
   );
 }
@@ -113,7 +134,9 @@ function BoxBase({ done, total, size, genre, form, onSlotView, bump = 0 }: BoxPr
   const floppy = form === 'floppy';
   const cols = colsFor(total);
   const rows = Math.ceil(total / cols);
-  const side = Math.round(size * 0.075);
+  const side = Math.round(size * (form === 'disc' ? 0.085 : 0.075));
+  /** القرص طالع فوق العلبة، برا المربع: العلبة نفسها بحجم الأشكال الثانية. */
+  const peek = Math.round(size * 0.1);
   const top = Math.round(size * 0.17);
   const labelW = size - side * 2;
   const labelH = size - top - side;
@@ -153,7 +176,11 @@ function BoxBase({ done, total, size, genre, form, onSlotView, bump = 0 }: BoxPr
       style={[styles.body, form !== 'cartridge' && styles.floppy, { width: size, height: size, borderRadius: size * 0.07, transform: [{ scale: bumpV }] }]}
     >
       {floppy && <FloppyBody w={size} h={size} plate={top * 0.92} />}
-      {form === 'disc' && <DiscCase w={size} h={size} />}
+      {form === 'disc' && (
+        <View style={{ position: 'absolute', left: 0, top: -peek, width: size, height: size + peek }}>
+          <DiscCase w={size} h={size + peek} peek={peek} />
+        </View>
+      )}
       <View style={[styles.head, { height: top }]}>
         <GenreIcon genre={genre} size={top * 0.86} color={floppy ? COLORS.ink : COLORS.card} hole={floppy ? COLORS.track : COLORS.ink} />
       </View>

@@ -82,7 +82,7 @@ function DraggableCandidate({ candidate, order, width, height, liftedId, drag, o
         {low ? (
           <>
             <View style={styles.face}>
-              <Head name={candidate.name} size={38} />
+              <Head name={candidate.name} size={38} writer={candidate.skill === 'story'} />
             </View>
             <View style={styles.badge}>
               <Avatar skill={candidate.skill} size={size} />

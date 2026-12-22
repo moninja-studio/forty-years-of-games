@@ -94,7 +94,7 @@ function BehindDesk({ person, width, hop, head = 'here' }: { person: Person; wid
             { opacity: head === 'hidden' ? 0 : 1, left: (width - HEAD) / 2, transform: [{ translateY: hop.interpolate({ inputRange: [0.8, 1, 1.12], outputRange: [9, 0, -9] }) }] },
           ]}
         >
-          <Head name={person.name} size={HEAD} />
+          <Head name={person.name} size={HEAD} writer={person.skill === 'story'} />
         </Animated.View>
       )}
     </>
@@ -365,7 +365,8 @@ const styles = StyleSheet.create({
   },
   frontCompact: { marginTop: 1, paddingBottom: 3, borderBottomLeftRadius: 12 - LINE, borderBottomRightRadius: 12 - LINE },
   emptyFrontCompact: { height: COMPACT_FRONT_H - 1 },
-  nameCompact: { lineHeight: 15 },
+  // السطر أعلى من مكانه وهوامشه سالبة: نفس المساحة (15)، بس نقط الياء في «تهاني» ما تنقص
+  nameCompact: { lineHeight: 21, marginVertical: -3 },
   emptyFront: { height: FRONT_H - 2, justifyContent: 'center', paddingBottom: 0, backgroundColor: 'transparent', borderTopColor: COLORS.track },
   name: { fontFamily: FONTS.text, lineHeight: 22, color: COLORS.ink, maxWidth: '96%' },
   nameDim: { color: COLORS.inkSoft },

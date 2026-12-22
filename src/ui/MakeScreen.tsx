@@ -14,7 +14,7 @@ import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { deskGrid, deskParts, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, MAKE, ringFor, stageLayout, TASK_COLS, type Rect } from './stage';
 import { TaskSquare, TaskTile } from './TaskTile';
-import { COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 interface Drag {
   taskId: number;
@@ -414,7 +414,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           {/* طاولة الشغل: بعرض الدكّان كله، والمهام عليها */}
           <View style={styles.bench}>
             <Animated.View style={[styles.table, { opacity: enter }]}>
-              <View style={[styles.tableEdge, hq > 0 && { backgroundColor: SHOP.wood }]} />
+              <View style={[styles.tableEdge, { backgroundColor: fixture(hq) }]} />
             </Animated.View>
             <View style={[styles.taskGrid, { width: tile * TASK_COLS + gap * (TASK_COLS - 1), gap }]}>
               {p.tasks.map((t: Task) =>

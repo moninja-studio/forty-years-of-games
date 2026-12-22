@@ -26,8 +26,8 @@ export const PALETTE = {
   sunflower: '#FFC93A',
   /** طماطمي: الصوت، من 1993 (بين الاثنين، L* ≈ 62). */
   tomato: '#F2703C',
-  /** القصة، من 2001. مؤقت: لونها للفنان (ART.md)، والتمييز على أيقونة الكتاب. */
-  story: '#9352D0',
+  /** عنّابي جلد الكتب: القصة، من 2001 (أغمق الأربعة، L* ≈ 21). بالأبيض والأسود الأربعة: 21، 37، 62، 84. */
+  story: '#66100F',
   white: '#FFFFFF',
 } as const;
 
@@ -63,8 +63,15 @@ export const SHOP = {
   plankDark: '#AFCABD',
   /** ورق جدار 1993: أشكال ملوّنة فاتحة جداً، عشان الكلام فوقها ينقرا (نص ثانوي 5.1:1 أو أكثر). */
   mural: ['#F2D6DE', '#C6E3DF', '#DDD2EE', '#DCE6BC'],
-  /** شبابيك العمارة. */
-  glass: '#D3E6EC',
+  /** دور في عمارة (بعد التوسعة الثانية): حديد مدهون بدل الخشب. أبيض فوقه 6.6:1. */
+  steel: '#46606B',
+  /** زجاج البرج، والمدينة تحته بدرجتين فاتحة جداً: الكلام يمر فوقها (نص ثانوي 5:1 أو أكثر). */
+  glass: '#DAEAEF',
+  city: '#C9DDE4',
+  cityFar: '#D1E3E9',
+  /** سجاد البرج: مربعات كبيرة قريبة من بعض. حبر فوقها 9:1 أو أكثر. */
+  carpet: '#C6D7D8',
+  carpetDark: '#B9CDCF',
   /** ليل الإفلاس: الجدار من برا، والرصيف أفتح منه عشان الأغلفة والشعر (حبر) يبانون عليه. */
   night: '#23443C',
   pavement: '#436057',
@@ -85,7 +92,7 @@ export interface CoverTone {
 }
 
 /**
- * لكل نوع عائلة لون وحدة (توتي للسباق، فيروزي للمغامرة، بنفسجي فاتح للألغاز، زيتوني للإيقاع) بثلاث درجات
+ * لكل نوع عائلة لون وحدة (توتي للسباق، فيروزي للمغامرة، بنفسجي فاتح للألغاز، زيتوني للإيقاع، فضي مزرق للأدوار) بثلاث درجات
  * تختلف من لعبة للعبة.
  * كلها بعيدة عن الكوبالت والأصفر والطماطمي (ألوان التخصصات): الغلاف ما ينقرا «برمجة» أو «رسم» أو «صوت».
  */
@@ -110,11 +117,11 @@ export const COVER_TONES: Record<Genre, readonly [CoverTone, CoverTone, CoverTon
     { sky: '#33401A', far: '#5E7030', ground: '#7F9440', deep: '#1E2610', light: '#C5D48E', pop: '#F4F8E2' },
     { sky: '#F4F8E2', far: '#C5D48E', ground: '#8FA64E', deep: '#4A5A24', light: '#FFFFFF', pop: '#A9BD6B' },
   ],
-  // مؤقت: عائلة الأدوار (رمادي مزرق) للفنان
+  // فضي الدروع المزرق، ومعه ضو فانوس خوخي فاتح. تشبّعه قليل عن قصد، فما يقرب من الكوبالت
   rpg: [
-    { sky: '#C9D6E0', far: '#93A9BA', ground: '#5E788C', deep: '#2C4152', light: '#F0F5F8', pop: '#FFFFFF' },
-    { sky: '#2C4152', far: '#46617A', ground: '#1D2D3A', deep: '#16222C', light: '#B9CBD8', pop: '#F0F5F8' },
-    { sky: '#F0F5F8', far: '#B9CBD8', ground: '#7D96A8', deep: '#3B5366', light: '#FFFFFF', pop: '#93A9BA' },
+    { sky: '#BCCFE0', far: '#8EA7BE', ground: '#667C8D', deep: '#2E3B48', light: '#EEF4F9', pop: '#FFE2CF' },
+    { sky: '#33424F', far: '#566B7B', ground: '#74899A', deep: '#1E2730', light: '#A9BFD2', pop: '#FFE2CF' },
+    { sky: '#FBEBE0', far: '#B3C6D7', ground: '#7F97AA', deep: '#3C4C5B', light: '#FFFFFF', pop: '#D5E1EC' },
   ],
 };
 
@@ -136,10 +143,10 @@ export const SKILL_TINT: Record<Skill, string> = {
   code: '#DCE3FB',
   art: '#FFEEC0',
   sound: '#FCDCCB',
-  story: '#EADCF8',
+  story: '#F0D5D6',
 };
 
-/** لون الأيقونة فوق لون التخصص: أبيض على الكوبالت (7.3:1)، وحبر على الأصفر (9.2:1) والطماطمي (4.8:1). */
+/** لون الأيقونة فوق لون التخصص: أبيض على الكوبالت (7.3:1) والعنّابي (12.7:1)، وحبر على الأصفر (9.2:1) والطماطمي (4.8:1). */
 export const SKILL_INK: Record<Skill, string> = {
   code: PALETTE.white,
   art: PALETTE.ink,
@@ -164,6 +171,9 @@ export const GENRE_NAME: Record<Genre, string> = {
 
 /** المقرّات بترتيب HQS: «للمحل»، «الدور لك!». */
 export const HQ_NAME = ['دكّان', 'محل', 'دور'] as const;
+
+/** لون الرف والطاولة وحافة الجدار حسب المقر: مدهون أخضر، ثم خشب، ثم حديد. */
+export const fixture = (hq: number): string => [COLORS.brand, SHOP.wood, SHOP.steel][Math.min(hq, 2)];
 
 export const ERA_NAME: Record<Era['id'], string> = {
   pixel: 'عصر البكسل',

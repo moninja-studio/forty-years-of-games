@@ -4,13 +4,13 @@ import Svg, { Path } from 'react-native-svg';
 import { ERAS } from '../data/balance';
 import { eraOf, eraSkills, eraStart, RUN_PROJECTS, yearOf, type ShelfGame } from '../engine/run';
 import { feel } from './feel';
-import { COVER_ASPECT, coverHeight, gameLabel, GameCover, gameForm } from './GameCover';
+import { COVER_ASPECT, coverHeight, gameLabel, GameCover, gameForm, type GameForm } from './GameCover';
 import { coverSpec } from './coverSpec';
 import { GenreIcon } from './icons';
 import { averageText } from './numbers';
 import type { Rect } from './stage';
 import { TaskSquare } from './TaskTile';
-import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 const GAP = 7;
 const POST = 9;
@@ -29,6 +29,11 @@ const STAMP_MIN = 48;
 const SPINE_H = 42;
 const SPINE_PLANK = 7;
 const COMING_H = 28;
+/** «2001 قصة» جنب الكعوب تحتاج هذا العرض، وإلا تنزل تحت الرف. */
+const COMING_W = 100;
+/** بين كعب وكعب، وبين عصر وعصر. */
+const SPINE_GAP = 3;
+const SPINE_ERA_GAP = 6;
 /** أصغر غلاف ينقرا اسمه: تحته النهاية ترجع لكعوب بدل ما ترسم كل الألعاب كاملة. */
 const READABLE = 54;
 
@@ -39,8 +44,10 @@ export interface ShelfLayout {
   cols: number;
   rows: number;
   cover: number;
-  /** تحت الرف: وش يجيب العصر الجاي («صوت 1993»)، عشان تعرف من بدري وتجهز له. */
-  coming: boolean;
+  /** وش يجيب العصر الجاي («صوت 1993»)، عشان تعرف من بدري وتجهز له: سطر تحت الرف، أو جنب الكعوب في الفراغ بدون ما ياخذ من الأغلفة. */
+  coming: 'below' | 'beside' | null;
+  /** عرض كعب العصور اللي قبله. */
+  spine: number;
   height: number;
 }
 
@@ -66,14 +73,19 @@ function fitCovers(width: number, maxHeight: number, count: number, options: rea
 export function shelfLayout(width: number, maxHeight: number, index: number, all = false): ShelfLayout {
   if (all) {
     const full = fitCovers(width, maxHeight, RUN_PROJECTS, [4]);
-    if (full.cover >= READABLE) return { ...full, first: 0, count: RUN_PROJECTS, coming: false };
+    if (full.cover >= READABLE) return { ...full, first: 0, count: RUN_PROJECTS, coming: null, spine: 0 };
   }
   const era = eraOf(index);
   const first = eraStart(era);
-  const coming = !all && first + era.projects < RUN_PROJECTS;
-  const extra = (first > 0 ? SPINE_H + SPINE_PLANK : 0) + (coming ? COMING_H : 0);
+  const inner = width - 2 * (POST + LINE);
+  // الكعوب بعرض ثابت لين عصرين، فما تتمدد لما يكون فوق 4 بس
+  const past = ERAS.indexOf(era);
+  const spine = Math.floor((inner - SPINE_ERA_GAP * Math.max(1, past - 1) - 4) / Math.max(first, 8)) - SPINE_GAP;
+  const free = inner - first * (spine + SPINE_GAP) - SPINE_ERA_GAP * past;
+  const coming = all || first + era.projects >= RUN_PROJECTS ? null : first > 0 && free >= COMING_W ? 'beside' : 'below';
+  const extra = (first > 0 ? SPINE_H + SPINE_PLANK : 0) + (coming === 'below' ? COMING_H : 0);
   const full = fitCovers(width, maxHeight - extra, era.projects, [4, 2]);
-  return { ...full, first, count: era.projects, coming, height: full.height + extra };
+  return { ...full, first, count: era.projects, coming, spine, height: full.height + extra };
 }
 
 /** الرصيف بعد الإفلاس: كل الألعاب، وما فيه أماكن فاضية. */
@@ -157,7 +169,7 @@ interface ShelfProps {
   games: readonly ShelfGame[];
   width: number;
   layout: ShelfLayout;
-  /** رقم المقر: رف الدكّان مدهون أخضر، ورف المحل خشب. */
+  /** رقم المقر: لون الرف منه (fixture). */
   hq: number;
   /** من وين يطير آخر غلاف (مكانه في التقييم). بدونه الرف ثابت. */
   flyFrom?: Rect | null;
@@ -165,13 +177,30 @@ interface ShelfProps {
   cheer?: readonly Animated.Value[];
 }
 
-/** كعب لعبة من عصر فات: لون غلافها وأيقونة نوعها، وتحته درجتها (حبر = ضربة). */
-function Spine({ game, width, cheer }: { game: ShelfGame; width: number; cheer?: Animated.Value }) {
+/** راس الكعب حبر، وتحته لون الغلاف: هذا اللي يقول أي عصر. والقرص علبة طويلة ورفيعة، فكعبها أطول. */
+const SPINE_CAP: Record<GameForm, number> = { cartridge: 7, floppy: 8, disc: 4 };
+const SPINE_TALL: Record<GameForm, number> = { cartridge: 37, floppy: 37, disc: 40 };
+
+/** كعب لعبة من عصر فات: راسه بشكل عصرها، ولون غلافها وأيقونة نوعها، وتحته درجتها (حبر = ضربة). */
+export function Spine({ game, width: w, cheer }: { game: ShelfGame; width: number; cheer?: Animated.Value }) {
   const tone = COVER_TONES[game.genre][coverSpec(game.genre, game.name, game.year).tone];
+  const form = gameForm(game.year);
+  const h = SPINE_TALL[form];
+  const cap = SPINE_CAP[form];
+  const icon = Math.min(17, w - 5);
+  const r = form === 'disc' ? 1.5 : 5;
   return (
-    <Animated.View style={[styles.spine, { width, backgroundColor: tone.ground, transform: [{ translateY: cheer ? cheer.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -7, 0] }) : 0 }] }]}>
-      <View style={styles.spineIcon}>
-        <GenreIcon genre={game.genre} size={17} color={COLORS.card} hole={tone.ground} />
+    <Animated.View style={[styles.spine, { width: w, height: h, transform: [{ translateY: cheer ? cheer.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -7, 0] }) : 0 }] }]}>
+      <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
+        {/* كارتردج: كتوف مدوّرة ومحززات. فلوبي: زاوية مقصوصة وغطا معدن. قرص: علبة بشريطين */}
+        <Path d={form === 'floppy' ? `M0 ${h}V2q0-2 2-2H${w - 7}L${w} 7V${h}z` : `M0 ${h}V${r}q0-${r} ${r}-${r}H${w - r}q${r} 0 ${r} ${r}V${h}z`} fill={COLORS.ink} />
+        <Path d={`M2 ${cap}H${w - 2}V${h - 15}H2z`} fill={tone.ground} />
+        {form === 'cartridge' && <Path d={`M${w / 2 - 5} 2v3.4M${w / 2} 2v3.4M${w / 2 + 5} 2v3.4`} stroke={COLORS.track} strokeWidth={2} strokeLinecap="round" />}
+        {form === 'floppy' && <Path d={`M${w * 0.26} 0h${w * 0.4}v5.6h-${w * 0.4}z`} fill={COLORS.track} />}
+        {form === 'disc' && <Path d={`M2 ${cap}H${w - 2}v3H2z`} fill={COLORS.card} />}
+      </Svg>
+      <View style={[styles.spineIcon, { paddingTop: cap + (form === 'disc' ? 3 : 0) }]}>
+        <GenreIcon genre={game.genre} size={icon} color={COLORS.card} hole={tone.ground} />
       </View>
       <View style={[styles.spineScore, game.hit && styles.priceHit]}>
         <Text style={[styles.spineText, game.hit && styles.priceTextHit]}>{averageText(game.average)}</Text>
@@ -180,10 +209,10 @@ function Spine({ game, width, cheer }: { game: ShelfGame; width: number; cheer?:
   );
 }
 
-/** العصر الجاي تحت الرف: سنته، والتخصص اللي يدخل معه. */
-function Coming({ index, paint }: { index: number; paint: object | false }) {
+/** العصر الجاي: سنته، والتخصص اللي يدخل معه. تحت الرف، أو في فراغ صف الكعوب (beside). */
+function Coming({ index, paint, beside }: { index: number; paint: object; beside: boolean }) {
   return (
-    <View testID="coming" style={[styles.coming, paint]}>
+    <View testID="coming" style={[styles.coming, beside && styles.comingBeside, paint]}>
       <Text style={styles.comingText}>{yearOf(index)}</Text>
       {newSkills(index).map((s) => (
         <View key={s} testID={`needs-${s}`} style={styles.comingItem}>
@@ -202,15 +231,17 @@ const newSkills = (index: number) => {
   return era === before ? [] : eraSkills(era).filter((s) => !eraSkills(before).includes(s));
 };
 
-/** مكان لعبة ما انصنعت: خط متقطع بشكل اللعبة في عصرها (كارتردج، أو فلوبي بزاويته المقصوصة). */
+/** مكان لعبة ما انصنعت: خط متقطع بشكل اللعبة في عصرها (كارتردج، أو فلوبي بزاويته المقصوصة، أو علبة وقرصها طالع). */
 function EmptySlot({ index, cover }: { index: number; cover: number }) {
   const w = Math.round(cover * 0.92);
   const h = Math.round(coverHeight(cover) * 0.95);
   const skills = newSkills(index);
-  const floppy = gameForm(yearOf(index)) === 'floppy';
+  const form = gameForm(yearOf(index));
+  const floppy = form === 'floppy';
   const cut = w * 0.17;
   const r = 5;
-  const outline = floppy ? `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - cut}L${w - 2} ${2 + cut}V${h}` : `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - r}q${r} 0 ${r} ${r}V${h}`;
+  const peek = Math.round(cover * 0.1);
+  const outline = form === 'disc' ? `M2 ${h}V${peek + 2}H${w - 2}V${h}M${w * 0.24} ${peek + 1}Q${w * 0.54} ${1 - peek * 0.7} ${w * 0.84} ${peek + 1}` : floppy ? `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - cut}L${w - 2} ${2 + cut}V${h}` : `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - r}q${r} 0 ${r} ${r}V${h}`;
   return (
     <View style={{ width: w, height: h, alignItems: 'center', justifyContent: 'center', paddingTop: skills.length ? h * 0.1 : 0 }}>
       <Svg width={w} height={h} style={styles.outline} pointerEvents="none">
@@ -256,29 +287,27 @@ function ScoreTag({ game, pop }: { game: ShelfGame; pop?: Animated.Value }) {
 }
 
 /**
- * رف الدكّان: خزانة خضراء على الجدار (خشب في المحل). عصرك مكان لكل لعبة وسنتها على الخشبة، تمتلي لعبة لعبة،
+ * رف الدكّان: خزانة خضراء على الجدار (خشب في المحل، وحديد في الدور). عصرك مكان لكل لعبة وسنتها على الخشبة، تمتلي لعبة لعبة،
  * والعصور اللي قبله كعوب فوقها. للفخر بس: ما له أثر في الأرقام.
  */
 export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) {
-  const { first, count, cols, rows, cover, coming } = layout;
+  const { first, count, cols, rows, cover, coming, spine } = layout;
   const { tag, dip, land, last } = useLanding(games.length, !!flyFrom);
   const slotW = (width - 2 * (POST + LINE)) / cols;
   const roomy = slotW >= 120;
-  const paint = hq > 0 && styles.wood;
-  const spineGap = 3;
-  // الكعوب بعرض ثابت لين عصرين، فما تتمدد لما يكون فوق 4 بس
-  const spineW = Math.floor((width - 2 * (POST + LINE)) / Math.max(first, 8)) - spineGap;
+  const paint = { backgroundColor: fixture(hq) };
   return (
     <View testID="shelf" style={[styles.cabinet, { width, height: layout.height }]}>
       <View style={[styles.beam, paint]} />
       {first > 0 && (
         <View style={[styles.inner, paint]}>
-          <View style={[styles.spines, { gap: spineGap }]}>
+          <View style={styles.spines}>
             {games.slice(0, first).map((game, i) => (
-              <View key={i} testID={`shelf-${i}`} accessibilityLabel={gameLabel(game)}>
-                <Spine game={game} width={spineW} cheer={cheer?.[i]} />
+              <View key={i} testID={`shelf-${i}`} accessibilityLabel={gameLabel(game)} style={i > 0 && eraOf(i) !== eraOf(i - 1) && styles.spineEra}>
+                <Spine game={game} width={spine} cheer={cheer?.[i]} />
               </View>
             ))}
+            {coming === 'beside' && <Coming index={first + count} paint={paint} beside />}
           </View>
           <View style={[styles.spinePlank, paint]} />
         </View>
@@ -318,7 +347,7 @@ export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) 
           </View>
         );
       })}
-      {coming && <Coming index={first + count} paint={paint} />}
+      {coming === 'below' && <Coming index={first + count} paint={paint} beside={false} />}
     </View>
   );
 }
@@ -374,16 +403,18 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.brand,
     zIndex: 1,
   },
-  wood: { backgroundColor: SHOP.wood },
   row: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
   slot: { alignItems: 'center', justifyContent: 'flex-end' },
-  spines: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: SPINE_H, paddingHorizontal: 1, backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
+  spines: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: SPINE_H, gap: SPINE_GAP, paddingHorizontal: 2, backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
   spinePlank: { height: SPINE_PLANK, borderTopWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.brand },
-  spine: { height: SPINE_H - 5, alignItems: 'center', justifyContent: 'space-between', borderWidth: 2, borderBottomWidth: 0, borderColor: COLORS.ink, borderTopLeftRadius: 3, borderTopRightRadius: 3, overflow: 'hidden' },
+  // فراغ زيادة قبل أول كعب من العصر الجديد (يمينه، الرف يبدأ من اليمين)
+  spineEra: { paddingRight: SPINE_ERA_GAP },
+  spine: { alignItems: 'center', justifyContent: 'space-between' },
   spineIcon: { flex: 1, justifyContent: 'center' },
-  spineScore: { alignSelf: 'stretch', alignItems: 'center', backgroundColor: COLORS.card },
+  spineScore: { alignSelf: 'stretch', marginHorizontal: 2, alignItems: 'center', backgroundColor: COLORS.card },
   spineText: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 15, color: COLORS.ink },
   coming: { height: COMING_H, marginHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: LINE, borderTopWidth: 0, borderColor: COLORS.ink, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, backgroundColor: COLORS.brand },
+  comingBeside: { flex: 1, alignSelf: 'center', marginHorizontal: 5, marginTop: 5, gap: 7, borderTopWidth: LINE, borderRadius: 7 },
   comingItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   comingText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18, color: COLORS.onBrand },
   outline: { position: 'absolute', opacity: 0.55, bottom: 0 },

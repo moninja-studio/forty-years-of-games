@@ -10,7 +10,7 @@ import { pipLayout, Pips, type PipLayout } from './Pips';
 import { RiskTag } from './Risk';
 import { Backdrop, YearPage } from './ShopParts';
 import { deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
-import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
 export interface Pick {
@@ -47,7 +47,7 @@ const STRIP_GAP = 4;
 function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
   cover: Cover;
   year: number;
-  /** رقم المقر: خشبة الدكّان خضراء، وخشبة المحل خشب. */
+  /** رقم المقر: لون الخشبة منه (fixture). */
   hq: number;
   width: number;
   height: number;
@@ -76,7 +76,7 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
           <Pips tasks={cover.tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
         </View>
       </View>
-      <View style={[styles.plank, { height: plankH }, hq > 0 && { backgroundColor: SHOP.wood }]}>
+      <View style={[styles.plank, { height: plankH }, { backgroundColor: fixture(hq) }]}>
         {compact && <Text style={styles.plankText}>{GENRE_NAME[cover.genre]}</Text>}
       </View>
       {cover.locked && (

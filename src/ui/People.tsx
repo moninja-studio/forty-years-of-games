@@ -58,8 +58,16 @@ function OnTop({ female, style, scarf }: { female: boolean; style: number; scarf
   );
 }
 
-/** راس الموظف. نفس الاسم = نفس الوجه دايماً. */
-export const Head = memo(function Head({ name, size, mood = 'happy' }: { name: string; size: number; mood?: Mood }) {
+/** ريشة الكاتب ورا أذنه. */
+const Quill = () => (
+  <>
+    <Path d="M35.6 30.5L39 23.4Q36.2 11.5 45.2 3.4Q49 13.5 42 24.2L39 23.4" fill={COLORS.card} {...LINEWORK} strokeWidth={2.2} />
+    <Path d="M39.6 22Q40.4 14.5 44.4 7.5" fill="none" stroke={INK} strokeWidth={1.5} strokeLinecap="round" />
+  </>
+);
+
+/** راس الموظف. نفس الاسم = نفس الوجه دايماً. writer = كاتب: ريشة ورا أذنه (زيادة على الدائرة، مو بدالها). */
+export const Head = memo(function Head({ name, size, mood = 'happy', writer = false }: { name: string; size: number; mood?: Mood; writer?: boolean }) {
   const h = hashText(name);
   const female = isFemale(name);
   const style = (h >>> 3) % 5;
@@ -82,6 +90,7 @@ export const Head = memo(function Head({ name, size, mood = 'happy' }: { name: s
       )}
       {moustache && <Path d="M18.5 31.5Q21.5 28.5 24 30.3Q26.5 28.5 29.5 31.5Q26.5 32.6 24 31.8Q21.5 32.6 18.5 31.5z" fill={INK} />}
       <Path d={mood === 'happy' ? 'M20 33.5q4 3.4 8 0' : 'M20 35.5q4-3.2 8 0'} fill="none" stroke={INK} strokeWidth={2} strokeLinecap="round" />
+      {writer && <Quill />}
     </Svg>
   );
 });
@@ -101,7 +110,7 @@ export function Figure({ name, skill, size, mood, lifted }: { name: string; skil
   return (
     <View style={styles.figure}>
       <View style={{ marginBottom: -Math.round(size * 0.18) }}>
-        <Head name={name} size={head} mood={mood} />
+        <Head name={name} size={head} mood={mood} writer={skill === 'story'} />
       </View>
       <Avatar skill={skill} size={size} lifted={lifted} />
     </View>
@@ -111,7 +120,7 @@ export function Figure({ name, skill, size, mood, lifted }: { name: string; skil
 /** ارتفاع Figure بنفس الحجم. */
 export const figureHeight = (size: number) => Math.round(size * 0.72) - Math.round(size * 0.18) + size;
 
-/** غرض على المكتب ورا الموظف: شاشة للمبرمج، وكاس فرش للرسّام، وسماعة لمصمم الصوت، وكتب للكاتب. أشكال عامة بدون أي جهاز حقيقي. */
+/** غرض على المكتب ورا الموظف: شاشة للمبرمج، وكاس فرش للرسّام، وسماعة لمصمم الصوت، ودواة وريشة فوق كتاب للكاتب. أشكال عامة بدون أي جهاز حقيقي. */
 export const DeskProp = memo(function DeskProp({ skill, size }: { skill: Skill; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32" pointerEvents="none">
@@ -133,8 +142,11 @@ export const DeskProp = memo(function DeskProp({ skill, size }: { skill: Skill; 
       )}
       {skill === 'story' && (
         <>
-          <Path d="M4 24H28V30H4zM6 17H26V24H6z" fill={COLORS.card} {...LINEWORK} />
-          <Path d="M16 6L24 14M12 15L22 3l3 3L15 16z" fill={INK} {...LINEWORK} />
+          <Path d="M14.5 17Q13 7 25.5 1.5Q27.5 11 17.5 16.5z" fill={COLORS.card} {...LINEWORK} strokeWidth={2.3} />
+          <Path d="M15.6 17Q17.5 10.5 22.5 6" fill="none" stroke={INK} strokeWidth={1.6} strokeLinecap="round" />
+          <Path d="M9.5 17.5H20.5L22.5 24H7.5z" fill={INK} {...LINEWORK} />
+          <Path d="M2.5 24.5H29.5V30.5H2.5z" fill={COLORS.card} {...LINEWORK} />
+          <Path d="M8.5 24.5V30.5" stroke={INK} strokeWidth={2} />
         </>
       )}
       {skill === 'art' && (

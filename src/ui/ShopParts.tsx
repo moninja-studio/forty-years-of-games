@@ -10,7 +10,7 @@ import { feel } from './feel';
 import { gameForm } from './GameCover';
 import { signed, useCountTo } from './numbers';
 import { AlertIcon, CheckIcon, isGrave, Tape } from './Risk';
-import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 const SKIRTING = 8;
 
@@ -73,17 +73,29 @@ function muralPaths(w: number, h: number): string[] {
   return out;
 }
 
-/** شبابيك العمارة: صفوف زجاج عريضة. */
-function glassPath(w: number, h: number): string {
-  const [pw, ph, gap] = [96, 128, 14];
-  let d = '';
-  for (let y = 40; y < h; y += ph + gap) for (let x = (w / 2) % (pw + gap) - pw - gap / 2; x < w; x += pw + gap) d += `M${x} ${y}h${pw}v${ph}h${-pw}z`;
-  return d;
+/** لوح الزجاج في البرج. */
+const PANE = 98;
+
+/** أسطح المدينة من فوق: [بداية، عرض، ارتفاع من نص الجدار]. تتكرر كل 392 نقطة (4 ألواح). */
+const CITY_FAR = [[0, 46, 0.5], [46, 34, 0.68], [98, 52, 0.42], [150, 30, 0.6], [196, 40, 0.76], [240, 54, 0.46], [304, 30, 0.64], [340, 52, 0.54]] as const;
+const CITY_NEAR = [[14, 40, 0.34], [70, 48, 0.24], [128, 34, 0.42], [172, 56, 0.2], [236, 38, 0.36], [286, 44, 0.26], [342, 40, 0.4]] as const;
+
+/** جدار البرج زجاج كامل: المدينة تحتك بدرجتين، وعواميد حديد رفيعة تقسم الألواح. */
+function towerPaths(w: number, h: number): { far: string; near: string; bars: string } {
+  const x0 = w / 2 - PANE * 6;
+  const row = (list: readonly (readonly [number, number, number])[]) => {
+    let d = '';
+    for (let k = 0; k * 392 < w + PANE * 4; k++) for (const [x, bw, up] of list) d += `M${x0 + k * 392 + x} ${h}v${-(h * 0.62 * up).toFixed(0)}h${bw}V${h}z`;
+    return d;
+  };
+  let bars = `M0 ${(h * 0.3).toFixed(0)}H${w}`;
+  for (let x = x0 % PANE; x < w; x += PANE) bars += `M${x} 0V${h}`;
+  return { far: row(CITY_FAR), near: row(CITY_NEAR), bars };
 }
 
 /**
  * جدار الدكّان (أو المحل) وأرضيته، ورا كل شاشة. القياس من تحت، فالمكاتب دايماً واقفة على الأرض مهما كان طول الجوال.
- * المكان (hq): الدكّان بلاط وحافة خضراء، والمحل ألواح طويلة وتلبيس على الجدار وحافة خشب.
+ * المكان (hq): الدكّان بلاط وحافة خضراء، والمحل ألواح طويلة وتلبيس على الجدار وحافة خشب، والدور زجاج على المدينة وسجاد وحافة حديد.
  * والزمن (year): من 1993 الجدار عليه ورق بأشكال ملوّنة. الاثنين مستقلين: ممكن توصل 1999 وأنت في الدكّان.
  */
 export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { hq: number; year: number; floor: number; dado?: number }) {
@@ -91,6 +103,7 @@ export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { 
   const shop = hq === 1;
   const tower = hq > 1;
   const wall = height - floor - dado;
+  const glass = tower && wall > 0 ? towerPaths(width, wall) : null;
   const planks = shop ? planksPath(width, floor) : null;
   let panels = '';
   if (shop) for (let x = (width / 2) % 38; x < width; x += 38) panels += `M${x} 6V${dado}`;
@@ -103,10 +116,13 @@ export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { 
           ))}
         </Svg>
       )}
-      {/* العمارة: شبابيك زجاج على طول الجدار (مؤقت، للفنان) */}
-      {tower && wall > 0 && (
-        <Svg width={width} height={wall} style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Path d={glassPath(width, wall)} fill={SHOP.glass} stroke={SHOP.tileDark} strokeWidth={4} />
+      {glass && (
+        <Svg width={width} height={wall} pointerEvents="none">
+          <Rect width={width} height={wall} fill={SHOP.glass} />
+          <Path d={glass.far} fill={SHOP.cityFar} />
+          <Path d={glass.near} fill={SHOP.city} />
+          <Path d={glass.bars} stroke={COLORS.bg} strokeWidth={7} />
+          <Path d={glass.bars} stroke={COLORS.track} strokeWidth={2} />
         </Svg>
       )}
       {dado > 0 && (
@@ -118,7 +134,7 @@ export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { 
           )}
         </View>
       )}
-      <View style={[styles.floor, { height: floor }, shop && { backgroundColor: SHOP.plank }]}>
+      <View style={[styles.floor, { height: floor }, shop && { backgroundColor: SHOP.plank }, tower && { backgroundColor: SHOP.carpet }]}>
         <Svg width={width} height={floor} pointerEvents="none">
           {planks ? (
             <>
@@ -126,11 +142,11 @@ export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { 
               <Path d={planks.seams} stroke={SHOP.shade} strokeWidth={2} />
             </>
           ) : (
-            <Path d={floorPath(width, floor)} fill={SHOP.tileDark} />
+            <Path d={floorPath(width, floor)} fill={tower ? SHOP.carpetDark : SHOP.tileDark} />
           )}
         </Svg>
       </View>
-      <View style={[styles.skirting, { bottom: floor - LINE }, shop && styles.woodSkirting]} />
+      <View style={[styles.skirting, { bottom: floor - LINE, backgroundColor: fixture(hq) }]} />
     </View>
   );
 });
@@ -255,24 +271,38 @@ export function CashBox({ value, height, testID, delta, preview }: { value: numb
 
 /**
  * شبّاك على السوق. لو فيه مكتب فاضي ينفتح مكانه باب المرشّحين (CandidateDoor): نفس المستطيل.
- * لون السما يتغير من مشروع لمشروع (صبح، عصر، ليل): الوقت يمشي برا.
+ * لون السما يتغير من مشروع لمشروع (صبح، عصر، ليل): الوقت يمشي برا. ومن الدور (hq) تشوف السوق نفسه من فوق.
  */
-export const ShopWindow = memo(function ShopWindow({ width, height, day }: { width: number; height: number; day: number }) {
+export const ShopWindow = memo(function ShopWindow({ width, height, day, hq }: { width: number; height: number; day: number; hq: number }) {
   const tone = COVER_TONES.adventure[day % 3];
   const night = day % 3 === 2;
+  const paint = { backgroundColor: fixture(hq) };
   return (
-    <View style={[styles.window, { width, height }]}>
+    <View style={[styles.window, paint, { width, height }]}>
       <Svg width={width - 14} height={height - 18} viewBox="0 0 100 90" preserveAspectRatio="xMidYMax slice" pointerEvents="none">
         <Rect width={100} height={90} fill={tone.sky} />
         <Circle cx={74} cy={22} r={9} fill={tone.pop} />
-        <Path d="M-5 90V46H14V36H34V52H46V90zM60 90V44H78V54H105V90z" fill={tone.far} />
-        <Path d="M28 90V58H72V90z" fill={COLORS.card} stroke={COLORS.ink} strokeWidth={3} strokeLinejoin="round" />
-        <Path d="M36 90V78a6 6 0 0 1 12 0V90zM54 90V78a6 6 0 0 1 12 0V90z" fill={COLORS.ink} />
-        <Path d="M22 58H78L72 68H28z" fill={COLORS.brand} stroke={COLORS.ink} strokeWidth={3} strokeLinejoin="round" />
-        <Path d="M6 58h4M6 66h4M18 60h4M84 62h4M84 70h4M92 62h4" stroke={night ? tone.light : tone.ground} strokeWidth={4} />
+        {hq > 1 ? (
+          <>
+            <Path d="M-5 90V40H12V28H30V48H40V34H52V90zM56 90V44H70V30H86V52H105V90z" fill={tone.far} />
+            <Path d="M4 50h4M4 58h4M18 38h4M18 46h4M18 54h4M44 44h4M44 52h4M76 40h4M76 48h4M92 60h4" stroke={night ? tone.light : tone.ground} strokeWidth={4} />
+            {/* دكّانك الأول تحت، صغير */}
+            <Path d="M-5 90V74H42V66H62V90zM70 90V70H105V90z" fill={tone.ground} stroke={COLORS.ink} strokeWidth={2.4} strokeLinejoin="round" />
+            <Path d="M10 90V68H34V90z" fill={COLORS.card} stroke={COLORS.ink} strokeWidth={2.4} strokeLinejoin="round" />
+            <Path d="M7 62H37L34 69H10z" fill={COLORS.brand} stroke={COLORS.ink} strokeWidth={2.4} strokeLinejoin="round" />
+          </>
+        ) : (
+          <>
+            <Path d="M-5 90V46H14V36H34V52H46V90zM60 90V44H78V54H105V90z" fill={tone.far} />
+            <Path d="M28 90V58H72V90z" fill={COLORS.card} stroke={COLORS.ink} strokeWidth={3} strokeLinejoin="round" />
+            <Path d="M36 90V78a6 6 0 0 1 12 0V90zM54 90V78a6 6 0 0 1 12 0V90z" fill={COLORS.ink} />
+            <Path d="M22 58H78L72 68H28z" fill={COLORS.brand} stroke={COLORS.ink} strokeWidth={3} strokeLinejoin="round" />
+            <Path d="M6 58h4M6 66h4M18 60h4M84 62h4M84 70h4M92 62h4" stroke={night ? tone.light : tone.ground} strokeWidth={4} />
+          </>
+        )}
       </Svg>
-      <View style={styles.windowBarV} />
-      <View style={styles.windowBarH} />
+      <View style={[styles.windowBarV, paint]} />
+      {hq < 2 && <View style={[styles.windowBarH, paint]} />}
       <View style={styles.sill} />
     </View>
   );
@@ -287,12 +317,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: SKIRTING + LINE,
-    backgroundColor: COLORS.brand,
     borderTopWidth: LINE,
     borderBottomWidth: LINE,
     borderColor: COLORS.ink,
   },
-  woodSkirting: { backgroundColor: SHOP.wood },
   panelled: { overflow: 'hidden', borderTopWidth: 6, borderTopColor: SHOP.plankDark },
   page: {
     borderRadius: 8,
