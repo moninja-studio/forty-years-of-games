@@ -3,17 +3,18 @@ import { Animated, Easing, StyleSheet, View, useWindowDimensions, type HostInsta
 import { isFree, type Skill, type Task } from '../engine/project';
 import type { Seat } from '../engine/run';
 import type { Pick } from './ChooseScreen';
-import { AwayDesk, DESK_H, DESK_PAD_TOP, DESK_RING, Desk, HEAD_PEEK } from './Desk';
+import { AwayDesk, DESK_PAD_TOP, Desk, EmptyDesk, HEAD_PEEK, heldSize, workDeskHeight } from './Desk';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
+import { rectAt } from './finger';
 import { GameBoxWithTime } from './GameBox';
-import { GameCover } from './GameCover';
-import { ShopAwning } from './icons';
+import { GameCover, isFloppy } from './GameCover';
+import { ShopTop } from './icons';
 import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
-import { deskWidth, DESK_GAP, DESKS_BOTTOM, stageLayout, TASK_COLS, type Rect } from './stage';
+import { deskGap, deskParts, deskWidth, DESKS_BOTTOM, MAKE, ringFor, stageLayout, TASK_COLS, type Rect } from './stage';
 import { TaskSquare, TaskTile } from './TaskTile';
-import { AWNING_H, COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 interface Drag {
   taskId: number;
@@ -43,8 +44,12 @@ interface Pour {
 
 interface Props {
   runner: ProjectRunner;
-  /** المكاتب بترتيبها، ومنها الفاضي (صاحبه في دورة). */
-  seats: readonly Seat[];
+  /** رقم المقر، ومكاتبه بترتيبها. employeeId = null: صاحبه في دورة، وnull: مكتب ما له صاحب. */
+  hq: number;
+  seats: readonly (Seat | null)[];
+  /** ارتفاع الشاشة الفعلي (بدون هوامش النوتش). */
+  screenH: number;
+  year: number;
   /** الغلاف اللي انلمس ومكانه على الشاشة. */
   pick: Pick;
   /** ترتيب وصول المهام للصندوق (يتعبى هنا، والتقييم يقراه). */
@@ -56,20 +61,23 @@ interface Props {
 }
 
 const DROP_SLOP = 8;
-/** حافة الطاولة حول المهام. */
-const TABLE_PAD = 12;
 const TABLE_EDGE = 11;
+/** تحت الطاولة: حافتها، ورووس الموظفين. */
+const UNDER_TABLE = HEAD_PEEK + TABLE_EDGE - 4;
 /** لو القياسات تأخرت، الوقت يبدأ على أي حال بعد هذا (ملّي ثانية). */
 const POUR_TIMEOUT = MOTION.pour + 600;
-/** حجم المربع داخل دائرة الموظف (منه تبدأ الطيارة). */
-const HELD = 30;
 
-export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign, onOver }: Props) {
+export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, showHint, onFirstAssign, onOver }: Props) {
   const version = useRunnerVersion(runner);
   const p = runner.project;
   const { width, height } = useWindowDimensions();
-  const { W, pad, gap, ringSize, boxSize, tile } = stageLayout(width, height);
+  const stage = stageLayout(width, height);
+  const { W, pad, gap, tile } = stage;
   const deskW = deskWidth(W, pad, seats.length);
+  const deskH = workDeskHeight(deskW);
+  const { ring: deskRing, circle } = deskParts(deskW);
+  const ringSize = ringFor(stage, screenH, p.tasks.length, DESKS_BOTTOM + deskH + UNDER_TABLE);
+  const boxSize = Math.round(ringSize * 0.6);
 
   // ترتيب وصول المهام للصندوق
   for (const t of p.tasks) if (t.status === 'done' && !order.includes(t.id)) order.push(t.id);
@@ -252,15 +260,11 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
     [measureDesk, measureRoot, pan, runner, setHovered],
   );
 
-  const deskAt = useCallback((x: number, y: number): number | null => {
-    for (let i = 0; i < deskRects.current.length; i++) {
-      const r = deskRects.current[i];
-      if (!r) continue;
-      // راس الموظف فوق المكتب جزء منه: الإفلات عليه يُحسب
-      if (x >= r.x - DROP_SLOP && x <= r.x + r.w + DROP_SLOP && y >= r.y - HEAD_PEEK - DROP_SLOP && y <= r.y + r.h + DROP_SLOP) return i;
-    }
-    return null;
-  }, []);
+  // راس الموظف فوق المكتب جزء منه: الإفلات عليه يُحسب
+  const deskAt = useCallback(
+    (x: number, y: number) => rectAt(deskRects.current.map((r) => r && { ...r, y: r.y - HEAD_PEEK, h: r.h + HEAD_PEEK }), x, y, DROP_SLOP),
+    [],
+  );
 
   const onMove = useCallback(
     (dx: number, dy: number, x: number, y: number) => {
@@ -329,7 +333,7 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
       }
       slot.measureInWindow((x, y, w, h) => {
         const o = rootPos.current;
-        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + DESK_PAD_TOP + DESK_RING / 2 - o.y };
+        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + DESK_PAD_TOP + deskRing / 2 - o.y };
         // من غير التخصص تعبّي نص الخانة (تحت)
         const to = task.onSkill ? { x: x - o.x, y: y - o.y, w, h } : { x: x - o.x, y: y - o.y + h / 2, w, h: h / 2 };
         const f: Flight = { taskId: task.id, skill: task.skill, from, to, t: new Animated.Value(0) };
@@ -365,7 +369,7 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
     return {
       skill: task.skill,
       from: { x: a.x + a.w / 2 - o.x, y: a.y + a.h / 2 - o.y },
-      to: { x: b.x + b.w / 2 - o.x, y: b.y + DESK_PAD_TOP + DESK_RING / 2 - o.y },
+      to: { x: b.x + b.w / 2 - o.x, y: b.y + DESK_PAD_TOP + deskRing / 2 - o.y },
     };
     // layoutRev: نعيد الحساب بعد القياسات
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -375,13 +379,14 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
 
   return (
     <View ref={rootRef} style={styles.root} onLayout={measureRoot}>
-      <Backdrop floor={Math.round(DESKS_BOTTOM + DESK_H * 0.55)} dado={Math.round(DESK_H * 0.45 + HEAD_PEEK + 26)} />
-      <ShopAwning />
+      <Backdrop hq={hq} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      <ShopTop hq={hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad }]}>
         <Animated.View ref={topRef} style={[styles.top, { opacity: enter }]}>
           <GameBoxWithTime
             runner={runner}
             genre={pick.genre}
+            floppy={isFloppy(year)}
             ringSize={ringSize}
             size={boxSize}
             done={shownDone}
@@ -421,8 +426,9 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
           </View>
         </View>
 
-        <View style={styles.desks}>
-          {seats.map((seat) => {
+        <View style={[styles.desks, { gap: deskGap(seats.length) }]}>
+          {seats.map((seat, desk) => {
+            if (!seat) return <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} />;
             if (seat.employeeId === null) return <AwayDesk key={seat.id} person={seat} width={deskW} />;
             const e = p.employees[seat.employeeId];
             return (
@@ -447,9 +453,9 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
       {/* طبقة التراكب: إحداثيات يسار/فوق ثابتة بغض النظر عن اتجاه الواجهة */}
       <View style={[StyleSheet.absoluteFill, styles.overlay]}>
         {flights.map((f) => (
-          <FlyingTask key={f.taskId} flight={f} />
+          <FlyingTask key={f.taskId} flight={f} held={heldSize(circle)} />
         ))}
-        {pour && <PouringCover pour={pour} pick={pick} />}
+        {pour && <PouringCover pour={pour} pick={pick} year={year} />}
         {hint && <DragHint from={hint.from} to={hint.to} skill={hint.skill} tile={tile} />}
         {drag && (
           <Animated.View
@@ -464,7 +470,7 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
 }
 
 /** الغلاف وهو يطلع لمكان الشريط، ومربعاته وحدة ورا الثانية تنزل على الطاولة. */
-function PouringCover({ pour, pick }: { pour: Pour; pick: Pick }) {
+function PouringCover({ pour, pick, year }: { pour: Pour; pick: Pick; year: number }) {
   const { t, card, box, tiles } = pour;
   const cx = box.x + box.w / 2 - (card.x + card.w / 2);
   const cy = box.y + box.h / 2 - (card.y + card.h / 2);
@@ -484,7 +490,7 @@ function PouringCover({ pour, pick }: { pour: Pour; pick: Pick }) {
           ],
         }}
       >
-        <GameCover genre={pick.genre} size={card.w} />
+        <GameCover genre={pick.genre} size={card.w} year={year} />
       </Animated.View>
       {tiles.map(({ skill, from, to }, k) => {
         const start = (k / tiles.length) * 0.4;
@@ -511,16 +517,16 @@ function PouringCover({ pour, pick }: { pour: Pour; pick: Pick }) {
   );
 }
 
-/** المهمة الطايرة: تطلع من دائرة الموظف بقوس وتكبر لين تصير بحجم خانتها. */
-function FlyingTask({ flight }: { flight: Flight }) {
+/** المهمة الطايرة: تطلع من دائرة الموظف (بحجمها هناك، held) بقوس وتكبر لين تصير بحجم خانتها. */
+function FlyingTask({ flight, held }: { flight: Flight; held: number }) {
   const { from, to, t, skill } = flight;
   const cx = to.x + to.w / 2;
   const cy = to.y + to.h / 2;
   // X وY بتسارع مختلف = مسار مقوّس (تطلع لفوق أول وبعدها تميل للخانة)
   const tx = t.interpolate({ inputRange: [0, 1], outputRange: [from.x - cx, 0], easing: Easing.inOut(Easing.quad) });
   const ty = t.interpolate({ inputRange: [0, 1], outputRange: [from.y - cy, 0], easing: Easing.out(Easing.cubic) });
-  const sx = t.interpolate({ inputRange: [0, 1], outputRange: [HELD / to.w, 1] });
-  const sy = t.interpolate({ inputRange: [0, 1], outputRange: [HELD / to.h, 1] });
+  const sx = t.interpolate({ inputRange: [0, 1], outputRange: [held / to.w, 1] });
+  const sy = t.interpolate({ inputRange: [0, 1], outputRange: [held / to.h, 1] });
   return (
     <Animated.View
       testID="flying"
@@ -541,10 +547,10 @@ function FlyingTask({ flight }: { flight: Flight }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
-  column: { flex: 1, paddingTop: AWNING_H + 6, paddingBottom: DESKS_BOTTOM },
-  top: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: HEAD_PEEK + TABLE_EDGE - 4 },
-  bench: { paddingVertical: TABLE_PAD },
+  column: { flex: 1, paddingTop: MAKE.top, paddingBottom: DESKS_BOTTOM },
+  top: { alignItems: 'center', justifyContent: 'center', paddingVertical: MAKE.ringPad },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: UNDER_TABLE },
+  bench: { paddingVertical: MAKE.tablePad },
   table: {
     position: 'absolute',
     left: -500,
@@ -568,7 +574,7 @@ const styles = StyleSheet.create({
     boxShadow: hardShadow(4, SHOP.shade),
   },
   taskGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
-  desks: { flexDirection: 'row', justifyContent: 'space-between', gap: DESK_GAP },
+  desks: { flexDirection: 'row', justifyContent: 'space-between' },
   overlay: { direction: 'ltr', pointerEvents: 'none' },
   ghost: { position: 'absolute' },
   flying: {

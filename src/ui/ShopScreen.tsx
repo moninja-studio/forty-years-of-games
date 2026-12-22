@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Animated, Easing, I18nManager, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { RUN } from '../data/balance';
-import { checkTrain, presentTeam, projectsLeft, train, yearOf, type Member, type Run, type TrainResult } from '../engine/run';
-import { BIG_BUTTON_H, BigButton } from './BigButton';
-import { AwayDesk, deskHeight, HEAD_PEEK, personLabel, ShopDesk } from './Desk';
+import {
+  billOf, checkExpand, checkTrain, emptyDesks, eraOf, expand, hire, hqOf, nextHq, presentTeam, projectsLeft, salaryOf, train, yearOf,
+  type Candidate, type Member, type Run, type TrainResult,
+} from '../engine/run';
+import { BIG_BUTTON_H, BigButton, ExpandButton } from './BigButton';
+import { AwayDesk, DESK_PAD_TOP, deskHeight, EmptyDesk, HEAD_PEEK, personLabel, ShopDesk } from './Desk';
+import { CandidateDoor, type CandidateDrag } from './Door';
 import { feel } from './feel';
-import { ShopAwning, Stars } from './icons';
+import { rectAt } from './finger';
+import { ShopTop, Stars } from './icons';
 import { Avatar, Figure, figureHeight } from './People';
 import { Shelf, shelfLayout } from './Shelf';
-import { Backdrop, CashBox, ShopWindow, YearPage } from './ShopParts';
-import { DESK_GAP, shopLayout, stageLayout, type Rect } from './stage';
+import { Backdrop, BillTag, CashBox, EraBanner, ShopWindow, YearPage } from './ShopParts';
+import { deskGap, shopLayout, stageLayout, WALL_GAP, type Rect } from './stage';
 import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
-import { awayHint, isFemale, trainHint } from './words';
+import { awayHint, isFemale, placeHint, salaryHint, trainHint } from './words';
 
 interface Props {
   run: Run;
@@ -30,8 +35,12 @@ const REFUSAL: Partial<Record<TrainResult, string>> = {
   poor: 'الرصيد ما يكفي',
   last: 'لازم يبقى أحد في الدكّان',
 };
-const REFUSAL_MS = 1600;
+const NOTICE_MS = 1800;
+/** بعد التوسعة يتغير نص الشاشة: الخبر يقعد أطول. */
+const EXPANDED_MS = 3600;
 const DROP_SLOP = 10;
+/** بين «المشروع الجاي» و«وسّع». */
+const BUTTON_GAP = 8;
 /** المتدرب يبدأ يرجع والغلاف لسه يطير: اللحظتين تتداخلون وما تطول. */
 const COME_BACK_DELAY = 420;
 const BUBBLE_MS = 3200;
@@ -42,12 +51,12 @@ const BUBBLE_MS = 3200;
  */
 const overlap = (by: number) => (I18nManager.isRTL ? { marginStart: -by } : { marginRight: -by });
 
-interface Lift {
-  member: Member;
-  /** نص المكتب وحافته العليا، داخل الشاشة نفسها. */
+/** اللي تحت إصبعك: موظف (لوحة الدورة)، أو مرشّح (لمكتب فاضي). */
+type Lift = ({ kind: 'member'; person: Member } | { kind: 'candidate'; person: Candidate }) & {
+  /** نص الشكل، وتحت رجوله، داخل الشاشة نفسها. */
   x: number;
-  y: number;
-}
+  foot: number;
+};
 
 /** متدرب راجع: من مقعد الدورة لمكتبه. */
 interface Return {
@@ -110,16 +119,20 @@ function DraggableDesk({ member, width, circle, empty, bubble, graduate, anims, 
   );
 }
 
-/** الدكّان بين مشروعين: الرف، ولوحة التدريب، والمكاتب بموظفينك، والرصيد والسنة الجاية. */
+/** الدكّان (أو المحل) بين مشروعين: الرف، ولوحة التدريب، والباب، والمكاتب بموظفينك، والرصيد والسنة الجاية. */
 export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
-  const L = shopLayout(W, screenH, pad, run.team.length, deskHeight, HEAD_PEEK, BIG_BUTTON_H);
+  const L = shopLayout(W, screenH, pad, hqOf(run).desks, deskHeight, HEAD_PEEK, BIG_BUTTON_H);
   const inner = W - 2 * pad;
   const shelf = shelfLayout(inner, L.shelfMax);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const graduates = run.settlement?.graduates ?? [];
   const lastGame = projectsLeft(run) === 1;
+  const bigger = nextHq(run);
+  const desks = Array.from({ length: hqOf(run).desks }, (_, desk) => run.team.find((m) => m.desk === desk) ?? null);
+  const eraNow = eraOf(run.index);
+  const eraNext = eraOf(run.index + 1);
 
   const rootRef = useRef<HostInstance>(null);
   const boardRef = useRef<HostInstance>(null);
@@ -127,25 +140,34 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
   const deskViews = useRef<Record<number, HostInstance | null>>({});
   const root = useRef({ x: 0, y: 0 });
   const board = useRef<Rect | null>(null);
+  /** المكاتب الفاضية: أشكالها، وأماكنها لحظة مسك المرشّح. */
+  const emptyViews = useRef<Record<number, HostInstance | null>>({});
+  const spots = useRef<(Rect | undefined)[]>([]);
 
   const pan = useRef(new Animated.ValueXY()).current;
-  const grabbed = useRef<number | null>(null);
+  const grabbed = useRef<Member | Candidate | null>(null);
   const [lift, setLift] = useState<Lift | null>(null);
-  const [over, setOver] = useState(false);
-  const overRef = useRef(false);
+  /** فوق وش الإصبع الحين: لوحة الدورة، أو رقم مكتب فاضي. */
+  const [over, setOver] = useState<'board' | number | null>(null);
+  const overRef = useRef(over);
   const boardPop = useRef(new Animated.Value(1)).current;
   const seatPulse = useRef(new Animated.Value(1)).current;
-  const anims = useRef<DeskAnims[]>(
-    run.team.map(() => ({ shake: new Animated.Value(0), hop: new Animated.Value(1), star: new Animated.Value(0) })),
-  ).current;
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const allAnims = useRef<Record<number, DeskAnims>>({}).current;
+  /** الموظف الجديد حركاته تنخلق لما يقعد. */
+  const animsOf = useCallback(
+    (id: number) => (allAnims[id] ??= { shake: new Animated.Value(0), hop: new Animated.Value(1), star: new Animated.Value(0) }),
+    [allAnims],
+  );
+  const moveIn = useRef(new Animated.Value(1)).current;
+  /** كلام قصير على اللوحة: ليش ما انقبل، أو وش صار بعد التوسعة. */
+  const [notice, setNotice] = useState<{ text: string; ms: number } | null>(null);
   const [spent, setSpent] = useState<{ id: number; amount: number } | null>(null);
 
   useEffect(() => {
-    if (refusal === null) return;
-    const t = setTimeout(() => setRefusal(null), REFUSAL_MS);
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), notice.ms);
     return () => clearTimeout(t);
-  }, [refusal]);
+  }, [notice]);
 
   // ----- رجعة المتدرب: ينط من لوحة الدورة لمكتبه، وبعدها نجمته الجديدة تنط -----
   const [away, setAway] = useState<readonly number[]>(graduates);
@@ -160,12 +182,12 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
       setReturns((rs) => rs.filter((r) => r.member.id !== id));
       setBubbles((b) => [...b, id]);
       feel.land();
-      const { hop, star } = anims[id];
+      const { hop, star } = animsOf(id);
       hop.setValue(0.82);
       Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
       Animated.timing(star, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }).start();
     },
-    [anims],
+    [animsOf],
   );
   useEffect(() => {
     if (!graduates.length) return;
@@ -182,7 +204,7 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
                 {
                   member: run.team[id],
                   from: { x: sx + sw / 2 - ox, y: sy + sh / 2 - oy },
-                  to: { x: x + w / 2 - ox, y: y - oy },
+                  to: { x: x + w / 2 - ox, y: y - oy + DESK_PAD_TOP + L.circle },
                   t,
                 },
               ]);
@@ -210,74 +232,153 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
     return () => clearTimeout(t);
   }, [bubbles]);
 
-  // ----- السحب للدورة -----
-  const hoverBoard = useCallback((on: boolean) => {
+  // ----- السحب: موظف للدورة، ومرشّح لمكتب فاضي -----
+  const hover = useCallback((on: 'board' | number | null) => {
     if (overRef.current === on) return;
     overRef.current = on;
     setOver(on);
   }, []);
 
-  const onBoard = (x: number, y: number): boolean => {
-    const r = board.current;
-    return !!r && x >= r.x - DROP_SLOP && x <= r.x + r.w + DROP_SLOP && y >= r.y - DROP_SLOP && y <= r.y + r.h + DROP_SLOP;
+  const spend = (amount: number) => setSpent((s) => ({ id: (s?.id ?? 0) + 1, amount: -amount }));
+  const onBoard = (x: number, y: number) => board.current !== null && rectAt([board.current], x, y, DROP_SLOP) !== null;
+  /** المكتب الفاضي تحت الإصبع. */
+  const deskAt = (x: number, y: number) => rectAt(spots.current, x, y, DROP_SLOP);
+
+  const grab = (who: Member | Candidate) => {
+    pan.stopAnimation();
+    pan.setValue({ x: 0, y: 0 });
+    grabbed.current = who;
+    hover(null);
+    setNotice(null);
+    feel.pick();
+    rootRef.current?.measureInWindow((x, y) => {
+      root.current = { x, y };
+    });
+  };
+  const release = () => {
+    grabbed.current = null;
+    hover(null);
+  };
+  const goBack = () => {
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, speed: 24, bounciness: 4, useNativeDriver: false }).start(({ finished }) => {
+      if (finished && grabbed.current === null) setLift(null);
+    });
   };
 
   const drag: DeskDrag = {
     onGrab(member, view) {
       arrive(member.id); // لو مسكته وهو راجع، يوصل فوراً
-      pan.stopAnimation();
-      pan.setValue({ x: 0, y: 0 });
-      grabbed.current = member.id;
-      hoverBoard(false);
-      setRefusal(null);
-      feel.pick();
-      rootRef.current?.measureInWindow((x, y) => {
-        root.current = { x, y };
-      });
+      grab(member);
       boardRef.current?.measureInWindow((x, y, w, h) => {
         board.current = { x, y, w, h };
       });
       view?.measureInWindow((x, y, w) => {
-        if (grabbed.current !== member.id) return; // انفلت قبل القياس
-        setLift({ member, x: x - root.current.x + w / 2, y: y - root.current.y });
+        if (grabbed.current !== member) return; // انفلت قبل القياس
+        setLift({ kind: 'member', person: member, x: x - root.current.x + w / 2, foot: y - root.current.y + DESK_PAD_TOP + L.circle });
       });
     },
     onMove(dx, dy, x, y) {
       pan.setValue({ x: dx, y: dy });
-      if (grabbed.current !== null) hoverBoard(onBoard(x, y));
+      if (grabbed.current !== null) hover(onBoard(x, y) ? 'board' : null);
     },
     onDrop(member, x, y, moved) {
-      if (grabbed.current !== member.id) return;
-      grabbed.current = null;
-      hoverBoard(false);
+      if (grabbed.current !== member) return;
+      release();
       if (moved && onBoard(x, y)) {
         const res = train(run, member.id);
         if (res === 'ok') {
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
           feel.match();
-          setSpent((s) => ({ id: (s?.id ?? 0) + 1, amount: -RUN.TRAIN_COST }));
+          spend(RUN.TRAIN_COST);
           boardPop.setValue(0.94);
           Animated.spring(boardPop, { toValue: 1, speed: 24, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
           refresh();
           return;
         }
         feel.reject();
-        setRefusal(REFUSAL[res] ?? null);
-        const step = (to: number) => Animated.timing(anims[member.id].shake, { toValue: to, duration: 50, useNativeDriver: USE_NATIVE_DRIVER });
+        const text = REFUSAL[res];
+        setNotice(text ? { text, ms: NOTICE_MS } : null);
+        const step = (to: number) => Animated.timing(animsOf(member.id).shake, { toValue: to, duration: 50, useNativeDriver: USE_NATIVE_DRIVER });
         Animated.sequence([step(8), step(-8), step(6), step(-6), step(0)]).start();
       }
-      // يرجع لمكتبه
-      Animated.spring(pan, { toValue: { x: 0, y: 0 }, speed: 24, bounciness: 4, useNativeDriver: false }).start(({ finished }) => {
-        if (finished && grabbed.current === null) setLift(null);
-      });
+      goBack();
     },
   };
 
-  const canTrain = lift !== null && checkTrain(run, lift.member.id) === 'ok';
-  const dimBoard = lift !== null && !canTrain && refusal === null;
+  const hireDrag: CandidateDrag = {
+    onGrab(candidate, view, foot) {
+      grab(candidate);
+      spots.current = [];
+      for (const desk of emptyDesks(run)) {
+        emptyViews.current[desk]?.measureInWindow((x, y, w, h) => {
+          spots.current[desk] = { x, y: y - HEAD_PEEK, w, h: h + HEAD_PEEK };
+        });
+      }
+      view?.measureInWindow((x, y, w) => {
+        if (grabbed.current !== candidate) return;
+        setLift({ kind: 'candidate', person: candidate, x: x - root.current.x + w / 2, foot: y - root.current.y + foot });
+      });
+    },
+    onMove(dx, dy, x, y) {
+      pan.setValue({ x: dx, y: dy });
+      if (grabbed.current !== null) hover(deskAt(x, y));
+    },
+    onDrop(candidate, x, y, moved) {
+      if (grabbed.current !== candidate) return;
+      release();
+      const desk = moved ? deskAt(x, y) : null;
+      if (desk !== null && hire(run, candidate.id, desk) === 'ok') {
+        pan.setValue({ x: 0, y: 0 });
+        setLift(null);
+        feel.match();
+        const { hop } = animsOf(run.team[run.team.length - 1].id);
+        hop.setValue(0.82);
+        Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
+        refresh();
+        return;
+      }
+      if (moved) {
+        feel.reject();
+        setNotice({ text: placeHint(candidate.name), ms: NOTICE_MS });
+      }
+      goBack();
+    },
+  };
+
+  // ----- التوسعة -----
+  const onExpand = () => {
+    if (!bigger) return;
+    if (checkExpand(run) === 'poor') {
+      feel.reject();
+      setNotice({ text: `ناقصك ${bigger.price - run.cash} للمحل، وفيه ${bigger.desks} مكاتب`, ms: NOTICE_MS });
+      return;
+    }
+    if (expand(run) !== 'ok') return;
+    feel.hit();
+    spend(bigger.price);
+    setNotice({ text: 'المحل لك! اسحب أحد من الباب لمكتب', ms: EXPANDED_MS });
+    moveIn.setValue(0.88);
+    Animated.spring(moveIn, { toValue: 1, speed: 14, bounciness: 12, useNativeDriver: USE_NATIVE_DRIVER }).start();
+    refresh();
+  };
+
+  const canTrain = lift?.kind === 'member' && checkTrain(run, lift.person.id) === 'ok';
+  const dimBoard = lift?.kind === 'member' && !canTrain && notice === null;
+  /** المرشّح اللي بيدك: اسمه وراتبه على اللوحة، والمصاريف الجديدة فوق. */
+  const hiring = lift?.kind === 'candidate' ? lift.person : null;
   const trainees = run.team.filter((m) => m.training);
   const seatFree = presentTeam(run).length > 1;
+  const boardTitle = () => {
+    if (notice) return notice.text;
+    if (hiring) return personLabel(hiring);
+    if (trainees.length && !lift) return 'في الدورة';
+    return L.tight ? 'اسحب موظف هنا' : 'اسحب موظف للدورة';
+  };
+  const boardHint = () => {
+    if (hiring) return salaryHint(hiring.name, salaryOf(hiring));
+    return trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : trainHint(lastGame);
+  };
 
   // المقعد ينبض وأنت شايل الموظف: «هنا»
   useEffect(() => {
@@ -298,21 +399,24 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
   };
 
   const seat = L.tight ? 42 : 56;
+  const expandW = L.tight ? 104 : 124;
   const floor = Math.round(L.bottom + BIG_BUTTON_H + L.gap + L.desk * 0.55);
-  const figureTop = (deskTop: number) => deskTop + 10 + L.circle - figureHeight(L.circle);
+  const figureTop = (foot: number) => foot - figureHeight(L.circle);
 
   return (
     <View ref={rootRef} style={styles.root} testID="shop">
-      <Backdrop floor={floor} dado={Math.round(L.desk * 0.45 + HEAD_PEEK + L.gap + L.board * 0.42)} />
-      <ShopAwning />
+      <Backdrop hq={run.hq} floor={floor} dado={Math.round(L.desk * 0.45 + HEAD_PEEK + L.gap + L.board * 0.42)} />
+      <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: L.top, paddingBottom: L.bottom }]}>
         <View style={styles.header}>
           <YearPage testID="shop-year" year={yearOf(run.index + 1)} from={yearOf(run.index)} height={L.header} label={`السنة الجاية ${yearOf(run.index + 1)}`} />
+          <BillTag value={billOf(run)} preview={hiring && billOf(run) + salaryOf(hiring)} height={L.header} />
           <CashBox testID="shop-cash" value={run.cash} height={L.header} delta={spent} />
         </View>
 
         <View style={styles.shelf}>
           <Shelf games={run.shelf} width={inner} layout={shelf} flyFrom={flyFrom} />
+          {eraNext !== eraNow && <EraBanner from={eraNow} era={eraNext} year={yearOf(run.index + 1)} width={inner} />}
         </View>
 
         <View style={[styles.wall, { height: L.board }]}>
@@ -324,20 +428,20 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
               styles.board,
               { width: L.boardW, height: L.board, opacity: dimBoard ? 0.5 : 1, transform: [{ scale: boardPop }] },
               canTrain && styles.boardReady,
-              canTrain && over && styles.boardOver,
+              canTrain && over === 'board' && styles.boardOver,
             ]}
           >
             <View style={styles.boardText}>
               <Text style={[styles.boardTitle, L.tight && styles.boardTitleSmall]}>
-                {refusal ?? (trainees.length && !lift ? 'في الدورة' : L.tight ? 'اسحب موظف هنا' : 'اسحب موظف للدورة')}
+                {boardTitle()}
               </Text>
-              {refusal === null && (
+              {notice === null && (
                 <Text style={[styles.boardHint, L.tight && styles.boardHintSmall]}>
-                  {trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : trainHint(lastGame)}
+                  {boardHint()}
                 </Text>
               )}
             </View>
-            <View ref={seatRef} style={styles.seats}>
+            <View ref={seatRef} style={[styles.seats, (hiring || notice) && styles.hidden]}>
               {trainees.map((m, k) => (
                 <View key={m.id} style={k > 0 && overlap(seat * 0.35)}>
                   <Avatar skill={m.skill} size={seat} />
@@ -349,23 +453,47 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
                     styles.seat,
                     { width: seat, height: seat, borderRadius: seat / 2, transform: [{ scale: seatPulse }] },
                     trainees.length > 0 && { marginStart: -seat * 0.2 },
-                    over && canTrain && styles.seatOver,
+                    over === 'board' && canTrain && styles.seatOver,
                   ]}
                 >
                   <Stars stars={1} max={1} size={seat * 0.42} color={COLORS.card} />
                 </Animated.View>
               )}
             </View>
-            <View style={styles.price}>
-              <Text style={styles.priceText}>{RUN.TRAIN_COST}</Text>
-            </View>
+            {!hiring && (
+              <View style={styles.price}>
+                <Text style={styles.priceText}>{RUN.TRAIN_COST}</Text>
+              </View>
+            )}
           </Animated.View>
-          <ShopWindow width={inner - DESK_GAP - L.boardW} height={L.board} day={run.index} />
+          {run.candidates.length > 0 ? (
+            <CandidateDoor
+              candidates={run.candidates}
+              width={inner - WALL_GAP - L.boardW}
+              height={L.board}
+              liftedId={hiring?.id ?? null}
+              drag={hireDrag}
+            />
+          ) : (
+            <ShopWindow width={inner - WALL_GAP - L.boardW} height={L.board} day={run.index} />
+          )}
         </View>
 
-        <View style={[styles.desks, { marginTop: HEAD_PEEK }]}>
-          {run.team.map((m) =>
-            m.training ? (
+        <Animated.View style={[styles.desks, { marginTop: HEAD_PEEK, gap: deskGap(desks.length), transform: [{ scale: moveIn }] }]}>
+          {desks.map((m, desk) =>
+            m === null ? (
+              <EmptyDesk
+                key={`empty-${desk}`}
+                desk={desk}
+                width={L.deskW}
+                inside={L.circle}
+                target={hiring !== null}
+                hovered={over === desk}
+                onView={(d, view) => {
+                  emptyViews.current[d] = view;
+                }}
+              />
+            ) : m.training ? (
               <AwayDesk key={m.id} person={m} width={L.deskW} inside={L.circle} />
             ) : (
               <DraggableDesk
@@ -373,10 +501,10 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
                 member={m}
                 width={L.deskW}
                 circle={L.circle}
-                empty={lift?.member.id === m.id || away.includes(m.id)}
+                empty={(lift?.kind === 'member' && lift.person.id === m.id) || away.includes(m.id)}
                 bubble={bubbles.includes(m.id) && lift === null}
                 graduate={graduates.includes(m.id)}
-                anims={anims[m.id]}
+                anims={animsOf(m.id)}
                 drag={drag}
                 onView={(id, view) => {
                   deskViews.current[id] = view;
@@ -384,10 +512,19 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
               />
             ),
           )}
-        </View>
+        </Animated.View>
 
-        <View style={styles.next}>
-          <BigButton testID="next-project" label={lastGame ? 'المشروع الأخير' : 'المشروع الجاي'} onPress={next} />
+        {/* key: بعد التوسعة الزر الأخضر يعرض ويجي تحت الإصبع، فالضغطة المزدوجة على «وسّع» ما لازم تعدّي المحل */}
+        <View key={run.hq} style={[styles.next, bigger && styles.nextRow]}>
+          <BigButton
+            testID="next-project"
+            label={lastGame ? 'المشروع الأخير' : 'المشروع الجاي'}
+            onPress={next}
+            width={bigger ? inner - BUTTON_GAP - expandW : undefined}
+          />
+          {bigger && (
+            <ExpandButton price={bigger.price} rent={bigger.rent} desks={bigger.desks} locked={checkExpand(run) !== 'ok'} width={expandW} onPress={onExpand} />
+          )}
         </View>
       </View>
 
@@ -422,11 +559,11 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
             style={{
               position: 'absolute',
               left: lift.x - L.circle / 2,
-              top: figureTop(lift.y),
+              top: figureTop(lift.foot),
               transform: [...pan.getTranslateTransform(), { scale: 1.1 }],
             }}
           >
-            <Figure name={lift.member.name} skill={lift.member.skill} size={L.circle} lifted />
+            <Figure name={lift.person.name} skill={lift.person.skill} size={L.circle} lifted />
           </Animated.View>
         )}
       </View>
@@ -437,7 +574,7 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
   column: { flex: 1, justifyContent: 'space-between' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 3 }, // خصم الصندوق ينزل قدّام الرف
   shelf: { zIndex: 2 },
   wall: { flexDirection: 'row', justifyContent: 'space-between' },
   board: {
@@ -477,10 +614,12 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-7deg' }],
   },
   priceText: { fontFamily: FONTS.display, fontSize: 18, lineHeight: 25, color: COLORS.ink },
-  desks: { flexDirection: 'row', justifyContent: 'space-between', gap: DESK_GAP },
+  hidden: { display: 'none' },
+  desks: { flexDirection: 'row', justifyContent: 'space-between' },
   bubbleWrap: { position: 'absolute', top: -HEAD_PEEK - 18, left: -20, right: -20, alignItems: 'center', pointerEvents: 'none' },
   bubble: { paddingHorizontal: 8, borderRadius: 9, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.brand },
   bubbleText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 20, color: COLORS.onBrand },
   next: { alignItems: 'center' },
+  nextRow: { flexDirection: 'row', justifyContent: 'space-between' },
   overlay: { direction: 'ltr', pointerEvents: 'none' },
 });

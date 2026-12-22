@@ -6,7 +6,7 @@ import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { personLabel } from './Desk';
 import { feel } from './feel';
-import { ShopAwning, Stars } from './icons';
+import { ShopTop, Stars } from './icons';
 import { Figure, figureHeight, type Mood } from './People';
 import { Shelf, shelfLayout, Sidewalk } from './Shelf';
 import { Backdrop, CashBox } from './ShopParts';
@@ -76,7 +76,7 @@ function Stats({ run, height, dark = false }: { run: Run; height: number; dark?:
   );
 }
 
-/** كمّلت العصر: لافتة على الجدار، ورفّك كبير بالنص، وفريقك يحتفل تحته. */
+/** كمّلت الجولة: لافتة على الجدار، ورفّك كبير بالنص، وفريقك يحتفل تحته. */
 function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
@@ -119,8 +119,8 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   const floor = L.bottom + BIG_BUTTON_H + L.stats + L.gap * 2 + NAME_H + Math.round(L.figure * 0.45);
   return (
     <View style={styles.root} testID="finished">
-      <Backdrop floor={floor} dado={L.figure + 34} />
-      <ShopAwning />
+      <Backdrop hq={run.hq} floor={floor} dado={L.figure + 34} />
+      <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: L.top, paddingBottom: L.bottom }]}>
         <Animated.View style={[styles.bannerWrap, { height: L.title, transform: [{ translateY: banner.interpolate({ inputRange: [0, 1], outputRange: [-L.title - 30, 0] }) }] }]}>
           <View style={styles.ropes}>
@@ -128,7 +128,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
             <View style={styles.rope} />
           </View>
           <View style={styles.banner}>
-            <Text style={[styles.title, L.tight && styles.titleSmall]}>نهاية عصر البكسل</Text>
+            <Text style={[styles.title, L.tight && styles.titleSmall]}>استوديوك نجح!</Text>
             <Text style={[styles.years, L.tight && styles.yearsSmall]}>
               من {yearOf(0)} إلى {yearOf(run.index)}
             </Text>
@@ -202,7 +202,7 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
           <Shutter width={L.inner - 2 * LINE} height={shutterH + 8 - LINE} />
         </Animated.View>
       </View>
-      <ShopAwning />
+      <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: AWNING_H, paddingBottom: L.bottom }]}>
         <View style={[styles.center, { height: shutterH, justifyContent: 'center' }]}>
           <Animated.View
@@ -233,7 +233,7 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
   );
 }
 
-/** نهاية الجولة: كمّلت العصر، أو أفلس الاستوديو. رفّك وفريقك وعدد ضرباتك، وجولة جديدة. */
+/** نهاية الجولة: وصلت 1999، أو أفلس الاستوديو. رفّك وفريقك وعدد ضرباتك، وجولة جديدة. */
 export function OverScreen(props: Props) {
   return props.run.outcome === 'bankrupt' ? <Bankrupt {...props} /> : <Finished {...props} />;
 }
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   burst: { position: 'absolute', left: '50%', zIndex: 3, pointerEvents: 'none' },
 
   crew: { flexDirection: 'row', justifyContent: 'space-evenly' },
-  crewMember: { alignItems: 'center', gap: 2, minWidth: 74 },
+  crewMember: { flex: 1, maxWidth: 96, alignItems: 'center', gap: 2 },
   crewName: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.ink },
 
   stats: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22 },

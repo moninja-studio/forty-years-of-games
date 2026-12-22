@@ -7,7 +7,7 @@ import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
 import { coverHeight, GameCover } from './GameCover';
-import { ShopAwning } from './icons';
+import { ShopTop } from './icons';
 import { countNumber, signed } from './numbers';
 import { Head } from './People';
 import { HitStamp, stampSpot } from './Shelf';
@@ -20,8 +20,9 @@ interface Props {
   genre: Genre;
   name: string;
   year: number;
-  /** الفريق وقت المشروع: كلهم ياخذون راتبهم، حتى اللي في دورة. */
-  seats: readonly Seat[];
+  /** رقم المقر، ومكاتبه وقت المشروع (null = فاضي). كل الفريق ياخذ راتبه، حتى اللي في دورة. */
+  hq: number;
+  seats: readonly (Seat | null)[];
   /** ارتفاع الشاشة الفعلي (بدون هوامش النوتش). */
   screenH: number;
   done: readonly Task[];
@@ -32,8 +33,8 @@ interface Props {
   onNext(cover: Rect | null): void;
 }
 
-/** خطوات الشاشة بعد قلب الأوراق: المبيعات تنزل، وبعدها الرواتب تنخصم، وبعدها الزر. */
-type Step = 'cards' | 'sales' | 'salaries' | 'done';
+/** خطوات الشاشة بعد قلب الأوراق: المبيعات تنزل، وبعدها المصاريف (رواتب وإيجار) تنخصم، وبعدها الزر. */
+type Step = 'cards' | 'sales' | 'bill' | 'done';
 
 /** ورقة ناقد (جريدة في 1985): مقلوبة تتمايل «المسني»، تلمسها فتنقلب وتبان درجته من 10. */
 function CriticCard({ index, score, width, height: h, onFlip }: { index: number; score: number; width: number; height: number; onFlip(i: number): void }) {
@@ -179,7 +180,7 @@ function beats(t: Animated.Value, n: number, from: number, to: number) {
 const SALES_COINS = 7;
 const LEDGER_GAP = 8;
 
-export function ReviewScreen({ project, genre, name, year, seats, screenH, done, settlement, last, onNext }: Props) {
+export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, done, settlement, last, onNext }: Props) {
   const review = project.review!;
   const { width } = useWindowDimensions();
   const W = Math.min(width, 480);
@@ -195,8 +196,10 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
   const allOpen = flipped.every(Boolean);
   const [step, setStep] = useState<Step>('cards');
   const [sales, setSales] = useState(0);
-  const [salaries, setSalaries] = useState(0);
-  const cash = settlement.cashBefore + sales - salaries;
+  const [bill, setBill] = useState(0);
+  const cash = settlement.cashBefore + sales - bill;
+  const fullBill = settlement.salaries + settlement.rent;
+  const people = seats.filter((s) => s !== null);
 
   useEffect(() => {
     if (allOpen) setStep('sales');
@@ -230,19 +233,19 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
     [burst, quake],
   );
 
-  // المبيعات تدخل الصندوق عملة عملة. وإذا ضربة: ختم ينضرب على الغلاف، وبعدها الرواتب
+  // المبيعات تدخل الصندوق عملة عملة. وإذا ضربة: ختم ينضرب على الغلاف، وبعدها المصاريف
   useEffect(() => {
     if (step !== 'sales') return;
-    const toSalaries = () => setStep((s) => (s === 'sales' ? 'salaries' : s));
+    const toBill = () => setStep((s) => (s === 'sales' ? 'bill' : s));
     const coins = Animated.timing(income, { toValue: 1, duration: MOTION.salesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
     coins.start();
     const stop = countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
       if (!review.hit) {
-        toSalaries();
+        toBill();
         return;
       }
       Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => {
-        if (finished) celebrate(toSalaries);
+        if (finished) celebrate(toBill);
       });
     });
     return () => {
@@ -253,12 +256,12 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
 
   // الرواتب تطلع من الصندوق للموظفين واحد واحد
   useEffect(() => {
-    if (step !== 'salaries') return;
+    if (step !== 'bill') return;
     let stop = () => {};
     const t = setTimeout(() => {
       const pay = Animated.timing(payday, { toValue: 1, duration: MOTION.salariesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
       pay.start();
-      const stopCount = countNumber(0, settlement.salaries, MOTION.salariesCount, setSalaries, () => setStep('done'));
+      const stopCount = countNumber(0, fullBill, MOTION.salariesCount, setBill, () => setStep('done'));
       stop = () => {
         stopCount();
         pay.stop();
@@ -268,7 +271,7 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
       clearTimeout(t);
       stop();
     };
-  }, [step, settlement.salaries, payday]);
+  }, [step, fullBill, payday]);
 
   const over = step === 'done';
   const bankrupt = settlement.cashAfter < 0;
@@ -282,10 +285,10 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
   }, [over, bankrupt, button, broke]);
 
   /** لمسة وقت العد = وصّلني للآخر. اللي ما وده ينتظر ما ينتظر. */
-  const counting = step === 'sales' || step === 'salaries';
+  const counting = step === 'sales' || step === 'bill';
   const skip = () => {
     setSales(settlement.sales);
-    setSalaries(settlement.salaries);
+    setBill(fullBill);
     if (review.hit) {
       stamp.stopAnimation();
       stamp.setValue(1);
@@ -302,14 +305,14 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
     else coverRef.current.measureInWindow((x, y, w, h) => onNext({ x, y, w, h }));
   };
 
-  const paid = step === 'salaries' || over;
+  const paid = step === 'bill' || over;
   const headSize = 30;
-  // خانات الحساب من اليمين: المبيعات، الرواتب، الصندوق. نص كل خانة (من اليسار):
+  // خانات الحساب من اليمين: المبيعات، المصاريف، الصندوق. نص كل خانة (من اليسار):
   const cellX = (fromRight: number) => (inner / 3) * (2.5 - fromRight);
   return (
     <View style={styles.root} testID="review" onStartShouldSetResponder={() => counting} onResponderGrant={skip}>
-      <Backdrop floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
-      <ShopAwning />
+      <Backdrop hq={hq} floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
+      <ShopTop hq={hq} />
       <Animated.View
         style={[
           styles.column,
@@ -370,15 +373,15 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
           <View style={[styles.cell, { opacity: paid ? 1 : 0 }]}>
             {/* الفريق يستلم: كل واحد ينط لما توصله عملته */}
             <View style={[styles.payees, { top: -headSize * 0.68 }]}>
-              {seats.map((m, i) => (
+              {people.map((m, i) => (
                 <Animated.View
                   key={m.id}
                   style={{
-                    marginHorizontal: -Math.max(0, (seats.length * headSize - inner / 3) / (2 * seats.length)),
+                    marginHorizontal: -Math.max(0, (people.length * headSize - inner / 3) / (2 * people.length)),
                     transform: [
                       {
                         translateY: payday.interpolate({
-                          inputRange: [0, coinArrival(i, seats.length) * 0.95, coinArrival(i, seats.length) * 0.95 + 0.02, 1.1],
+                          inputRange: [0, coinArrival(i, people.length) * 0.95, coinArrival(i, people.length) * 0.95 + 0.02, 1.1],
                           outputRange: [0, 0, -8, 0],
                           extrapolate: 'clamp',
                         }),
@@ -391,9 +394,9 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
               ))}
             </View>
             <View style={[styles.face, styles.paper]}>
-              <Text style={styles.cellLabel}>الرواتب</Text>
+              <Text style={styles.cellLabel}>{settlement.rent > 0 ? 'رواتب وإيجار' : 'الرواتب'}</Text>
               <Text testID="salaries" style={styles.cellValue}>
-                {signed(-salaries)}
+                {signed(-bill)}
               </Text>
             </View>
           </View>
@@ -422,7 +425,7 @@ export function ReviewScreen({ project, genre, name, year, seats, screenH, done,
           </Animated.View>
           <View style={styles.coins}>
             {step === 'sales' && <Coins t={income} n={SALES_COINS} fromX={cellX(0)} toX={cellX(2)} />}
-            {step === 'salaries' && <Coins t={payday} n={seats.length} fromX={cellX(2)} toX={cellX(1)} />}
+            {step === 'bill' && <Coins t={payday} n={people.length} fromX={cellX(2)} toX={cellX(1)} />}
           </View>
         </View>
 

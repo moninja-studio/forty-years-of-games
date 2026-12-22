@@ -1,4 +1,4 @@
-import { AWNING_H, MIN_TOUCH } from './theme';
+import { AWNING_H, LINE, MIN_TOUCH } from './theme';
 
 /** مستطيل بإحداثيات النافذة (من measureInWindow). */
 export interface Rect {
@@ -9,7 +9,13 @@ export interface Rect {
 }
 
 export const TASK_COLS = 5;
-export const DESK_GAP = 10;
+/** بين المكاتب. في المحل 5 مكاتب بصف واحد، فالمسافة أضيق. */
+export const deskGap = (desks: number) => (desks > 3 ? 5 : 10);
+/** بين لوحة الدورة والشبّاك (أو الباب). */
+export const WALL_GAP = 10;
+/** برواز الباب، وعرضه الأدنى: مرشّحين اثنين كل واحد هدف لمس كامل. */
+export const DOOR_FRAME = 3;
+const DOOR_MIN = 2 * (MIN_TOUCH + DOOR_FRAME + LINE);
 
 /**
  * قياسات شاشة الصناعة (وضع الاختيار واللعب لازم يتطابقون عشان المكاتب ما تنط)،
@@ -25,18 +31,39 @@ export function stageLayout(width: number, height: number) {
     pad,
     gap,
     ringSize,
-    boxSize: Math.round(ringSize * 0.6),
     tile: Math.max(MIN_TOUCH + 2, Math.min(64, Math.floor((W - 2 * pad - gap * (TASK_COLS - 1)) / TASK_COLS))),
   };
 }
 
 /** عرض المكتب إذا كلهم في صف واحد. */
 export function deskWidth(W: number, pad: number, desks: number): number {
-  return Math.floor((W - 2 * pad - (desks - 1) * DESK_GAP) / desks);
+  return Math.floor((W - 2 * pad - (desks - 1) * deskGap(desks)) / desks);
+}
+
+/**
+ * قياس المكتب من عرضه: حلقة الشغل، والدائرة داخلها، وخط الاسم. من 92 وفوق (3 مكاتب) بالحجم الكامل،
+ * وفي المحل على 320 العرض 55: أهداف اللمس تبقى 48 أو أكثر، والاسم الطويل (عبدالعزيز) ينقرا كامل.
+ */
+export function deskParts(width: number) {
+  const ring = Math.min(84, width - 9);
+  return { ring, circle: Math.round((ring * 64) / 84), name: width >= 80 ? 15 : width >= 62 ? 13.5 : 12 };
 }
 
 /** تحت المكاتب في الاختيار والصناعة. */
 export const DESKS_BOTTOM = 18;
+
+/** حواف شاشة الصناعة: فوق وتحت الحلقة، وحول المهام على الطاولة. */
+export const MAKE = { top: AWNING_H + 6, ringPad: 6, tablePad: 12 } as const;
+
+/**
+ * حلقة الوقت تصغر إذا المهام والمكاتب ما تركوا لها مكان: 14 مهمة = 3 صفوف، وعلى 320×568 لازم كل شي
+ * يبان بدون تمرير. below = المكاتب وروسها واللي تحتها.
+ */
+export function ringFor(stage: ReturnType<typeof stageLayout>, H: number, tasks: number, below: number): number {
+  const rows = Math.ceil(tasks / TASK_COLS);
+  const table = rows * stage.tile + (rows - 1) * stage.gap + 2 * MAKE.tablePad;
+  return Math.max(96, Math.min(stage.ringSize, H - MAKE.top - 2 * MAKE.ringPad - table - below));
+}
 
 /**
  * قياسات الدكّان: كل شي ارتفاعه معروف، والرف ياخذ اللي يبقى. أصغر شاشة 320×568 وعليها رف 8 ألعاب.
@@ -53,6 +80,7 @@ export function shopLayout(W: number, H: number, pad: number, desks: number, des
   const gap = tight ? 6 : 12;
   const bottom = tight ? 9 : 16;
   const desk = deskH(circle);
+  const wall = W - 2 * pad - WALL_GAP;
   return {
     tight,
     deskW,
@@ -63,8 +91,8 @@ export function shopLayout(W: number, H: number, pad: number, desks: number, des
     gap,
     bottom,
     desk,
-    /** اللوحة ثلثين الجدار تقريباً، والباقي للشبّاك (وفي 2ب للباب). */
-    boardW: Math.round((W - 2 * pad - DESK_GAP) * 0.65),
+    /** اللوحة ثلثين الجدار تقريباً، والباقي للشبّاك، أو الباب إذا فيه مكتب فاضي. */
+    boardW: Math.min(Math.round(wall * 0.65), wall - DOOR_MIN),
     shelfMax: H - top - header - board - peek - desk - button - bottom - 4 * gap,
   };
 }

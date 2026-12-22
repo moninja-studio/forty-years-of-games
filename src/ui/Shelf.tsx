@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
-import { RUN_PROJECTS, yearOf, type ShelfGame } from '../engine/run';
+import { eraOf, eraSkills, RUN_PROJECTS, yearOf, type ShelfGame } from '../engine/run';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, gameLabel, GameCover } from './GameCover';
 import { averageText } from './numbers';
 import type { Rect } from './stage';
+import { TaskSquare } from './TaskTile';
 import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 const GAP = 7;
@@ -124,6 +125,9 @@ interface Props {
   cheer?: readonly Animated.Value[];
 }
 
+/** تخصصات لعبة جاية ما كانت في أول لعبة: على مكانها الفاضي من البداية، عشان تعرف إن 1993 يبي صوت وتجهز له. */
+const newSkills = (index: number) => eraSkills(eraOf(index)).filter((s) => !eraSkills(eraOf(0)).includes(s));
+
 /** لحظة استقرار الغلاف: الخشبة تنزل تحته وترجع، وبعدها تطلع درجته. */
 function useLanding(count: number, flying: boolean, onLand?: () => void) {
   /** درجة اللعبة الجديدة تطلع بعد ما تستقر. */
@@ -182,7 +186,13 @@ export function Shelf({ games, width, layout, flyFrom, onLand, cheer }: Props) {
                           <ShelfItem game={game} size={cover} flyFrom={i === last ? flyFrom : null} onLand={land} cheer={cheer?.[i]} />
                         </View>
                       ) : (
-                        i < RUN_PROJECTS && <View style={[styles.empty, { width: cover * 0.9, height: coverHeight(cover) * 0.94 }]} />
+                        i < RUN_PROJECTS && (
+                          <View style={[styles.empty, { width: cover * 0.9, height: coverHeight(cover) * 0.94 }]}>
+                            {newSkills(i).map((s) => (
+                              <TaskSquare key={s} skill={s} size={Math.round(cover * 0.4)} />
+                            ))}
+                          </View>
+                        )
                       )}
                     </View>
                   );
@@ -258,6 +268,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
   slot: { alignItems: 'center', justifyContent: 'flex-end' },
   empty: {
+    alignItems: 'center',
+    justifyContent: 'center',
     borderTopLeftRadius: 6,
     borderTopRightRadius: 6,
     borderWidth: 2,

@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { projectsLeft, yearOf, type Cover, type Genre, type Run } from '../engine/run';
-import { AwayDesk, Desk, DESK_H, HEAD_PEEK } from './Desk';
+import { eraOf, eraSkills, projectsLeft, seatsOf, yearOf, type Cover, type Genre, type Run } from '../engine/run';
+import { AwayDesk, Desk, EmptyDesk, HEAD_PEEK, workDeskHeight } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover } from './GameCover';
-import { ShopAwning } from './icons';
+import { ShopTop } from './icons';
 import { pipLayout, Pips, type PipLayout } from './Pips';
 import { Backdrop, YearPage } from './ShopParts';
-import { deskWidth, DESK_GAP, DESKS_BOTTOM, stageLayout, type Rect } from './stage';
+import { deskGap, deskWidth, DESKS_BOTTOM, stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
@@ -29,13 +29,17 @@ interface Props {
 }
 
 const PLANK_H = 12;
+/** 4 أغلفة على جوال قصير (1993): الاسم ينزل على الخشبة، عشان القطع تبقى كبيرة وتنعد بالعين. */
+const COMPACT_ROW = 90;
+const COMPACT_PLANK_H = 20;
 const HEADROOM = 7;
 const SIDE = 10;
 const COVER_MAX = 112;
 
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
-function CoverRow({ cover, width, height, pulse, onPick }: {
+function CoverRow({ cover, year, width, height, pulse, onPick }: {
   cover: Cover;
+  year: number;
   width: number;
   height: number;
   pulse: Record<Skill, Animated.Value>;
@@ -44,24 +48,28 @@ function CoverRow({ cover, width, height, pulse, onPick }: {
   const card = useRef<HostInstance>(null);
   const pips = useRef<HostInstance>(null);
   const testID = `cover-${cover.genre}`;
-  const roomH = height - PLANK_H - HEADROOM;
+  const compact = height < COMPACT_ROW;
+  const plankH = compact ? COMPACT_PLANK_H : PLANK_H;
+  const roomH = height - plankH - HEADROOM;
   const coverW = Math.floor(Math.min(COVER_MAX, roomH / COVER_ASPECT));
   const tall = height >= 128;
-  const nameH = tall ? 36 : Math.min(28, height * 0.27);
+  const nameH = compact ? 0 : tall ? 36 : Math.min(28, height * 0.27);
   const layout = pipLayout(cover.tasks, width - coverW - SIDE * 2 - 14, coverHeight(coverW) - nameH);
 
   const body = (
     <View style={{ width, height, justifyContent: 'flex-end' }}>
       <View style={[styles.row, { opacity: cover.locked ? 0.35 : 1 }]}>
         <View ref={card}>
-          <GameCover genre={cover.genre} size={coverW} />
+          <GameCover genre={cover.genre} size={coverW} year={year} />
         </View>
         <View style={styles.beside}>
-          <Text style={[styles.genre, { fontSize: tall ? 26 : nameH * 0.76, lineHeight: nameH }]}>{GENRE_NAME[cover.genre]}</Text>
+          {!compact && <Text style={[styles.genre, { fontSize: tall ? 26 : nameH * 0.76, lineHeight: nameH }]}>{GENRE_NAME[cover.genre]}</Text>}
           <Pips tasks={cover.tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
         </View>
       </View>
-      <View style={styles.plank} />
+      <View style={[styles.plank, { height: plankH }]}>
+        {compact && <Text style={styles.plankText}>{GENRE_NAME[cover.genre]}</Text>}
+      </View>
       {cover.locked && (
         <View style={styles.lockWrap}>
           <View style={styles.lock}>
@@ -101,29 +109,35 @@ function CoverRow({ cover, width, height, pulse, onPick }: {
 export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
-  const deskW = deskWidth(W, pad, run.team.length);
+  const seats = seatsOf(run);
+  const deskW = deskWidth(W, pad, seats.length);
+  const deskH = workDeskHeight(deskW);
   const first = run.index === 0;
   const tight = screenH < 600;
   const headerH = tight ? 38 : 50;
   const top = AWNING_H + (tight ? 6 : 14);
-  const desksTop = screenH - DESKS_BOTTOM - DESK_H;
+  const desksTop = screenH - DESKS_BOTTOM - deskH;
   const inner = W - 2 * pad;
   const room = desksTop - HEAD_PEEK - top - headerH - (tight ? 10 : 34);
   const rowH = Math.floor(Math.min(room / run.covers.length, coverHeight(COVER_MAX) + PLANK_H + HEADROOM));
 
   // ----- اللون ينبض على الأغلفة وعند موظفينه بنفس اللحظة. أول لعبة: يتكرر لين تختار -----
-  const pulse = useRef<Record<Skill, Animated.Value>>({ code: new Animated.Value(1), art: new Animated.Value(1) }).current;
+  const pulse = useRef<Record<Skill, Animated.Value>>({ code: new Animated.Value(1), art: new Animated.Value(1), sound: new Animated.Value(1) }).current;
   useEffect(() => {
     const beat = (skill: Skill) =>
       Animated.sequence([
         Animated.timing(pulse[skill], { toValue: 1.13, duration: 170, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
         Animated.spring(pulse[skill], { toValue: 1, speed: 16, bounciness: 10, useNativeDriver: USE_NATIVE_DRIVER }),
       ]);
-    const lesson = Animated.sequence([Animated.delay(550), beat('code'), Animated.delay(120), beat('art'), Animated.delay(900)]);
+    const lesson = Animated.sequence([
+      Animated.delay(550),
+      ...eraSkills(eraOf(run.index)).flatMap((skill) => [beat(skill), Animated.delay(120)]),
+      Animated.delay(780),
+    ]);
     const anim = first ? Animated.loop(lesson) : lesson;
     anim.start();
     return () => anim.stop();
-  }, [first, pulse]);
+  }, [first, pulse, run]);
 
   // ----- المكاتب تنزل من مكانها في الدكّان -----
   const slide = useRef(new Animated.Value(desksFrom === null ? 1 : 0)).current;
@@ -136,8 +150,8 @@ export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
 
   return (
     <View style={styles.root} testID="choose">
-      <Backdrop floor={Math.round(DESKS_BOTTOM + DESK_H * 0.55)} dado={Math.round(DESK_H * 0.45 + HEAD_PEEK + 26)} />
-      <ShopAwning />
+      <Backdrop hq={run.hq} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: top }]}>
         <View style={[styles.header, { height: headerH }]}>
           <YearPage testID="year" year={yearOf(run.index)} height={headerH} />
@@ -151,13 +165,15 @@ export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
 
         <Animated.View style={[styles.middle, { transform: [{ translateY: rise }] }]}>
           {run.covers.map((c) => (
-            <CoverRow key={c.genre} cover={c} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
+            <CoverRow key={c.genre} cover={c} year={yearOf(run.index)} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
           ))}
         </Animated.View>
 
-        <Animated.View style={[styles.desks, { transform: [{ translateY: desksShift }] }]}>
-          {run.team.map((m) =>
-            m.training ? (
+        <Animated.View style={[styles.desks, { gap: deskGap(seats.length), transform: [{ translateY: desksShift }] }]}>
+          {seats.map((m, desk) =>
+            !m ? (
+              <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} />
+            ) : m.training ? (
               <AwayDesk key={m.id} person={m} width={deskW} />
             ) : (
               <Desk key={m.id} runner={null} employee={m} width={deskW} pop={pulse[m.skill]} />
@@ -182,13 +198,15 @@ const styles = StyleSheet.create({
   beside: { flex: 1, alignItems: 'flex-start' },
   genre: { fontFamily: FONTS.display, color: COLORS.ink },
   plank: {
-    height: PLANK_H,
+    justifyContent: 'center',
+    paddingHorizontal: SIDE,
     borderRadius: 4,
     borderWidth: LINE,
     borderColor: COLORS.ink,
     backgroundColor: COLORS.brand,
     boxShadow: hardShadow(3, SHOP.shade),
   },
+  plankText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 15, color: COLORS.onBrand },
   pressed: { transform: [{ translateY: 3 }] },
   lockWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   lock: {
@@ -201,5 +219,5 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-5deg' }],
   },
   lockText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink },
-  desks: { flexDirection: 'row', justifyContent: 'space-between', gap: DESK_GAP },
+  desks: { flexDirection: 'row', justifyContent: 'space-between' },
 });

@@ -56,6 +56,23 @@ export function trackFinger(f: Finger, e: TouchLike): void {
   // الإصبع مو في هذا الحدث (ارتفع وباقي غيره): نخلي آخر مكان له
 }
 
+/**
+ * وش تحت الإصبع: رقم المستطيل، أو null. فيه تسامح (slop) من كل جهة، والمكاتب في المحل متلاصقة
+ * فالتسامح يتداخل: ناخذ اللي نصه أقرب للإصبع، مو أول واحد في القائمة.
+ */
+export function rectAt(rects: readonly ({ x: number; y: number; w: number; h: number } | undefined)[], x: number, y: number, slop: number): number | null {
+  let best: number | null = null;
+  let near = Infinity;
+  rects.forEach((r, i) => {
+    if (!r || x < r.x - slop || x > r.x + r.w + slop || y < r.y - slop || y > r.y + r.h + slop) return;
+    const d = Math.abs(r.x + r.w / 2 - x);
+    if (d >= near) return;
+    near = d;
+    best = i;
+  });
+  return best;
+}
+
 export function fingerMoved(f: Finger): boolean {
   return Math.abs(f.x - f.startX) + Math.abs(f.y - f.startY) > DRAG_SLOP;
 }

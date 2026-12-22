@@ -16,7 +16,7 @@ const OVER_PAUSE_MS = 700;
 /** مشروع شغّال على الشاشة: من لمسة الغلاف لين الخروج من التقييم. */
 interface Making {
   runner: ProjectRunner;
-  seats: Seat[];
+  seats: (Seat | null)[];
   pick: Pick;
   /** ترتيب وصول المهام للشريط. */
   order: number[];
@@ -103,7 +103,10 @@ export function StudioGame() {
       {making && (
         <MakeScreen
           runner={making.runner}
+          hq={run.hq}
           seats={making.seats}
+          screenH={screenH}
+          year={yearOf(run.index)}
           pick={making.pick}
           order={making.order}
           showHint={hintNeeded.current}
@@ -118,6 +121,7 @@ export function StudioGame() {
             genre={run.current!.genre}
             name={run.current!.name}
             year={yearOf(run.index)}
+            hq={run.hq}
             seats={making.seats}
             screenH={screenH}
             done={making.order.map((id) => making.runner.project.tasks[id])}

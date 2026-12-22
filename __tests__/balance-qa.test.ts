@@ -3,7 +3,7 @@
  * الأرقام هنا للقراءة (docs/studio/QA.md)، وما نغيّر بها التوازن: تغيير الأرقام قرار تصميم.
  * الشرط الوحيد: ما فيه طريقة أبسط تتفوق على الذكي (لو صار، معناه قرار «أنتظر ولا أعطي غيره» ما له قيمة).
  */
-import { bestGenre, botStats, playRun, randomGenre, randomPolicy, runHitRate, smartPolicy, type GenrePolicy, type Policy } from '../src/engine/bots';
+import { bestGenre, botStats, playRun, randomGenre, randomPolicy, runHitRate, smartPolicy, type GenrePolicy, type Manager, type Policy } from '../src/engine/bots';
 import { isFree } from '../src/engine/project';
 import { train, type Genre, type Run, type ShelfGame } from '../src/engine/run';
 
@@ -60,14 +60,14 @@ test('بوتات QA: ولا طريقة أبسط تتفوق على الذكي (0.
   console.log(lines.join('\n'));
 });
 
-// ----- المرحلة 2أ: هل اختيار النوع قرار فعلاً؟ -----
+// ----- المرحلة 2أ: هل اختيار النوع قرار فعلاً؟ (أول 4 مشاريع بفريق البداية) -----
 
 /** الجواب المحفوظ بدون ما يطالع المربعات: سباق، وإذا مقفل نفس النوع الثاني دايماً. */
 const memorized = (second: Genre): GenrePolicy => (run) => (run.lastGenre === 'racing' ? second : 'racing');
 
 describe('QA 2أ: اختيار النوع على بذور غير بذور المعيار (10001–10400)', () => {
   const seeds = SEEDS.concat(SEEDS.map((s) => s + 200)).map((s) => s + 10000);
-  const play = (policy: GenrePolicy, inShop?: (run: Run) => void) => seeds.map((s) => playRun(s, policy, inShop));
+  const play = (policy: GenrePolicy, manager?: Manager) => seeds.map((s) => playRun(s, policy, { manager, projects: 4 }));
   const hits = (games: readonly ShelfGame[]) => games.filter((g) => g.hit).length / games.length;
   const of = (runs: readonly Run[], genre: Genre, from = 0) => runs.flatMap((r) => r.shelf.slice(from)).filter((g) => g.genre === genre);
   const pct = (n: number) => `${(n * 100).toFixed(1)}٪`;

@@ -1,5 +1,5 @@
 /**
- * «أربعين سنة ألعاب»: صناعة لعبة واحدة (المرحلة 1).
+ * «أربعين سنة ألعاب»: صناعة لعبة واحدة.
  *
  * منطق نقي بدون React. الوقت يمشي بخطوات ثابتة (STUDIO.TICKS_PER_SECOND)،
  * فالواجهة تنادي step() من حلقة الإطارات، والبوتات تنادينها في حلقة عادية بدون شاشة.
@@ -9,8 +9,8 @@ import { STUDIO } from '../data/balance';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { randInt, seedToState, shuffle, type RngHolder } from './rng';
 
-export type Skill = 'code' | 'art';
-export const SKILLS: readonly Skill[] = ['code', 'art'];
+export type Skill = 'code' | 'art' | 'sound';
+export const SKILLS: readonly Skill[] = ['code', 'art', 'sound'];
 
 export interface Employee {
   id: number;
@@ -63,6 +63,8 @@ export interface Project extends RngHolder {
   seed: number;
   tick: number;
   totalTicks: number;
+  /** مضاعف المبيعات حسب العصر. */
+  salesMult: number;
   employees: Employee[];
   tasks: Task[];
   log: Assignment[];
@@ -78,6 +80,8 @@ export interface TeamMember {
 
 export interface ProjectSetup {
   seconds?: number;
+  /** مضاعف المبيعات (بدونه 1). */
+  salesMult?: number;
   team?: readonly TeamMember[];
   /** قائمة مهام محددة (للاختبارات). بدونها: خلطة عشوائية من balance. */
   tasks?: readonly Skill[];
@@ -121,6 +125,7 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
     rngState: rng.rngState,
     tick: 0,
     totalTicks: secondsToTicks(setup.seconds ?? STUDIO.PROJECT_SECONDS),
+    salesMult: setup.salesMult ?? 1,
     employees: team.map((m, i) => ({
       id: i,
       name: m.name ?? names[i % names.length],
@@ -223,7 +228,7 @@ function finish(p: Project): void {
     critics,
     average,
     hit: average >= STUDIO.HIT_AVERAGE,
-    sales: Math.round(average * p.tasks.length * STUDIO.SALES_PER_TASK * STUDIO.ERA_SALES_MULT),
+    sales: Math.round(average * p.tasks.length * STUDIO.SALES_PER_TASK * p.salesMult),
     onSkill: done.filter((t) => t.onSkill).length,
     offSkill: done.filter((t) => !t.onSkill).length,
     unfinished: p.tasks.length - done.length,

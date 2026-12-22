@@ -103,18 +103,27 @@ export function Figure({ name, skill, size, mood, lifted }: { name: string; skil
 /** ارتفاع Figure بنفس الحجم. */
 export const figureHeight = (size: number) => Math.round(size * 0.72) - Math.round(size * 0.18) + size;
 
-/** غرض على المكتب ورا الموظف: شاشة للمبرمج، وكاس فرش للرسّام. أشكال عامة بدون أي جهاز حقيقي. */
+/** غرض على المكتب ورا الموظف: شاشة للمبرمج، وكاس فرش للرسّام، وسماعة لمصمم الصوت. أشكال عامة بدون أي جهاز حقيقي. */
 export const DeskProp = memo(function DeskProp({ skill, size }: { skill: Skill; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32" pointerEvents="none">
-      {skill === 'code' ? (
+      {skill === 'code' && (
         <>
           <Rect x={2} y={4} width={28} height={22} rx={3} fill={COLORS.card} {...LINEWORK} />
           <Rect x={6.5} y={8.5} width={19} height={12} rx={2} fill={INK} />
           <Path d="M10 12h7M10 16h11" stroke={COLORS.track} strokeWidth={1.8} strokeLinecap="round" />
           <Path d="M10 30h12" {...LINEWORK} />
         </>
-      ) : (
+      )}
+      {skill === 'sound' && (
+        <>
+          <Rect x={6} y={2} width={20} height={29} rx={3} fill={COLORS.card} {...LINEWORK} />
+          <Circle cx={16} cy={20.5} r={6.4} fill={INK} />
+          <Circle cx={16} cy={20.5} r={2.2} fill={COLORS.track} />
+          <Circle cx={16} cy={8.5} r={2.8} fill={INK} />
+        </>
+      )}
+      {skill === 'art' && (
         <>
           <Path d="M10 18L6 5M16 18V3M22 18L27 6" {...LINEWORK} strokeWidth={3.4} />
           <Path d="M7 16H25L23 31H9z" fill={COLORS.card} {...LINEWORK} />

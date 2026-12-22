@@ -8,6 +8,7 @@
 import { Platform } from 'react-native';
 import { Lalezar_400Regular } from '@expo-google-fonts/lalezar/400Regular';
 import { BalooBhaijaan2_700Bold } from '@expo-google-fonts/baloo-bhaijaan-2/700Bold';
+import type { Era } from '../data/balance';
 import type { Skill } from '../engine/project';
 import type { Genre } from '../engine/run';
 
@@ -23,6 +24,8 @@ export const PALETTE = {
   cobalt: '#2445D6',
   /** عبّاد الشمس: الرسم (فاتح، L* ≈ 84). */
   sunflower: '#FFC93A',
+  /** طماطمي: الصوت، من 1993 (بين الاثنين، L* ≈ 62). */
+  tomato: '#F2703C',
   white: '#FFFFFF',
 } as const;
 
@@ -51,6 +54,8 @@ export const SHOP = {
   shelfBack: '#C2D8CC',
   /** واجهة المكتب (مكان الاسم والنجوم). */
   deskFront: '#EAF3EE',
+  /** لافتة المحل وحافته السفلى (بعد التوسعة). أبيض فوقه 7.6:1. */
+  wood: '#7A4A34',
   /** ليل الإفلاس: الجدار من برا، والرصيف أفتح منه عشان الأغلفة والشعر (حبر) يبانون عليه. */
   night: '#23443C',
   pavement: '#436057',
@@ -71,8 +76,9 @@ export interface CoverTone {
 }
 
 /**
- * لكل نوع عائلة لون وحدة (توتي للسباق، فيروزي للمغامرة، بنفسجي فاتح للألغاز) بثلاث درجات تختلف من لعبة للعبة.
- * كلها بعيدة عن الكوبالت والأصفر والطماطمي (ألوان التخصصات): الغلاف ما ينقرا «برمجة» أو «رسم».
+ * لكل نوع عائلة لون وحدة (توتي للسباق، فيروزي للمغامرة، بنفسجي فاتح للألغاز، زيتوني للإيقاع) بثلاث درجات
+ * تختلف من لعبة للعبة.
+ * كلها بعيدة عن الكوبالت والأصفر والطماطمي (ألوان التخصصات): الغلاف ما ينقرا «برمجة» أو «رسم» أو «صوت».
  */
 export const COVER_TONES: Record<Genre, readonly [CoverTone, CoverTone, CoverTone]> = {
   racing: [
@@ -90,6 +96,11 @@ export const COVER_TONES: Record<Genre, readonly [CoverTone, CoverTone, CoverTon
     { sky: '#4A2A5E', far: '#3E2352', ground: '#A36BB0', deep: '#2A1538', light: '#E6D8F6', pop: '#C4A8E4' },
     { sky: '#EFE7F8', far: '#E0D1F3', ground: '#C4A8E4', deep: '#54305F', light: '#FFFFFF', pop: '#B07FC0' },
   ],
+  rhythm: [
+    { sky: '#DCE7B8', far: '#A9BD6B', ground: '#7F9440', deep: '#33401A', light: '#F4F8E2', pop: '#FFFFFF' },
+    { sky: '#33401A', far: '#5E7030', ground: '#7F9440', deep: '#1E2610', light: '#C5D48E', pop: '#F4F8E2' },
+    { sky: '#F4F8E2', far: '#C5D48E', ground: '#8FA64E', deep: '#4A5A24', light: '#FFFFFF', pop: '#A9BD6B' },
+  ],
 };
 
 /** وجوه الموظفين: بشرة، وحجاب. الشعر حبر والغترة بيضاء. */
@@ -101,29 +112,39 @@ export const FOLK = {
 export const SKILL_COLOR: Record<Skill, string> = {
   code: PALETTE.cobalt,
   art: PALETTE.sunflower,
+  sound: PALETTE.tomato,
 };
 
 /** خلفية مكتب الموظف المناسب وقت السحب (نسخة فاتحة من لون التخصص). */
 export const SKILL_TINT: Record<Skill, string> = {
   code: '#DCE3FB',
   art: '#FFEEC0',
+  sound: '#FCDCCB',
 };
 
-/** لون الأيقونة فوق لون التخصص: أبيض على الكوبالت (7.3:1)، وحبر على الأصفر (9.2:1). */
+/** لون الأيقونة فوق لون التخصص: أبيض على الكوبالت (7.3:1)، وحبر على الأصفر (9.2:1) والطماطمي (4.8:1). */
 export const SKILL_INK: Record<Skill, string> = {
   code: PALETTE.white,
   art: PALETTE.ink,
+  sound: PALETTE.ink,
 };
 
 export const SKILL_NAME: Record<Skill, { task: string; person: string; personF: string }> = {
   code: { task: 'برمجة', person: 'مبرمج', personF: 'مبرمجة' },
   art: { task: 'رسم', person: 'رسّام', personF: 'رسّامة' },
+  sound: { task: 'صوت', person: 'مصمم صوت', personF: 'مصممة صوت' },
 };
 
 export const GENRE_NAME: Record<Genre, string> = {
   racing: 'سباق',
   adventure: 'مغامرة',
   puzzle: 'ألغاز',
+  rhythm: 'إيقاع',
+};
+
+export const ERA_NAME: Record<Era['id'], string> = {
+  pixel: 'عصر البكسل',
+  music: 'عصر الألوان والموسيقى',
 };
 
 /**
@@ -146,7 +167,7 @@ export const LINE = 2.5;
 export const HARD_SHADOW = 4;
 export const hardShadow = (dy: number = HARD_SHADOW, color: string = PALETTE.ink) => `0px ${dy}px 0px ${color}`;
 
-/** ارتفاع مظلة الدكّان فوق الشاشة. */
+/** ارتفاع مظلة الدكّان (أو لافتة المحل) فوق الشاشة. */
 export const AWNING_H = 24;
 
 /** أقل هدف لمس (نقطة). */
@@ -178,8 +199,11 @@ export const MOTION = {
   settleDesks: 320,
   /** شبّاك الدكّان ينزل (إفلاس). */
   shutter: 620,
-  /** سعر الدورة ينخصم من الرصيد. */
+  /** سعر الدورة أو التوسعة ينخصم من الرصيد. */
   spend: 450,
+  /** لافتة العصر الجديد تنزل فوق الرف، وتقعد لين تنقرا. */
+  eraDelay: 900,
+  eraStay: 3600,
 } as const;
 
 /** آخر جزء من الوقت (0..1) تنبض فيه حلقة الوقت. */

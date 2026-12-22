@@ -1,6 +1,6 @@
 /** نصوص تتغير حسب الشخص: المذكر والمؤنث والجمع. */
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
-import { awayHint, isFemale, trainHint } from '../src/ui/words';
+import { awayHint, isFemale, placeHint, salaryHint, trainHint } from '../src/ui/words';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
@@ -15,5 +15,12 @@ describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي 
 
   test('اثنين مع بعض: جمع', () => {
     expect(awayHint(['نورة', 'خالد'])).toBe('يغيبون مشروع، ويرجعون بنجمة');
+  });
+});
+
+describe('المرشّح بيدك: راتبه ومكانه', () => {
+  test('بصيغة المذكر والمؤنث', () => {
+    expect([salaryHint('خالد', 60), placeHint('خالد')]).toEqual(['راتبه 60 كل لعبة', 'حطّه على مكتب فاضي']);
+    expect([salaryHint('نورة', 30), placeHint('نورة')]).toEqual(['راتبها 30 كل لعبة', 'حطّها على مكتب فاضي']);
   });
 });

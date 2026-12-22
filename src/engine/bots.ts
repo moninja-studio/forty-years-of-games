@@ -1,13 +1,16 @@
 /**
- * بوتات تلعب «صناعة لعبة» بدون شاشة، عشان نقيس التوازن.
+ * بوتات تلعب اللعبة بدون شاشة، عشان نقيس التوازن.
  * البوت عنده يد وحدة: كل سحبة تاخذ STUDIO.BOT_DRAG_SECONDS قبل ما توصل (مثل الإنسان).
  */
-import { RUN, STUDIO } from '../data/balance';
+import { ERAS, RUN, STUDIO } from '../data/balance';
 import {
   assign, createProject, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
-import { chooseGenre, createRun, nextProject, settle, type Genre, type Run } from './run';
+import {
+  billOf, checkTrain, chooseGenre, createRun, emptyDesks, eraSkills, expand, hire, nextHq, nextProject, presentTeam, RUN_PROJECTS,
+  salariesOf, salaryOf, settle, train, type Genre, type Run,
+} from './run';
 
 export interface Move {
   taskId: number;
@@ -134,10 +137,17 @@ export function botStats(policy: Policy, seeds: readonly number[], opts: BotOpti
   return { meanAverage: avg / n, meanScore: score / n, hitRate: hits / n, meanOffSkill: off / n, meanUnfinished: unfinished / n };
 }
 
-// ----- بوتات الجولة (المرحلة 2أ) -----
+// ----- بوتات الجولة -----
+
+/** حدود وقت السحبة بالثواني: كل سحبة تاخذ وقت عشوائي بينهم. */
+export type HandSpeed = readonly [min: number, max: number];
+/** سرعة الإنسان في معايير الوثيقة. */
+export const HUMAN_HAND: HandSpeed = [RUN.BOT_DRAG_SECONDS_MIN, RUN.BOT_DRAG_SECONDS_MAX];
 
 /** يختار نوع من الأغلفة المفتوحة. */
-export type GenrePolicy = (run: Run, rng: RngHolder) => Genre;
+export type GenrePolicy = (run: Run, rng: RngHolder, hand: HandSpeed) => Genre;
+/** يدير الدكّان بين مشروعين: توسعة وتوظيف وتدريب. */
+export type Manager = (run: Run, rng: RngHolder) => void;
 
 function openGenres(run: Run): Genre[] {
   return run.covers.filter((c) => !c.locked).map((c) => c.genre);
@@ -147,12 +157,12 @@ function openGenres(run: Run): Genre[] {
 export const randomGenre: GenrePolicy = (run, rng) => pick(rng, openGenres(run));
 
 /** الأنسب: يجرب كل غلاف متاح على نسخة من الجولة، ويختار اللي يطلع له أعلى درجة (التعادل: بالقرعة). */
-export const bestGenre: GenrePolicy = (run, rng) => {
+export const bestGenre: GenrePolicy = (run, rng, hand) => {
   let best: Genre[] = [];
   let bestScore = -1;
   for (const genre of openGenres(run)) {
     const copy: Run = JSON.parse(JSON.stringify(run));
-    makeByHand(copy, genre, { rngState: rng.rngState });
+    makeByHand(copy, genre, { rngState: rng.rngState }, hand);
     const { score } = copy.current!.project.review!;
     if (score > bestScore) {
       best = [];
@@ -163,30 +173,74 @@ export const bestGenre: GenrePolicy = (run, rng) => {
   return pick(rng, best);
 };
 
-/** يختار النوع ويوزّع مهامه بالبوت الذكي بسرعة الإنسان. */
-export function makeByHand(run: Run, genre: Genre, rng: RngHolder): void {
-  const min = secondsToTicks(RUN.BOT_DRAG_SECONDS_MIN);
-  const max = secondsToTicks(RUN.BOT_DRAG_SECONDS_MAX);
+/** يختار النوع ويوزّع مهامه بالبوت الذكي بسرعة اليد. */
+export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND): void {
+  const [min, max] = hand.map(secondsToTicks);
   if (chooseGenre(run, genre) !== 'ok') throw new Error(`النوع ${genre} ما ينختار`);
   playProject(run.current!.project, smartPolicy, rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
 }
 
-/** جولة كاملة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة الإنسان. inShop يدير الدكّان بين المشاريع. */
-export function playRun(seed: number, genrePolicy: GenrePolicy, inShop?: (run: Run) => void): Run {
-  const run = createRun(seed);
-  const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
-  while (!run.outcome) {
-    makeByHand(run, genrePolicy(run, rng), rng);
-    settle(run);
-    if (run.outcome) break;
-    inShop?.(run);
-    nextProject(run);
-  }
-  return run;
+/**
+ * يدير زين: يوسّع أول ما يقدر ويبقى له احتياطي، ويملأ المكاتب بس يترك آخر مكتب للتخصص الناقص (الصوت)،
+ * ويدرّب بس لما تمتلي المكاتب ويبقى احتياطي، واحد له زميل حاضر من تخصصه عشان ما يفضى لون كامل.
+ * only = ما يوظف إلا هذا التخصص (بوت «يوظف تخصص واحد بس»).
+ */
+export const goodManager = (only?: Skill): Manager => (run) => {
+  const lastSkills = eraSkills(ERAS[ERAS.length - 1]);
+  const missing = (skill: Skill) => !run.team.some((m) => m.skill === skill);
+  const canPay = (cost: number, bill: number, reserve: number = RUN.BOT_RESERVE) => run.cash - cost >= bill * reserve;
+
+  const next = nextHq(run);
+  if (next && canPay(next.price, salariesOf(run) + next.rent)) expand(run);
+
+  // الناقص أول، وبعده تخصصات العصر حسب ترتيبهم عند الباب
+  run.candidates
+    .slice()
+    .sort((a, b) => Number(missing(b.skill)) - Number(missing(a.skill)))
+    .forEach((c) => {
+      const empty = emptyDesks(run);
+      const keepDesk = !only && empty.length === 1 && !missing(c.skill) && lastSkills.some(missing);
+      if (!empty.length || keepDesk || (only && c.skill !== only)) return;
+      if (canPay(0, billOf(run) + salaryOf(c))) hire(run, c.id, empty[0]);
+    });
+
+  // قبل المحل يدّخر له، وقبل ما تمتلي المكاتب يخلي الفلوس للرواتب
+  if (nextHq(run) || emptyDesks(run).length || !canPay(RUN.TRAIN_COST, billOf(run), RUN.BOT_TRAIN_RESERVE)) return;
+  const [pupil] = run.team
+    .filter((m) => checkTrain(run, m.id) === 'ok' && presentTeam(run).some((o) => o !== m && o.skill === m.skill))
+    .sort((a, b) => a.stars - b.stars);
+  if (pupil) train(run, pupil.id);
+};
+
+/** يصرف كل شي أول ما يقدر، بدون احتياطي: يوسّع، ويوظف أي أحد، ويدرّب كل اللي يقدر عليهم. */
+export const spendManager: Manager = (run) => {
+  expand(run);
+  run.candidates.slice().forEach((c) => hire(run, c.id, emptyDesks(run)[0] ?? -1));
+  run.team.forEach((m) => train(run, m.id));
+};
+
+export interface RunOptions {
+  manager?: Manager;
+  hand?: HandSpeed;
+  /** يوقف بعد هذا العدد من المشاريع (بدونه: الجولة كاملة). */
+  projects?: number;
 }
 
-/** نسبة الضربات من كل المشاريع على كل البذور. */
-export function runHitRate(runs: readonly Run[]): number {
-  const games = runs.flatMap((r) => r.shelf);
+/** جولة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان بين المشاريع. */
+export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, hand = HUMAN_HAND, projects = RUN_PROJECTS }: RunOptions = {}): Run {
+  const run = createRun(seed);
+  const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
+  for (;;) {
+    makeByHand(run, genrePolicy(run, rng, hand), rng, hand);
+    settle(run);
+    if (run.outcome || run.shelf.length >= projects) return run;
+    manager?.(run, rng);
+    nextProject(run);
+  }
+}
+
+/** نسبة الضربات من كل المشاريع على كل البذور. from = من أي مشروع نعد (العصر الثاني يبدأ من 4). */
+export function runHitRate(runs: readonly Run[], from = 0): number {
+  const games = runs.flatMap((r) => r.shelf.slice(from));
   return games.filter((g) => g.hit).length / games.length;
 }

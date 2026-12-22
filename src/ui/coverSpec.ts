@@ -13,6 +13,8 @@ export type QuestView = 'castle' | 'island' | 'oasis' | 'cave' | 'tower' | 'ship
 export type QuestExtra = 'keyhole' | 'chest' | 'shield' | 'walker' | 'trail' | 'steps' | 'gate' | 'sparks';
 export type PuzzleView = 'piece' | 'maze' | 'cubes' | 'key' | 'box' | 'rings' | 'sort' | 'threads' | 'doors';
 export type PuzzleExtra = 'mirror' | 'dots' | 'digits' | 'shadow' | 'stars' | 'clocks' | 'letters' | 'glass' | 'none';
+export type BeatView = 'rain' | 'wave' | 'moon' | 'train' | 'clouds' | 'birds' | 'alley' | 'planets';
+export type BeatExtra = 'note' | 'melody' | 'bars' | 'echo' | 'drums' | 'strings' | 'taps' | 'hum';
 
 interface Look {
   /** درجة اللون داخل عائلة النوع. */
@@ -28,6 +30,7 @@ export type CoverSpec = Look &
     | { genre: 'racing'; view: RaceView; extra: RaceExtra }
     | { genre: 'adventure'; view: QuestView; extra: QuestExtra }
     | { genre: 'puzzle'; view: PuzzleView; extra: PuzzleExtra }
+    | { genre: 'rhythm'; view: BeatView; extra: BeatExtra }
   );
 
 export const RACE_VIEW: Record<string, RaceView> = {
@@ -54,6 +57,14 @@ export const PUZZLE_EXTRA: Record<string, PuzzleExtra> = {
   المرايا: 'mirror', الألوان: 'dots', الأرقام: 'digits', الظلال: 'shadow',
   النجوم: 'stars', الساعات: 'clocks', الحروف: 'letters', الزجاج: 'glass',
 };
+export const BEAT_VIEW: Record<string, BeatView> = {
+  المطر: 'rain', الموج: 'wave', القمر: 'moon', القطار: 'train',
+  الغيوم: 'clouds', العصافير: 'birds', الحارة: 'alley', الكواكب: 'planets',
+};
+export const BEAT_EXTRA: Record<string, BeatExtra> = {
+  نغمة: 'note', لحن: 'melody', إيقاع: 'bars', صدى: 'echo',
+  طبول: 'drums', أوتار: 'strings', نقرات: 'taps', دندنة: 'hum',
+};
 
 /** FNV-1a: رقم ثابت من نص. */
 export function hashText(text: string): number {
@@ -68,6 +79,7 @@ const BLANK: Record<Genre, CoverSpec> = {
   racing: { genre: 'racing', view: 'mountain', extra: 'flag', tone: 0, flip: false, shift: 0, number: 85 },
   adventure: { genre: 'adventure', view: 'castle', extra: 'trail', tone: 0, flip: false, shift: 1, number: 85 },
   puzzle: { genre: 'puzzle', view: 'piece', extra: 'none', tone: 0, flip: false, shift: 0, number: 85 },
+  rhythm: { genre: 'rhythm', view: 'clouds', extra: 'melody', tone: 0, flip: false, shift: 0, number: 85 },
 };
 
 export function coverSpec(genre: Genre, name?: string, year = 0): CoverSpec {
@@ -87,5 +99,6 @@ export function coverSpec(genre: Genre, name?: string, year = 0): CoverSpec {
     return { ...look, tone, genre, view, extra: RACE_EXTRA[first] ?? 'flag' };
   }
   if (genre === 'adventure') return { ...look, genre, view: QUEST_VIEW[second] ?? 'castle', extra: QUEST_EXTRA[first] ?? 'trail' };
+  if (genre === 'rhythm') return { ...look, genre, view: BEAT_VIEW[second] ?? 'clouds', extra: BEAT_EXTRA[first] ?? 'melody' };
   return { ...look, genre, view: PUZZLE_VIEW[first] ?? 'piece', extra: PUZZLE_EXTRA[second] ?? 'none' };
 }

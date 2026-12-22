@@ -3,7 +3,7 @@
  * قبل الإصلاح كان مكان الإفلات = متوسط كل الأصابع على الشاشة (centroid من PanResponder)،
  * فلو لمس إصبع ثاني الشاشة وأنت تسحب، المهمة تروح لمكتب بالنص ما قصدته.
  */
-import { DRAG_SLOP, fingerMoved, startFinger, trackFinger } from '../src/ui/finger';
+import { DRAG_SLOP, fingerMoved, rectAt, startFinger, trackFinger } from '../src/ui/finger';
 
 const pt = (identifier: number, pageX: number, pageY: number) => ({ identifier, pageX, pageY });
 
@@ -55,5 +55,28 @@ describe('السحب يتبع الإصبع الأول', () => {
     expect(fingerMoved(f)).toBe(false);
     trackFinger(f, { ...pt(1, 100 + DRAG_SLOP, 101), touches: [pt(1, 100 + DRAG_SLOP, 101)] });
     expect(fingerMoved(f)).toBe(true);
+  });
+});
+
+describe('وش تحت الإصبع (rectAt)', () => {
+  // 5 مكاتب في المحل على 320: عرض 55 وبينهم 5، والتسامح 8 يتداخل
+  const desks = [0, 1, 2, 3, 4].map((i) => ({ x: 12 + i * 60, y: 400, w: 55, h: 100 }));
+
+  test('الإصبع على حافة مكتب: ياخذه هو، مو جاره اللي قبله في القائمة', () => {
+    for (const [i, d] of desks.entries()) {
+      for (const x of [d.x, d.x + d.w / 2, d.x + d.w]) expect([x, rectAt(desks, x, 450, 8)]).toEqual([x, i]);
+    }
+  });
+
+  test('بين مكتبين: الأقرب', () => {
+    expect(rectAt(desks, 69, 450, 8)).toBe(0);
+    expect(rectAt(desks, 70, 450, 8)).toBe(1);
+  });
+
+  test('برا التسامح، أو مكان ما انقاس (مكتب مليان مثلاً): ولا شي', () => {
+    expect(rectAt(desks, 160, 391, 8)).toBeNull();
+    expect(rectAt(desks, 160, 392, 8)).toBe(2);
+    expect(rectAt([undefined, desks[1]], 20, 450, 8)).toBeNull();
+    expect(rectAt([undefined, desks[1]], 90, 450, 8)).toBe(1);
   });
 });

@@ -3,6 +3,7 @@
  *   سباق   = طريق يضيق للأفق وسيارة من ورا.
  *   مغامرة = معلم واحد كبير بالنص (قلعة، سفينة، نخلة) فوق أرض.
  *   ألغاز  = شكل هندسي على مربعات، بدون أفق.
+ *   إيقاع  = طبلة كبيرة تحت بالنص، والمكان وراها.
  * وش ينرسم بالضبط يحدده coverSpec.ts من اسم اللعبة.
  *
  * مربع الرسم 100×100، والمهم كله بين 14 و86 لأن الغلاف يقص الأطراف حسب مقاسه.
@@ -10,7 +11,9 @@
 import { memo, type ReactNode } from 'react';
 import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { Genre } from '../engine/run';
-import { coverSpec, type CoverSpec, type PuzzleExtra, type PuzzleView, type QuestExtra, type QuestView, type RaceExtra, type RaceView } from './coverSpec';
+import {
+  coverSpec, type BeatExtra, type BeatView, type CoverSpec, type PuzzleExtra, type PuzzleView, type QuestExtra, type QuestView, type RaceExtra, type RaceView,
+} from './coverSpec';
 import { COVER_TONES, FONTS, PALETTE, type CoverTone } from './theme';
 
 const INK = PALETTE.ink;
@@ -580,10 +583,161 @@ function PuzzleScene({ view, extra, number, flip, tone: t }: { view: PuzzleView;
   );
 }
 
+// ----- إيقاع -----
+
+const CLOUD = 'a8 8 0 0 1 2-15a12 12 0 0 1 22-3a9.5 9.5 0 0 1 14 5a7.6 7.6 0 0 1 1 13z';
+
+const BEAT_VIEWS: Record<BeatView, (t: Tone) => ReactNode> = {
+  rain: (t) => (
+    <>
+      <Path d={`M31 34${CLOUD}`} fill={t.far} {...EDGE} />
+      <Path d="M30 40l-3 8M42 40l-3 8M54 40l-3 8M66 40l-3 8M17 22l-3 8M88 26l-3 8M15 44l-3 8M84 46l-3 8" {...PEN} stroke={t.pop} strokeWidth={3} />
+    </>
+  ),
+  wave: (t) => (
+    <>
+      <Path d="M-5 62V46Q18 12 48 16Q66 19 66 32Q58 25 50 31Q46 44 62 50T105 46V62z" fill={t.far} {...EDGE} />
+      <Path d="M4 52Q18 28 38 25M20 56Q26 42 38 36" {...PEN} stroke={t.light} strokeWidth={2.6} />
+    </>
+  ),
+  moon: (t) => (
+    <>
+      <Path d="M58 6a22 22 0 1 0 18 36a19 19 0 0 1-18-36z" fill={t.pop} {...EDGE} />
+      <Path d={`${starPath(22, 22, 5)}${starPath(84, 16, 4)}${starPath(18, 48, 3.4)}`} fill={t.light} />
+    </>
+  ),
+  train: (t) => (
+    <>
+      <Path d="M-5 54H105" stroke={t.deep} strokeWidth={3} />
+      <Path d="M8 24H34V48H8zM39 24H65V48H39z" fill={t.light} {...EDGE} />
+      <Path d="M70 48V22H84Q96 30 96 48z" fill={t.far} {...EDGE} />
+      <Path d="M12.5 29h7v7h-7zM22.5 29h7v7h-7zM43.5 29h7v7h-7zM53.5 29h7v7h-7zM74 27h8v8h-8z" fill={INK} />
+      <Path d="M15 51h.1M27 51h.1M46 51h.1M58 51h.1M77 51h.1M89 51h.1" stroke={INK} strokeWidth={7} strokeLinecap="round" />
+    </>
+  ),
+  clouds: (t) => (
+    <>
+      <Path d={`M18 32${CLOUD}`} fill={t.pop} {...EDGE} />
+      <Path d={`M52 50${CLOUD}`} fill={t.light} {...EDGE} />
+    </>
+  ),
+  birds: (t) => (
+    <>
+      <Path d="M-4 40Q50 52 104 38" {...PEN} stroke={t.deep} strokeWidth={2.6} />
+      {([[24, 41], [50, 44], [76, 41]] as const).map(([x, y], i) => (
+        <G key={x} transform={`translate(${x} ${y})`}>
+          <Path d="M-10-2Q-10-15 2-15A7 7 0 0 1 9-8Q9 0 0 0z" fill={[t.pop, t.far, t.light][i]} {...EDGE} strokeWidth={2.2} />
+          <Path d="M9-10l6 2-6 2z" fill={INK} />
+          <Circle cx={4} cy={-10} r={1.4} fill={INK} />
+        </G>
+      ))}
+    </>
+  ),
+  alley: (t) => (
+    <>
+      <Path d="M-4 62V30H18V62zM18 62V18H42V62zM42 62V34H62V62zM62 62V22H84V62zM84 62V36H105V62z" fill={t.far} {...EDGE} />
+      <Path d="M5 38h6v7H5zM24 26h5v7h-5zM33 26h5v7h-5zM24 39h5v7h-5zM49 41h6v7h-6zM68 30h4v7h-4zM76 30h4v7h-4zM68 42h4v6h-4zM90 44h6v7h-6z" fill={t.pop} />
+    </>
+  ),
+  planets: (t) => (
+    <>
+      <Circle cx={36} cy={30} r={15} fill={t.pop} {...EDGE} />
+      <Path d="M23 36Q8 44 13 47Q24 50 46 37T60 19Q58 14 48 21" {...PEN} stroke={INK} strokeWidth={3.4} />
+      <Circle cx={78} cy={42} r={8.5} fill={t.far} {...EDGE} />
+      <Path d={`${starPath(72, 14, 4.4)}${starPath(90, 22, 3)}${starPath(12, 14, 3.4)}`} fill={t.light} stroke={INK} strokeWidth={1} />
+    </>
+  ),
+};
+
+/** نوتة وحدة: راسها عند (x,y). */
+const NOTE = (x: number, y: number) => `M${x} ${y}V${y - 17}l8 3.5v5`;
+
+const BEAT_EXTRAS: Record<BeatExtra, (t: Tone) => ReactNode> = {
+  note: (t) => (
+    <>
+      <Path d="M88 74V50l9 4v6" {...PEN} stroke={INK} strokeWidth={4.6} />
+      <Ellipse cx={83} cy={75} rx={6.5} ry={5} fill={t.pop} {...EDGE} />
+    </>
+  ),
+  melody: () => (
+    <>
+      {([[14, 74], [80, 70], [90, 84]] as const).map(([x, y]) => (
+        <G key={x}>
+          <Path d={NOTE(x + 3, y)} {...PEN} stroke={INK} strokeWidth={3} />
+          <Ellipse cx={x} cy={y} rx={4.4} ry={3.4} fill={INK} />
+        </G>
+      ))}
+    </>
+  ),
+  bars: (t) => (
+    <Path d="M4 92V76h6V92zM12 92V64h6V92zM82 92V68h6V92zM90 92V58h6V92z" fill={t.pop} {...EDGE} strokeWidth={2.2} />
+  ),
+  echo: (t) => (
+    <>
+      {['M20 62Q12 74 20 86M10 56Q-1 74 10 92', 'M80 62Q88 74 80 86M90 56Q101 74 90 92'].map((d) => (
+        <G key={d}>
+          <Path d={d} {...PEN} stroke={INK} strokeWidth={7} />
+          <Path d={d} {...PEN} stroke={t.pop} strokeWidth={3} />
+        </G>
+      ))}
+    </>
+  ),
+  drums: (t) => (
+    <>
+      {[14, 86].map((x) => (
+        <G key={x}>
+          <Path d={`M${x - 10} 74V88Q${x} 94 ${x + 10} 88V74z`} fill={t.ground} {...EDGE} />
+          <Ellipse cx={x} cy={74} rx={10} ry={4} fill={t.pop} {...EDGE} />
+        </G>
+      ))}
+    </>
+  ),
+  strings: (t) => (
+    <>
+      <Path d="M6 100V-2M13 100V-2M87 100V-2M94 100V-2" stroke={INK} strokeWidth={4} />
+      <Path d="M6 100V-2M13 100V-2M87 100V-2M94 100V-2" stroke={t.pop} strokeWidth={1.8} />
+    </>
+  ),
+  taps: (t) => (
+    <G fill={t.pop} stroke={INK} strokeWidth={2.2}>
+      <Circle cx={12} cy={86} r={5} />
+      <Circle cx={16} cy={72} r={4} />
+      <Circle cx={10} cy={60} r={3} />
+      <Circle cx={88} cy={86} r={5} />
+      <Circle cx={84} cy={72} r={4} />
+      <Circle cx={90} cy={60} r={3} />
+    </G>
+  ),
+  hum: (t) => (
+    <>
+      <Path d="M2 72q5-8 10 0t10 0M78 72q5-8 10 0t10 0M4 86q5-8 10 0t10 0M76 86q5-8 10 0t10 0" {...PEN} stroke={INK} strokeWidth={6.6} />
+      <Path d="M2 72q5-8 10 0t10 0M78 72q5-8 10 0t10 0M4 86q5-8 10 0t10 0M76 86q5-8 10 0t10 0" {...PEN} stroke={t.pop} strokeWidth={2.8} />
+    </>
+  ),
+};
+
+function BeatScene({ view, extra, flip, tone: t }: { view: BeatView; extra: BeatExtra; flip: boolean; tone: Tone }) {
+  return (
+    <>
+      <Rect width={100} height={100} fill={t.sky} />
+      <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>{BEAT_VIEWS[view](t)}</G>
+      <Rect y={80} width={100} height={22} fill={t.deep} />
+      {BEAT_EXTRAS[extra](t)}
+      {/* الطبلة: الشكل الثابت للنوع، وفوقها العصيان */}
+      <Path d="M27 64V84Q50 97 73 84V64z" fill={t.ground} {...EDGE} strokeWidth={3} />
+      <Path d="M28 70L36 86L43 74L50 90L57 74L64 86L72 70" {...PEN} stroke={t.light} strokeWidth={2.6} />
+      <Ellipse cx={50} cy={64} rx={23} ry={8.5} fill={WHITE} {...EDGE} strokeWidth={3} />
+      <Tube d="M30 44L45 61" color={t.light} w={2.6} />
+      <Tube d="M70 44L55 61" color={t.light} w={2.6} />
+    </>
+  );
+}
+
 function Scene({ spec }: { spec: CoverSpec }) {
   const tone = COVER_TONES[spec.genre][spec.tone];
   if (spec.genre === 'racing') return <RaceScene {...spec} tone={tone} />;
   if (spec.genre === 'adventure') return <QuestScene {...spec} tone={tone} />;
+  if (spec.genre === 'rhythm') return <BeatScene {...spec} tone={tone} />;
   return <PuzzleScene {...spec} tone={tone} />;
 }
 

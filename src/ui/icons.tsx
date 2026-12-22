@@ -1,13 +1,13 @@
 /**
  * أيقونات مرسومة (SVG) بدل الصور والإيموجي. كل تخصص له شكل يختلف حتى بالأبيض والأسود:
- * البرمجة «</>» زوايا متناظرة، والرسم فرشاة مايلة.
+ * البرمجة «</>» زوايا متناظرة، والرسم فرشاة مايلة، والصوت نوتة.
  */
 import { memo } from 'react';
-import { useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Ellipse, Path, Polygon, Rect } from 'react-native-svg';
 import type { Skill } from '../engine/project';
 import type { Genre } from '../engine/run';
-import { AWNING_H, COLORS } from './theme';
+import { AWNING_H, COLORS, FONTS, LINE, SHOP } from './theme';
 
 interface IconProps {
   skill: Skill;
@@ -30,6 +30,17 @@ function SkillIconBase({ skill, size, color }: IconProps) {
       </Svg>
     );
   }
+  // نوتة: راسين وعمودين بينهم خط
+  if (skill === 'sound') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+        <Path d="M8.7 17.6V5.4l11-2.2v12.2" stroke={color} strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Path d="M8.7 5.4l11-2.2v3.9l-11 2.2z" fill={color} />
+        <Ellipse cx={6} cy={18} rx={4} ry={3.2} fill={color} />
+        <Ellipse cx={17} cy={15.8} rx={4} ry={3.2} fill={color} />
+      </Svg>
+    );
+  }
   // فرشاة: مقبض مايل وطرف مدوّر
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
@@ -41,7 +52,7 @@ function SkillIconBase({ skill, size, color }: IconProps) {
 
 export const SkillIcon = memo(SkillIconBase);
 
-/** أيقونة النوع: سيارة، أو خريطة، أو قطعة ألغاز. مليانة عشان تختلف عن أيقونات التخصص المرسومة بخط. */
+/** أيقونة النوع: سيارة، أو خريطة، أو قطعة ألغاز، أو طبلة. مليانة عشان تختلف عن أيقونات التخصص المرسومة بخط. */
 function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: { genre: Genre; size: number; color?: string; hole?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
@@ -68,6 +79,14 @@ function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: 
           d="M3 8.6c0-.7.5-1.2 1.2-1.2h3.6c.5 0 .7-.5.5-.9a2.9 2.9 0 1 1 5.2 0c-.2.4 0 .9.5.9h3c.7 0 1.2.5 1.2 1.2v2.8c0 .5.5.7.9.5a2.9 2.9 0 1 1 0 5.2c-.4-.2-.9 0-.9.5v2.6c0 .7-.5 1.2-1.2 1.2H4.2c-.7 0-1.2-.5-1.2-1.2z"
           fill={color}
         />
+      )}
+      {genre === 'rhythm' && (
+        <>
+          <Path d="M3 1.8 10 7.4M21 1.8 14 7.4" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+          <Path d="M2.6 10.4v7.4c0 2.2 4.2 4 9.4 4s9.4-1.8 9.4-4v-7.4z" fill={color} />
+          <Ellipse cx={12} cy={10.4} rx={9.4} ry={3.8} fill={hole} stroke={color} strokeWidth={1.8} />
+          <Path d="M4.6 14.4 8.4 20.2 12 15.4 15.6 20.2 19.4 14.4" stroke={hole} strokeWidth={1.4} strokeLinejoin="round" fill="none" />
+        </>
       )}
     </Svg>
   );
@@ -115,7 +134,17 @@ export function Stars({ stars, max = 3, size = 14, color = COLORS.ink, empty = C
   );
 }
 
-/** مظلّة الدكّان: خطوط خضراء وبيضاء بحافة مقوّسة. تتغير مع المقر. */
+/** قفل: الشي مقفول الحين. */
+export function LockIcon({ size, color = COLORS.ink }: { size: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+      <Path d="M7 11V7.5a5 5 0 0 1 10 0V11" stroke={color} strokeWidth={2.8} fill="none" />
+      <Rect x={4} y={10.5} width={16} height={11} rx={2.4} fill={color} />
+    </Svg>
+  );
+}
+
+/** مظلّة الدكّان: خطوط خضراء وبيضاء بحافة مقوّسة. */
 function Awning({ width, height }: { width: number; height: number }) {
   const stripe = 26;
   const band = height * 0.62;
@@ -146,12 +175,35 @@ function Awning({ width, height }: { width: number; height: number }) {
   );
 }
 
-/** المظلة ثابتة فوق كل شاشة: كل شي يصير في نفس الدكّان. */
-export function ShopAwning() {
-  const { width } = useWindowDimensions();
+/** لافتة المحل: خشب عريض بإطار. اللي فوق راسك تغيّر، يعني المكان تغيّر. */
+function ShopSign() {
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: AWNING_H, pointerEvents: 'none' }}>
-      <Awning width={width} height={AWNING_H} />
+    <View style={styles.sign}>
+      <Text style={styles.signText}>استوديو الألعاب</Text>
     </View>
   );
 }
+
+/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل. hq = رقم المقر. */
+export function ShopTop({ hq }: { hq: number }) {
+  const { width } = useWindowDimensions();
+  return (
+    <View testID={`hq-${hq}`} style={styles.top}>
+      {hq === 0 ? <Awning width={width} height={AWNING_H} /> : <ShopSign />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { position: 'absolute', top: 0, left: 0, right: 0, height: AWNING_H, pointerEvents: 'none' },
+  sign: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: LINE,
+    borderTopWidth: 0,
+    borderColor: COLORS.ink,
+    backgroundColor: SHOP.wood,
+  },
+  signText: { fontFamily: FONTS.display, fontSize: 15, lineHeight: 20, color: COLORS.card },
+});

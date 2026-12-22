@@ -5,8 +5,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import type { Era } from '../data/balance';
+import { eraSkills } from '../engine/run';
+import { GenreIcon } from './icons';
 import { signed, useCountTo } from './numbers';
-import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { TaskSquare } from './TaskTile';
+import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 const SKIRTING = 8;
 
@@ -29,10 +33,10 @@ function floorPath(w: number, h: number): string {
 }
 
 /**
- * جدار الدكّان وأرضيته، ورا كل شاشة. القياس من تحت، فالمكاتب دايماً واقفة على الأرض
- * مهما كان طول الجوال.
+ * جدار الدكّان (أو المحل) وأرضيته، ورا كل شاشة. القياس من تحت، فالمكاتب دايماً واقفة على الأرض
+ * مهما كان طول الجوال. hq = رقم المقر: حافة المحل السفلى خشب مثل لافتته.
  */
-export const Backdrop = memo(function Backdrop({ floor, dado = 0 }: { floor: number; dado?: number }) {
+export const Backdrop = memo(function Backdrop({ hq, floor, dado = 0 }: { hq: number; floor: number; dado?: number }) {
   const { width } = useWindowDimensions();
   return (
     <View style={styles.backdrop}>
@@ -42,7 +46,7 @@ export const Backdrop = memo(function Backdrop({ floor, dado = 0 }: { floor: num
           <Path d={floorPath(width, floor)} fill={SHOP.tileDark} />
         </Svg>
       </View>
-      <View style={[styles.skirting, { bottom: floor - LINE }]} />
+      <View style={[styles.skirting, { bottom: floor - LINE }, hq > 0 && styles.woodSkirting]} />
     </View>
   );
 });
@@ -81,6 +85,34 @@ export function YearPage({ year, from = year, height, testID, label }: { year: n
   );
 }
 
+/**
+ * المصاريف اللي تنخصم بعد كل لعبة (رواتب وإيجار). preview = كم تصير لو وظّفت اللي بيدك:
+ * اللاعب يعرف الراتب الجديد قبل ما يفلت.
+ */
+export function BillTag({ value, preview, height }: { value: number; preview: number | null; height: number }) {
+  const pop = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    pop.setValue(1.18);
+    Animated.spring(pop, { toValue: 1, speed: 20, bounciness: 12, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [value, pop]);
+  const next = preview !== null;
+  return (
+    <Animated.View
+      testID="bill"
+      accessibilityLabel={next ? `المصاريف تصير ${preview} كل لعبة` : `المصاريف ${value} كل لعبة`}
+      style={[styles.bill, { height, transform: [{ scale: pop }] }, next && styles.billNext]}
+    >
+      <Text style={[styles.billLabel, next && styles.billLabelNext]}>{next ? 'المصاريف تصير' : 'المصاريف كل لعبة'}</Text>
+      <Text style={[styles.billValue, next && styles.billValueNext]}>{next ? preview : value}</Text>
+    </Animated.View>
+  );
+}
+
 /** الصندوق: شاشة حبر وعليها الرصيد. نفسه في الدكّان والحساب والنهاية. */
 export function CashBox({ value, height, testID, delta }: { value: number; height: number; testID: string; delta?: { id: number; amount: number } | null }) {
   const shown = useCountTo(value, MOTION.spend);
@@ -116,8 +148,52 @@ export function CashBox({ value, height, testID, delta }: { value: number; heigh
   );
 }
 
+/** لافتة العصر الجديد: تنزل فوق الرف، وفيها الجديد (التخصص والنوع)، وتطلع لحالها. ما تاخذ لمسات. */
+export function EraBanner({ from, era, year, width }: { from: Era; era: Era; year: number; width: number }) {
+  const t = useRef(new Animated.Value(0)).current;
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const go = (toValue: number, duration: number, easing: (n: number) => number) =>
+      Animated.timing(t, { toValue, duration, easing, useNativeDriver: USE_NATIVE_DRIVER });
+    const show = Animated.sequence([
+      Animated.delay(MOTION.eraDelay),
+      go(1, 420, Easing.out(Easing.back(1.4))),
+      Animated.delay(MOTION.eraStay),
+      go(0, 260, Easing.in(Easing.quad)),
+    ]);
+    show.start(({ finished }) => finished && setGone(true));
+    return () => show.stop();
+  }, [t]);
+  if (gone) return null;
+  const skills = eraSkills(era).filter((s) => !eraSkills(from).includes(s));
+  const genres = era.genres.map((g) => g.genre).filter((g) => !from.genres.some((x) => x.genre === g));
+  return (
+    <Animated.View
+      testID="era-banner"
+      style={[styles.era, { width, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [-260, 0] }) }] }]}
+    >
+      <Text style={styles.eraYear}>{year}</Text>
+      <Text style={styles.eraName}>{ERA_NAME[era.id]}</Text>
+      <View style={styles.eraNew}>
+        {skills.map((s) => (
+          <View key={s} style={styles.eraItem}>
+            <TaskSquare skill={s} size={30} />
+            <Text style={styles.eraText}>{SKILL_NAME[s].task}</Text>
+          </View>
+        ))}
+        {genres.map((g) => (
+          <View key={g} style={styles.eraItem}>
+            <GenreIcon genre={g} size={30} color={COLORS.card} hole={COLORS.ink} />
+            <Text style={styles.eraText}>{GENRE_NAME[g]}</Text>
+          </View>
+        ))}
+      </View>
+    </Animated.View>
+  );
+}
+
 /**
- * شبّاك على السوق. هنا مكان الباب في 2ب: نفس المستطيل، وفيه مرشّحين بحجم 48 نقطة أو أكثر.
+ * شبّاك على السوق. لو فيه مكتب فاضي ينفتح مكانه باب المرشّحين (CandidateDoor): نفس المستطيل.
  * لون السما يتغير من مشروع لمشروع (صبح، عصر، ليل): الوقت يمشي برا.
  */
 export const ShopWindow = memo(function ShopWindow({ width, height, day }: { width: number; height: number; day: number }) {
@@ -155,6 +231,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: LINE,
     borderColor: COLORS.ink,
   },
+  woodSkirting: { backgroundColor: SHOP.wood },
   page: {
     borderRadius: 8,
     borderWidth: LINE,
@@ -182,9 +259,52 @@ const styles = StyleSheet.create({
   },
   cashLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, color: COLORS.track },
   cashValue: { fontFamily: FONTS.display, color: COLORS.card },
-  // على يمين الصندوق، في الفراغ بينه وبين التقويم
-  delta: { position: 'absolute', left: '100%', marginLeft: 10, top: 0, bottom: 0, justifyContent: 'center', pointerEvents: 'none' },
+  // تحت الصندوق، فوق حافة الرف
+  delta: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '78%',
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: LINE,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.card,
+    pointerEvents: 'none',
+  },
   deltaText: { fontFamily: FONTS.display, fontSize: 22, lineHeight: 30, color: COLORS.ink },
+  bill: {
+    minWidth: 92,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    borderWidth: LINE,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.card,
+  },
+  billNext: { backgroundColor: COLORS.brand },
+  billLabel: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 14, color: COLORS.inkSoft },
+  billLabelNext: { color: COLORS.onBrand },
+  billValue: { fontFamily: FONTS.display, fontSize: 17, lineHeight: 17, color: COLORS.ink },
+  billValueNext: { color: COLORS.onBrand },
+  era: {
+    position: 'absolute',
+    top: 0,
+    zIndex: 3, // فوق الخزانة
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: LINE,
+    borderColor: COLORS.card,
+    backgroundColor: COLORS.ink,
+    boxShadow: hardShadow(6, SHOP.shade),
+    pointerEvents: 'none',
+  },
+  eraYear: { fontFamily: FONTS.display, fontSize: 44, lineHeight: 52, color: COLORS.card },
+  eraName: { fontFamily: FONTS.display, fontSize: 22, lineHeight: 32, color: COLORS.card },
+  eraNew: { flexDirection: 'row', gap: 22, marginTop: 6 },
+  eraItem: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  eraText: { fontFamily: FONTS.text, fontSize: 16, lineHeight: 24, color: COLORS.card },
   window: {
     alignItems: 'center',
     paddingTop: 5 - LINE,

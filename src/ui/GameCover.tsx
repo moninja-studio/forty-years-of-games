@@ -2,9 +2,9 @@ import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { STUDIO } from '../data/balance';
 import { SKILLS, type Task } from '../engine/project';
-import type { Cover, Genre, ShelfGame } from '../engine/run';
+import { eraOfYear, type Cover, type Genre, type ShelfGame } from '../engine/run';
 import { CoverScene } from './CoverScene';
-import { Slot } from './GameBox';
+import { FloppyBody, Slot } from './GameBox';
 import { GenreIcon } from './icons';
 import { averageText } from './numbers';
 import { COLORS, FONTS, GENRE_NAME, SHOP, SKILL_NAME, hardShadow } from './theme';
@@ -22,18 +22,23 @@ interface CoverProps {
   size: number;
   /** اسم اللعبة: ينكتب على الملصق، وينرسم فوقه. بدونه = غلاف النوع (الاختيار). */
   name?: string;
-  year?: number;
+  /** سنة اللعبة: شكل الغلاف حسب عصرها (كارتردج، ومن 1993 فلوبي). */
+  year: number;
   /** في التقييم: شغل اللعبة، خانة لكل مهمة (كاملة، أو نص، أو فاضية). */
   work?: { done: readonly Task[]; total: number };
 }
 
+/** ألعاب هذي السنة على فلوبي؟ (قبلها كارتردج) */
+export const isFloppy = (year: number) => eraOfYear(year).id === 'music';
+
 /**
- * غلاف اللعبة = كارتردج 1985 واقف: جسم حبر بمحززات، ورسمة، وتحتها الاسم.
- * نفسه في الاختيار والتقييم والرف والنهاية.
+ * غلاف اللعبة واقف بشكل عصره: كارتردج 1985 (جسم حبر بمحززات)، أو فلوبي 1993 (زاوية مقصوصة وغطا معدن).
+ * وعليه رسمة، وتحتها الاسم. نفسه في الاختيار والتقييم والرف والنهاية، والمقاس واحد لكل الأشكال.
  */
 export const GameCover = memo(function GameCover({ genre, size, name, year, work }: CoverProps) {
+  const floppy = isFloppy(year);
   const side = Math.max(3, Math.round(size * 0.055));
-  const head = Math.round(size * 0.12);
+  const head = Math.round(size * (floppy ? 0.17 : 0.12));
   const ridge = Math.max(2, size * 0.035);
   const innerW = size - side * 2;
   const innerH = coverHeight(size) - head - side;
@@ -44,11 +49,19 @@ export const GameCover = memo(function GameCover({ genre, size, name, year, work
   const slotGap = 2;
   const slotW = work ? (innerW - 8 - slotGap * (work.total - 1)) / work.total : 0;
   return (
-    <View style={[styles.body, { width: size, height: coverHeight(size), borderRadius: Math.max(6, size * 0.08), paddingHorizontal: side, paddingBottom: side }]}>
+    <View
+      style={[
+        styles.body,
+        floppy && styles.floppy,
+        { width: size, height: coverHeight(size), borderRadius: Math.max(6, size * 0.08), paddingHorizontal: side, paddingBottom: side },
+      ]}
+    >
+      {floppy && <FloppyBody w={size} h={coverHeight(size)} plate={head * 0.8} />}
       <View style={[styles.ridges, { height: head, gap: ridge * 1.4 }]}>
-        {[0, 1, 2, 3, 4].map((k) => (
-          <View key={k} style={{ width: ridge, height: head * 0.5, borderRadius: ridge, backgroundColor: COLORS.inkSoft }} />
-        ))}
+        {!floppy &&
+          [0, 1, 2, 3, 4].map((k) => (
+            <View key={k} style={{ width: ridge, height: head * 0.5, borderRadius: ridge, backgroundColor: COLORS.inkSoft }} />
+          ))}
       </View>
       <View style={[styles.sticker, { borderRadius: Math.max(3, size * 0.045) }]}>
         <CoverScene genre={genre} name={name} year={year} width={innerW} height={innerH - stripH - workH} />
@@ -88,6 +101,7 @@ export function gameLabel(g: ShelfGame): string {
 
 const styles = StyleSheet.create({
   body: { backgroundColor: COLORS.ink, boxShadow: hardShadow(3, SHOP.shade) },
+  floppy: { backgroundColor: 'transparent' },
   ridges: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   sticker: { flex: 1, backgroundColor: COLORS.card, overflow: 'hidden' },
   strip: { alignItems: 'center', justifyContent: 'center', borderTopWidth: 2, borderTopColor: COLORS.ink, backgroundColor: COLORS.card },

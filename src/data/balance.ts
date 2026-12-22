@@ -120,15 +120,14 @@ export const STUDIO = {
   SCORE_MAX: 10,
   HIT_AVERAGE: 8, // ضربة = متوسط النقاد 8 أو أكثر
 
-  /** المبيعات = متوسط الدرجات × عدد المهام × هذا × مضاعف العصر. */
+  /** المبيعات = متوسط الدرجات × عدد المهام × هذا × مضاعف العصر (ERAS). */
   SALES_PER_TASK: 2,
-  ERA_SALES_MULT: 1, // عصر البكسل
 
   /** تأخير البوت في كل سحبة (مثل الإنسان). */
   BOT_DRAG_SECONDS: 0.7,
 } as const;
 
-/** الجولة (المرحلة 2أ): الفلوس والرواتب والتدريب والسنة. */
+/** الجولة: الفلوس والرواتب والتدريب والتوظيف والسنة. */
 export const RUN = {
   START_YEAR: 1985,
   YEARS_PER_PROJECT: 2,
@@ -137,11 +136,32 @@ export const RUN = {
   SALARY_PER_STAR: 30,
   /** سعر الدورة: يغيب مشروع واحد ويرجع بنجمة زيادة. */
   TRAIN_COST: 60,
+  /** كم مرشّح عند الباب إذا فيه مكتب فاضي، ونجومهم بين الحدين. التوظيف نفسه ببلاش: الثمن راتبه كل مشروع. */
+  CANDIDATES: 2,
+  CANDIDATE_STARS_MIN: 1,
+  CANDIDATE_STARS_MAX: 2,
 
   /** بوتات الجولة: كل سحبة بين الحدين عشوائياً (سرعة الإنسان). */
   BOT_DRAG_SECONDS_MIN: 0.8,
   BOT_DRAG_SECONDS_MAX: 1.6,
+  /** بوت «يدير زين» ما يصرف إلا إذا بقى عنده هذي النسبة من مصاريف اللعبة الجاية. التدريب آخر أولوياته: تبقى المصاريف كلها. */
+  BOT_RESERVE: 0.5,
+  BOT_TRAIN_RESERVE: 1,
 } as const;
+
+export interface Hq {
+  desks: number;
+  /** الإيجار لكل مشروع. */
+  rent: number;
+  /** سعر التوسعة من المقر اللي قبله. */
+  price: number;
+}
+
+/** المقرّات بالترتيب: دكّان، ثم محل. */
+export const HQS: readonly Hq[] = [
+  { desks: 3, rent: 0, price: 0 },
+  { desks: 5, rent: 30, price: 250 },
+];
 
 export interface GenreMix {
   genre: Genre;
@@ -150,10 +170,13 @@ export interface GenreMix {
 }
 
 export interface Era {
+  id: 'pixel' | 'music';
   projects: number;
   taskCount: number;
   seconds: number;
-  /** الأنواع المعروضة بترتيبها على الشاشة. */
+  /** مضاعف المبيعات. */
+  salesMult: number;
+  /** الأنواع المعروضة بترتيبها على الشاشة. تخصصات العصر = كل اللي في خلطاتها. */
   genres: readonly GenreMix[];
 }
 
@@ -161,6 +184,7 @@ export interface Era {
 export const ERAS: readonly Era[] = [
   {
     // البكسل (1985–1991)
+    id: 'pixel',
     projects: 4,
     taskCount: 10,
     /**
@@ -168,6 +192,7 @@ export const ERAS: readonly Era[] = [
      * بـ22 ث ≈ 77٪ والعشوائي ≈ 53٪ (2000 بذرة). وتحت 22 تتعب السباق نفسه.
      */
     seconds: 22,
+    salesMult: 1,
     /**
      * المغامرة كانت 30/70: رسّام واحد ما يلحق عليها أبداً (ضرباتها 2٪)، فالجواب المحفوظ «سباق ثم ألغاز» يكفي.
      * بـ40/60 تطلع 3 أو 5 برمجة، والألغاز 4 أو 6: مرة هذي أنسب ومرة هذي، فلازم تطالع المربعات.
@@ -177,6 +202,29 @@ export const ERAS: readonly Era[] = [
       { genre: 'racing', mix: { code: 70, art: 30 } },
       { genre: 'adventure', mix: { code: 40, art: 60 } },
       { genre: 'puzzle', mix: { code: 50, art: 50 } },
+    ],
+  },
+  {
+    // الألوان والموسيقى (1993–1999)
+    id: 'music',
+    projects: 4,
+    taskCount: 14,
+    /**
+     * الوثيقة بدأت بـ30 ث وصوت 20٪، وفيها «ما يكبّر» يضرب 60٪ في هذا العصر (السقف 20٪): الصوت 3 مهام،
+     * والفريق القديم يخلّصها بالزور. بصوت 30–35٪ و28 ث صار 12٪، وبـ29 ث يرجع 21٪.
+     * وتحت 28 تتعب اليد البطيئة: بسحبة كل 1.5–2.5 ث، المدير الزين يضرب 61٪ بـ28 ث و34٪ بـ26 ث.
+     */
+    seconds: 28,
+    /**
+     * كان 1.5، والفلوس تتكدس: كل لعبة ضاربة تزيد المدير الزين 140 فوق المصاريف، حتى اللي ما ضربت تربح.
+     * بـ1.2 الضربة تزيد ≈ 60، واللي ما تضرب تنقّص، فالفريق الكبير لازم يضرب عشان يعيش.
+     */
+    salesMult: 1.2,
+    genres: [
+      { genre: 'racing', mix: { code: 50, art: 15, sound: 35 } },
+      { genre: 'adventure', mix: { code: 15, art: 50, sound: 35 } },
+      { genre: 'puzzle', mix: { code: 35, art: 35, sound: 30 } },
+      { genre: 'rhythm', mix: { code: 20, art: 20, sound: 60 } },
     ],
   },
 ];
