@@ -1,5 +1,6 @@
 // المؤثرات: كل صوت دالة ترسم على لوح. المدد مأخوذة من MOTION في src/ui/theme.ts.
-import { BEAT, SCALE, TUNE } from './notes.mjs';
+import { pad, pluck } from './music2001.mjs';
+import { BEAT, HIGH, SCALE, TUNE, TUNE_2001 } from './notes.mjs';
 import { Track } from './synth.mjs';
 
 /** قصير ومتكرر: WAV (يبدأ فوراً، بدون فراغ المرمّز). طويل ونادر: MP3. */
@@ -35,10 +36,10 @@ const note = (t, at, i, amp, decay = 0.09) => t.tone(at, { freq: SCALE[i][1], am
 
 /** اسم، وثواني، وعلو (dB على سماعة جوال)، ورسم. variants = نسخ تتبدل عشان التكرار ما يزهق. */
 const list = [];
-const add = (name, seconds, loud, draw, { variants = 1, mp3 = false } = {}) => {
+const add = (name, seconds, loud, draw, { variants = 1, mp3 = false, kbps = 64 } = {}) => {
   for (let v = 0; v < variants; v++) {
     const file = variants > 1 ? `${name}-${v + 1}` : name;
-    list.push({ name: file, event: name, seconds, loud, mp3, rate: mp3 ? MP3 : WAV, render(t) { draw(t, v); } });
+    list.push({ name: file, event: name, seconds, loud, mp3, kbps, rate: mp3 ? MP3 : WAV, render(t) { draw(t, v); } });
   }
 };
 
@@ -94,6 +95,16 @@ add('pour', 0.66, -26, (t) => {
 }, { mp3: true });
 // الورقة ترتفع 150ms وتنفتح: الخشخشة وقت الرفع، و«طق» الفتح على 150ms
 add('flip', 0.25, -27, (t, v) => paper(t, 0, [0.242, 0.236, 0.248][v], 1, [2600, 2900, 2350][v]), { variants: 3 });
+// تلفزيون ناقد 2001: زر ينضغط، والصورة تنكمش لخط، و«طُق» والشاشة تفتح على 150ms (MOTION.flipHalf)
+add('tv', 0.26, -26, (t, v) => {
+  const [pitch, snap] = [[640, 2500], [570, 2200]][v];
+  clack(t, 0, 0.16, 2300);
+  t.tone(0.012, { freq: 150, from: pitch, glide: 0.13, amp: 0.22, attack: 0.02, hold: 0.09, decay: 0.008, partials: [[1, 1, 1], [2, 0.5, 1], [3, 0.3, 1]] });
+  t.noise(0.15, { amp: 1.7, decay: 0.007, band: snap, q: 0.8 });
+  thud(t, 0.15, 0.26, 250, 0.014);
+  t.tone(0.151, { freq: SCALE[v ? 4 : 5][1], from: 420, glide: 0.03, amp: 0.3, attack: 0.003, decay: 0.02, partials: [[1, 1, 1], [2, 0.3, 0.7]] });
+  t.noise(0.152, { amp: 0.34, attack: 0.004, decay: 0.018, high: 3800 });
+}, { variants: 2 });
 // عداد المبيعات (1.1 ث): 7 قروش توصل على نفس لحظات coinArrival في ReviewScreen.tsx
 add('sales', 1.2, -26, (t) => {
   for (let i = 0; i < 7; i++) coin(t, 1.1 * (0.3 + (i / 6) * 0.67), 0.55 + i * 0.05, 1860 * 2 ** (i / 12));
@@ -144,6 +155,16 @@ add('sign', 1.1, -18, (t) => {
   claps(t, 0.2, 0.7, 34, 0.55);
 }, { mp3: true });
 
+// «الدور لك!»: لوحة حديد تنزل، وجرس مصعد واحد يرن فوقها، وتصفيق أخف من المحل
+add('floor', 1.0, -18, (t) => {
+  thud(t, 0, 0.5, 190, 0.03);
+  t.tone(0, { freq: 437, amp: 0.16, attack: 0.001, decay: 0.03, partials: [[1, 1, 1], [1.53, 0.8, 0.8], [2.27, 0.6, 0.6]] });
+  clack(t, 0, 0.35, 1900);
+  t.tone(0.07, { freq: SCALE[7][1], amp: 0.62, attack: 0.002, hold: 0.03, decay: 0.17, partials: [[1, 1, 1], [2, 0.3, 0.7], [3.01, 0.2, 0.5], [5.2, 0.06, 0.15]] });
+  t.tone(0.07, { freq: SCALE[4][1], amp: 0.2, attack: 0.002, decay: 0.12 });
+  claps(t, 0.3, 0.55, 26, 0.4);
+}, { mp3: true, kbps: 48 });
+
 // ----- 1993: الفلوبي يطيح، وأول 4 نوتات من اللحن، والموسيقى تدخل بعدها على الضربة -----
 add('era', 3.2, -17, (t) => {
   thud(t, 0, 0.5, 170, 0.05);
@@ -155,7 +176,22 @@ add('era', 3.2, -17, (t) => {
   });
 }, { mp3: true });
 
+// ----- 2001: علبة القرص تنزل وينطبق غطاها، وصفحة كتاب تنقلب (القصة)، والوتر يعزف أول 4 نوتات من اللحن الجديد -----
+add('era-2001', 3.2, -17, (t) => {
+  thud(t, 0, 0.5, 200, 0.04);
+  clack(t, 0, 0.5, 2200);
+  clack(t, 0.075, 0.32, 3400);
+  paper(t, 0.17, 0.3, 0.5, 2300);
+  pad(t, BEAT, 3.5 * BEAT, [47, 62, 66], 0.035);
+  TUNE_2001.slice(0, 4).forEach((n, i) => pluck(t, BEAT * (1 + i), SCALE[n][1], 0.62 + i * 0.05, i === 3 ? 0.34 : 0.22));
+}, { mp3: true, kbps: 48 });
+
 // ----- النهاية -----
+// الضربة التاسعة وفوق: نفس نوتة الإفلات الصحيح، وتكمّل طلوع بدون دقة
+add('tally', 0.3, -21, (t, v) => {
+  clack(t, 0, 0.4);
+  t.tone(0.004, { freq: HIGH[v], from: HIGH[v] * 0.84, glide: 0.028, amp: 0.8, attack: 0.002, decay: 0.062, partials: TINE });
+}, { variants: 4, mp3: true, kbps: 48 });
 const chord = (t, at, notes, amp, decay) => notes.forEach((n) => note(t, at, n, amp, decay));
 add('win-survived', 0.95, -22, (t) => { note(t, 0, 2, 0.6, 0.08); note(t, 0.16, 3, 0.6, 0.08); chord(t, 0.32, [2, 4], 0.45, 0.13); }, { mp3: true });
 add('win-success', 1.9, -17, (t) => {

@@ -5,9 +5,11 @@
  * أي خطأ ينبلع: الاثنين زينة، وما يوقفون اللعب أبداً.
  */
 import * as Haptics from 'expo-haptics';
+import type { Era } from '../data/balance';
 import type { Grade } from '../engine/run';
 import { sound } from './sound';
-import type { Scene } from './sound/mix';
+import { ERA_SOUND, type Scene } from './sound/mix';
+import { SCALE_STEPS } from './sound/table';
 
 /**
  * المتصفح يمنع الاهتزاز قبل أول لمسة، ويكتبها خطأ في الكونسول (شاشة النهاية تنفتح من المحفوظ بدون لمسة).
@@ -87,9 +89,9 @@ export const feel = {
   },
 
   // ----- التقييم والحساب -----
-  /** لمست ورقة ناقد، وبدت تنقلب. */
-  turn() {
-    sound.play('flip');
+  /** لمست ناقد: ورقته بدت تنقلب، أو تلفزيونه بدت شاشته تتبدل (من 2001). */
+  turn(tv: boolean) {
+    sound.play(tv ? 'tv' : 'flip');
   },
   /** الورقة بانت درجتها. */
   flip() {
@@ -157,22 +159,24 @@ export const feel = {
     success();
     sound.play('walls');
   },
-  /** لافتة «المحل لك!» نزلت. */
-  sign() {
+  /** لافتة «المحل لك!» نزلت، أو «الدور لك!» (جرس المصعد). */
+  sign(hq: number) {
     success();
-    sound.play('sign');
+    sound.play(hq >= 2 ? 'floor' : 'sign');
   },
-  /** لافتة العصر الجديد نزلت، وبعدها تدخل أول موسيقى. */
-  era() {
+  /** لافتة العصر الجديد نزلت، وبعدها تدخل أغنيته. */
+  era(id: Era['id']) {
     success();
-    sound.play('era');
+    const { arrive } = ERA_SOUND[id];
+    if (arrive) sound.play(arrive);
   },
 
   // ----- النهاية -----
   /** ضربة على الرف تنعد. nth = كم وصل العد: كل وحدة أعلى من اللي قبلها. */
   tally(nth: number) {
     soft();
-    sound.play('match', nth);
+    if (nth <= SCALE_STEPS) sound.play('match', nth);
+    else sound.play('tally', nth - SCALE_STEPS); // الجولة أطول من السلم: نوتات أعلى منه
   },
   /** العنوان نزل. */
   win(grade: Grade) {

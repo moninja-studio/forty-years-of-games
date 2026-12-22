@@ -141,7 +141,7 @@ function CriticCard({ index, score, width, height: h, kind, onFlip }: { index: n
   const press = () => {
     if (open || busy.current) return;
     busy.current = true;
-    feel.turn();
+    feel.turn(tv);
     Animated.parallel([
       Animated.timing(flip, { toValue: 0, duration: MOTION.flipHalf, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
       Animated.timing(lift, { toValue: -10, duration: MOTION.flipHalf, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),

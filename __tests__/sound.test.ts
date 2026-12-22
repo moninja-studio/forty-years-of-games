@@ -1,10 +1,12 @@
 /** منطق الصوت النقي: ترتيب النوتات، والنسخ، والأولويات، والموسيقى، والكتم. الأصوات نفسها ما تنسمع هنا. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { admit, createMixer, createPicker, MAX_VOICES, musicFor, muteStore, PRIORITY, REPEAT_MS, type Live, type Out, type Scene } from '../src/ui/sound/mix';
-import { ERA_MUSIC_AT, SOUNDS, TUNE, type SoundEvent } from '../src/ui/sound/table';
+import { admit, createMixer, createPicker, ERA_SOUND, MAX_VOICES, musicFor, muteStore, PRIORITY, REPEAT_MS, type Live, type Out, type Scene } from '../src/ui/sound/mix';
+import { ERAS } from '../src/data/balance';
+import { ERA_MUSIC_AT, LOOPS, SCALE_STEPS, SOUNDS, TUNES, type SoundEvent } from '../src/ui/sound/table';
 
-const scene = (screen: Scene['screen'], music = false, first = false): Scene => ({ screen, music, first });
+const TUNE = TUNES['1993'];
+const scene = (screen: Scene['screen'], era: Scene['era'] = 'pixel', first = false): Scene => ({ screen, era, first });
 
 /** جهاز وهمي يسجّل كل نداء. */
 function rig({ saved = null as string | null, broken = false } = {}) {
@@ -32,7 +34,9 @@ describe('النسخ واللحن', () => {
     const p = createPicker();
     const played = Array.from({ length: TUNE.length + 2 }, () => p.next('match'));
     expect(played).toEqual([...TUNE, TUNE[0], TUNE[1]].map((i) => `match-${i + 1}`));
-    p.rewind();
+    p.tune('1993', false); // نفس اللحن: يكمّل
+    expect(p.next('match')).toBe(`match-${TUNE[2] + 1}`);
+    p.tune('1993', true);
     expect(p.next('match')).toBe(`match-${TUNE[0] + 1}`);
   });
 
@@ -52,11 +56,11 @@ describe('النسخ واللحن', () => {
     for (const list of ['files.ts', 'files.web.ts']) {
       const code = readFileSync(join(root, 'src/ui/sound', list), 'utf8');
       const wired = new Map([...code.matchAll(/'([\w-]+)': require\('\.\.\/\.\.\/\.\.\/([^']+)'\)/g)].map((m) => [m[1], m[2]]));
-      const files = [...Object.values(SOUNDS).flatMap((s) => [...s.files] as string[]), 'music-full', 'music-backing'];
+      const files = [...Object.values(SOUNDS).flatMap((s) => [...s.files] as string[]), ...Object.keys(LOOPS)];
       expect([...wired.keys()].sort()).toEqual(files.sort());
       for (const path of wired.values()) expect(existsSync(join(root, path))).toBe(true);
     }
-    for (const i of TUNE) expect(SOUNDS.match.files[i]).toBeDefined();
+    for (const i of Object.values(TUNES).flat()) expect(SOUNDS.match.files[i]).toBeDefined();
   });
 });
 
@@ -104,48 +108,100 @@ describe('الموسيقى', () => {
     r.mixer.scene(scene('shop'));
     r.mixer.play('era');
     expect(r.take()).toEqual(['era', `music music-full ${ERA_MUSIC_AT}`]);
-    r.mixer.scene(scene('choose', true));
+    r.mixer.scene(scene('choose', 'music'));
     expect(r.take()).toEqual([]);
   });
 
   it('لو طلع من الدكّان قبل اللافتة، تدخل في الاختيار', () => {
     const r = rig();
     r.mixer.scene(scene('shop'));
-    r.mixer.scene(scene('choose', true));
+    r.mixer.scene(scene('choose', 'music'));
     expect(r.take()).toEqual(['music music-full 0']);
   });
 
   it('الصناعة والتقييم بدون اللحن، وآخر الوقت أهدأ', () => {
-    const make = musicFor(scene('make', true), {});
+    const make = musicFor(scene('make', 'music'), {});
     expect(make.track).toBe('music-backing');
-    expect(musicFor(scene('make', true), { urgent: true }).level).toBeLessThan(make.level);
+    expect(musicFor(scene('make', 'music'), { urgent: true }).level).toBeLessThan(make.level);
     const r = rig();
-    r.mixer.scene(scene('make', true));
+    r.mixer.scene(scene('make', 'music'));
     r.take();
     r.mixer.urgent(true);
     r.mixer.urgent(false);
-    r.mixer.scene(scene('review', true));
+    r.mixer.scene(scene('review', 'music'));
     expect(r.take()).toEqual([]); // نفس الحلقة مكمّلة
   });
 
   it('الإفلاس يسكتها، والفوز يرجعها بعد لحنه، والجولة الجديدة توقفها وترجع اللحن لأوله', () => {
     const r = rig();
     r.mixer.play('match');
-    r.mixer.scene(scene('review', true));
+    r.mixer.scene(scene('review', 'music'));
     r.take();
     r.mixer.play('broke');
     expect(r.take()).toEqual(['broke', 'music null 0']);
-    r.mixer.scene(scene('over', true));
+    r.mixer.scene(scene('over', 'music'));
     r.mixer.play('shutter');
     expect(r.take()).toEqual(['shutter']);
-    r.mixer.scene(scene('over', true));
+    r.mixer.scene(scene('over', 'music'));
     r.mixer.play('win-legend');
     expect(r.take()).toEqual(['win-legend', `music music-full ${SOUNDS['win-legend'].seconds}`]);
     r.wait(1000);
     r.wait(4000); // اللحن خلص
-    r.mixer.scene(scene('choose', false, true));
+    r.mixer.scene(scene('choose', 'pixel', true));
     r.mixer.play('match');
     expect(r.take()).toEqual(['music null 0', `match-${TUNE[0] + 1}`]);
+  });
+});
+
+describe('2001', () => {
+  it('لافتتها توقف أغنية 1993 وتدخّل الجديدة على الضربة، ويد اللاعب تبدأ لحن العصر من أوله', () => {
+    const r = rig();
+    r.mixer.scene(scene('make', 'music'));
+    r.mixer.play('match');
+    r.mixer.scene(scene('shop', 'music'));
+    r.take();
+    r.mixer.play('era-2001');
+    expect(r.take()).toEqual(['era-2001', `music music-full-2001 ${ERA_MUSIC_AT}`]);
+    r.mixer.scene(scene('choose', 'depth'));
+    expect(r.take()).toEqual([]);
+    r.wait(1000);
+    r.mixer.scene(scene('make', 'depth'));
+    r.mixer.play('match');
+    r.wait(1000);
+    r.mixer.scene(scene('review', 'depth'));
+    r.mixer.scene(scene('shop', 'depth'));
+    r.mixer.scene(scene('make', 'depth'));
+    r.mixer.play('match');
+    expect(r.take()).toEqual(['music music-backing-2001 0', `match-${TUNES['2001'][0] + 1}`, 'music music-full-2001 0', 'music music-backing-2001 0', `match-${TUNES['2001'][1] + 1}`]);
+  });
+
+  it('لو طلع من الدكّان قبل اللافتة، أغنيتها تدخل في الاختيار', () => {
+    const r = rig();
+    r.mixer.scene(scene('shop', 'music'));
+    r.take();
+    r.mixer.scene(scene('choose', 'depth'));
+    expect(r.take()).toEqual(['music music-full-2001 0']);
+  });
+
+  it('النهاية في 2007 على أغنية عصرها، والجولة الجديدة ترجع للحن 1985', () => {
+    expect(musicFor(scene('over', 'depth'), { outro: true }).track).toBe('music-full-2001');
+    const r = rig();
+    r.mixer.scene(scene('over', 'depth'));
+    r.mixer.scene(scene('choose', 'pixel', true));
+    r.mixer.play('match');
+    expect(r.take()).toEqual([`match-${TUNE[0] + 1}`]);
+  });
+
+  it('كل عصر له سطر، والسلم مع نوتات العد فوقه يكفي أطول جولة', () => {
+    expect(Object.keys(ERA_SOUND).sort()).toEqual(ERAS.map((e) => e.id).sort());
+    expect(SCALE_STEPS + SOUNDS.tally.files.length).toBeGreaterThanOrEqual(ERAS.reduce((n, e) => n + e.projects, 0));
+    expect([1, 4].map((n) => createPicker().next('tally', n))).toEqual(['tally-1', 'tally-4']);
+  });
+
+  it('لحن 2001 ما فيه ثلاث خطوات ورا بعض من لحن الدكّان', () => {
+    const steps = (t: readonly number[]) => [...t.keys()].slice(3).map((i) => [-2, -1, 0].map((k) => t[i + k] - t[i + k - 1]).join());
+    const old = new Set(steps(TUNE));
+    expect(steps(TUNES['2001']).filter((s) => old.has(s))).toEqual([]);
   });
 });
 
@@ -154,14 +210,14 @@ describe('الكتم والخلفية', () => {
     const r = rig();
     const heard = jest.fn();
     r.mixer.subscribe(heard);
-    r.mixer.scene(scene('shop', true));
+    r.mixer.scene(scene('shop', 'music'));
     r.mixer.play('hit');
     r.take();
     r.mixer.setMuted(true);
     expect(r.take()).toEqual(['stop hit', 'music null 0', 'awake false']);
     expect(r.box['sound-muted']).toBe('1');
     r.mixer.play('match');
-    r.mixer.scene(scene('choose', true));
+    r.mixer.scene(scene('choose', 'music'));
     r.mixer.play('era');
     expect(r.take()).toEqual([]);
     r.mixer.setMuted(false);
@@ -172,12 +228,12 @@ describe('الكتم والخلفية', () => {
 
   it('«جولة جديدة» تقطع لحن النهاية، والأصوات الثانية تكمّل', () => {
     const r = rig();
-    r.mixer.scene(scene('over', true));
+    r.mixer.scene(scene('over', 'music'));
     r.mixer.play('match', 1);
     r.mixer.play('win-legend');
     r.mixer.play('pick');
     r.take();
-    r.mixer.scene(scene('choose', false, true));
+    r.mixer.scene(scene('choose', 'pixel', true));
     expect(r.take()).toEqual(['stop win-legend', 'music null 0']);
   });
 

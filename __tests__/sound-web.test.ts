@@ -1,5 +1,5 @@
 /** تشغيل الويب على متصفح وهمي: سياق الصوت ينقطع أو يتأخر في النوم، واللعبة لازم ترجع تنسمع بدون ما تنفجر الأصوات. */
-jest.mock('../src/ui/sound/files', () => ({ SOUND_FILES: { 'pick-1': 'data:,AAAA', 'music-full': 'data:,AAAA' } }));
+jest.mock('../src/ui/sound/files', () => ({ SOUND_FILES: { 'pick-1': 'data:,AAAA', 'music-full': 'data:,AAAA', 'music-full-2001': 'data:,AAAA' } }));
 import { createOut } from '../src/ui/sound/out.web';
 
 type State = 'suspended' | 'running' | 'interrupted';
@@ -17,7 +17,10 @@ class Source {
   connect<T>(to: T): T {
     return to;
   }
-  start() {
+  when = 0;
+  offset = 0;
+  start(when = 0, offset = 0) {
+    Object.assign(this, { when, offset });
     this.started = true;
   }
   stop() {
@@ -121,4 +124,15 @@ it('الصفحة تنخفي وترجع بسرعة: الصوت يرجع بدون 
   out.awake(true);
   await jest.advanceTimersByTimeAsync(500);
   expect(ctx.state).toBe('running');
+});
+
+it('لافتة 2001 وأغنية 1993 شغّالة: القديمة توقف، والجديدة تدخل على موعدها ومن أولها', async () => {
+  const { out, ctx } = await ready();
+  out.music('music-full', 0);
+  ctx.currentTime = 20;
+  out.music('music-full-2001', 2.8);
+  const [old, fresh] = ctx.sources;
+  expect(old.stopped).toBe(true);
+  expect(fresh.when).toBeCloseTo(22.8);
+  expect(fresh.offset).toBeCloseTo(0.1); // LOOP_PAD: أول الحلقة
 });

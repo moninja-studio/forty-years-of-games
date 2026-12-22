@@ -13,7 +13,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS } from './sounds/effects.mjs';
 import { BACKING_BARS, MUSIC_LOUD, PAD, RATE, loopSeconds, musicLoop, padded } from './sounds/music.mjs';
-import { BARS, BEAT, SCALE, TUNE } from './sounds/notes.mjs';
+import { RATE_2001, musicLoop2001 } from './sounds/music2001.mjs';
+import { BARS, BEAT, SCALE, TUNE, TUNE_2001 } from './sounds/notes.mjs';
 import { gainFor, scale, wav } from './sounds/synth.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,16 +40,23 @@ const files = new Map();
 for (const e of EFFECTS) {
   const x = e.samples();
   const data = wav(scale(x, gainFor(x, e.rate, e.loud)), e.rate);
-  files.set(`${e.name}.${e.mp3 ? 'mp3' : 'wav'}`, e.mp3 ? mp3(data, 64) : data);
+  files.set(`${e.name}.${e.mp3 ? 'mp3' : 'wav'}`, e.mp3 ? mp3(data, e.kbps) : data);
 }
-// الموسيقى تنقاس بنافذة طويلة: علوها العام، مو علو ضربة وحدة
-const full = musicLoop();
-const gain = gainFor(full, RATE, MUSIC_LOUD, 3);
-const loops = { 'music-full': full, 'music-backing': musicLoop({ bars: BACKING_BARS, lead: false }) };
-for (const [name, x] of Object.entries(loops)) {
-  files.set(`${name}.mp3`, mp3(wav(padded(scale(x, gain)), RATE), 48));
-  // التطبيق الأصلي يلف الملف كامل، فياخذ نسخة بدون الزيادة. ما تدخل حزمة الويب
-  files.set(`app/${name}.mp3`, mp3(wav(scale(x, gain), RATE), 48));
+// كل أغنية حلقتين: كاملة، وبدون اللحن لوقت الصناعة. تنقاس بنافذة طويلة: علوها العام، مو علو ضربة وحدة
+const SONGS = [
+  { suffix: '', loop: musicLoop, rate: RATE, kbps: 48, loud: MUSIC_LOUD },
+  { suffix: '-2001', loop: musicLoop2001, rate: RATE_2001, kbps: 32, loud: MUSIC_LOUD - 1 }, // آلاتها أكثر، فأهدأ شوي عشان ما تغطي أصوات اليد
+];
+const lengths = {};
+for (const { suffix, loop, rate, kbps, loud } of SONGS) {
+  const full = loop();
+  const gain = gainFor(full, rate, loud, 3);
+  for (const [name, x, bars] of [[`music-full${suffix}`, full, BARS], [`music-backing${suffix}`, loop({ bars: BACKING_BARS, lead: false }), BACKING_BARS]]) {
+    lengths[name] = loopSeconds(bars);
+    files.set(`${name}.mp3`, mp3(wav(padded(scale(x, gain), rate), rate), kbps));
+    // التطبيق الأصلي يلف الملف كامل، فياخذ نسخة بدون الزيادة. ما تدخل حزمة الويب
+    files.set(`app/${name}.mp3`, mp3(wav(scale(x, gain), rate), kbps));
+  }
 }
 
 // ----- الجدول اللي يقراه الكود -----
@@ -62,13 +70,14 @@ ${Object.entries(events).map(([k, v]) => `  '${k}': { files: [${v.files.map((f) 
 } as const;
 export type SoundEvent = keyof typeof SOUNDS;
 
-/** لحن الدكّان: ترتيب نسخ «match». كل إفلات صحيح يعزف اللي بعدها. */
-export const TUNE: readonly number[] = [${TUNE.join(', ')}];
+/** لحن كل أغنية: ترتيب نسخ «match». كل إفلات صحيح يعزف اللي بعدها. لحن 1993 تعزفه اليد من 1985. */
+export const TUNES = { '1993': [${TUNE.join(', ')}], '2001': [${TUNE_2001.join(', ')}] } as const;
+export type Song = keyof typeof TUNES;
 /** كم درجة في السلم (نسخ «match» من الأوطى للأعلى). */
 export const SCALE_STEPS = ${SCALE.length};
 
 /** الموسيقى: طول كل حلقة، والزيادة قبلها في ملف الويب. */
-export const LOOPS = { 'music-full': ${loopSeconds(BARS)}, 'music-backing': ${loopSeconds(BACKING_BARS)} } as const;
+export const LOOPS = { ${Object.entries(lengths).map(([k, v]) => `'${k}': ${v}`).join(', ')} } as const;
 export type Track = keyof typeof LOOPS;
 export const LOOP_PAD = ${PAD};
 /** الموسيقى تدخل بعد بداية صوت لافتة العصر بهذا (ثواني): على الضربة اللي بعد النوتة الرابعة. */

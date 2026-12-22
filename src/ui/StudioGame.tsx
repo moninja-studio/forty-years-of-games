@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import type { Loaded } from '../engine/save';
 import { STUDIO } from '../data/balance';
-import { chooseGenre, createRun, eraOf, eraSkills, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
+import { chooseGenre, createRun, eraOf, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
 import { feel } from './feel';
 import { runStore } from './keep';
@@ -104,9 +104,9 @@ export function StudioGame() {
     hireHintNeeded.current = false;
   }, []);
 
-  // الموسيقى تتبع الشاشة. من العصر اللي دخله الصوت (1993)، وقبله مؤثرات بس
+  // الموسيقى تتبع الشاشة والعصر: أول أغنية من 1993، وقبلها مؤثرات بس
   useEffect(() => {
-    feel.scene({ screen: screen === 'start' ? 'choose' : screen, music: eraSkills(eraOf(run.index)).includes('sound'), first: run.index === 0 });
+    feel.scene({ screen: screen === 'start' ? 'choose' : screen, era: eraOf(run.index).id, first: run.index === 0 });
   }, [screen, run, run.index]);
 
   const [finished, setFinished] = useState<Making | null>(null);

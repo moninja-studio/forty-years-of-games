@@ -3,7 +3,8 @@
  * منطق نقي بدون React Native ولا متصفح، عشان ينختبر في Jest. التشغيل الفعلي في out.ts وout.web.ts.
  * المرجع: docs/studio/AUDIO.md
  */
-import { ERA_MUSIC_AT, SCALE_STEPS, SOUNDS, TUNE, type SoundEvent, type Track } from './table';
+import type { Era } from '../../data/balance';
+import { ERA_MUSIC_AT, SCALE_STEPS, SOUNDS, TUNES, type Song, type SoundEvent, type Track } from './table';
 
 /** كم مؤثر مع بعض. */
 export const MAX_VOICES = 6;
@@ -12,31 +13,45 @@ export const REPEAT_MS = 40;
 
 /** 1 = ما ينشال إلا إذا كل الباقين مثله، و3 = أول واحد ينشال إذا زحمت. */
 export const PRIORITY: Record<SoundEvent, 1 | 2 | 3> = {
-  match: 1, off: 1, reject: 1, timeup: 1, done: 1, hit: 1, broke: 1, train: 1, hire: 1, walls: 1, sign: 1, era: 1,
+  match: 1, off: 1, reject: 1, timeup: 1, done: 1, hit: 1, broke: 1, train: 1, hire: 1, walls: 1, sign: 1, floor: 1, era: 1, 'era-2001': 1, tally: 1,
   'win-legend': 1, 'win-success': 1, 'win-survived': 1, shutter: 1,
-  tick: 2, pour: 2, flip: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2,
+  tick: 2, pour: 2, flip: 2, tv: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2,
   pick: 3, land: 3, year: 3,
 };
+
+/** كل عصر: أغنيته (null = مؤثرات بس)، وصوت لافتته لما تنزل. عصر جديد بدون سطر هنا = خطأ في tsc. */
+export const ERA_SOUND: Record<Era['id'], { song: Song | null; arrive: SoundEvent | null }> = {
+  pixel: { song: null, arrive: null },
+  music: { song: '1993', arrive: 'era' },
+  depth: { song: '2001', arrive: 'era-2001' },
+};
+/** حلقتين كل أغنية: كاملة، وبدون اللحن. */
+const TRACKS: Record<Song, { full: Track; backing: Track }> = {
+  '1993': { full: 'music-full', backing: 'music-backing' },
+  '2001': { full: 'music-full-2001', backing: 'music-backing-2001' },
+};
+/** اللافتة اللي تدخّل أغنية جديدة. */
+const ENTRANCE: Partial<Record<SoundEvent, Song>> = Object.fromEntries(Object.values(ERA_SOUND).flatMap((e) => (e.arrive && e.song ? [[e.arrive, e.song]] : [])));
 
 /** علو الموسيقى (0..1) في كل مكان. */
 export const MUSIC_LEVEL = { shop: 0.8, choose: 0.8, make: 0.8, review: 0.4, urgent: 0.4, after: 0.5 } as const;
 /** الموسيقى تنخفض تحت هذي الأصوات. */
-const DUCKS: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['hit', 'sign']);
+const DUCKS: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['hit', 'sign', 'floor']);
 /** أصوات شاشة النهاية الطويلة: «جولة جديدة» تقطعها، وما يصفّق السوق فوق 1985. */
 const FINALE: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['win-legend', 'win-success', 'win-survived', 'shutter']);
 
 export interface Scene {
   screen: 'choose' | 'make' | 'review' | 'shop' | 'over';
-  /** العصر الحالي فيه موسيقى؟ (من 1993) */
-  music: boolean;
+  /** عصر اللعبة الحالية: منه الأغنية واللحن اللي في يد اللاعب. */
+  era: Era['id'];
   /** أول لعبة في الجولة: اللحن يبدأ من أوله. */
   first: boolean;
 }
 
 /** وش صار داخل المشهد نفسه. */
 export interface Twist {
-  /** لافتة 1993 نزلت، والموسيقى داخلة. */
-  entered?: boolean;
+  /** لافتة العصر الجاي نزلت، وأغنيته داخلة. */
+  entered?: Song;
   /** إفلاس: سكوت. */
   silent?: boolean;
   /** بعد لحن الفوز. */
@@ -48,11 +63,14 @@ export interface Twist {
 /** أي موسيقى، وكم علوها. الصناعة والتقييم بدون اللحن: يد اللاعب تعزفه. */
 export function musicFor(scene: Scene, twist: Twist): { track: Track | null; level: number } {
   if (twist.silent) return { track: null, level: 0 };
-  if (scene.screen === 'over') return twist.outro ? { track: 'music-full', level: MUSIC_LEVEL.after } : { track: null, level: 0 };
-  if (!scene.music && !twist.entered) return { track: null, level: 0 };
-  if (scene.screen === 'make') return { track: 'music-backing', level: twist.urgent ? MUSIC_LEVEL.urgent : MUSIC_LEVEL.make };
-  if (scene.screen === 'review') return { track: 'music-backing', level: MUSIC_LEVEL.review };
-  return { track: 'music-full', level: MUSIC_LEVEL[scene.screen] };
+  const { song } = ERA_SOUND[scene.era];
+  if (scene.screen === 'over') return twist.outro ? { track: TRACKS[song ?? '1993'].full, level: MUSIC_LEVEL.after } : { track: null, level: 0 };
+  const now = twist.entered ?? song;
+  if (!now) return { track: null, level: 0 };
+  const { full, backing } = TRACKS[now];
+  if (scene.screen === 'make') return { track: backing, level: twist.urgent ? MUSIC_LEVEL.urgent : MUSIC_LEVEL.make };
+  if (scene.screen === 'review') return { track: backing, level: MUSIC_LEVEL.review };
+  return { track: full, level: MUSIC_LEVEL[scene.screen] };
 }
 
 /** صوت شغّال الحين. */
@@ -77,18 +95,22 @@ export function admit<T extends Live>(live: readonly T[], event: SoundEvent, now
 /** يختار الملف: النسخ تدور بالترتيب، و«match» يمشي على اللحن، أو على درجة محددة (عدّ الضربات). */
 export function createPicker() {
   const turn: Partial<Record<SoundEvent, number>> = {};
+  let tune: readonly number[] = TUNES['1993'];
   let at = 0;
   return {
     next(event: SoundEvent, step?: number): string {
       const files: readonly string[] = SOUNDS[event].files;
       if (step !== undefined) return files[Math.max(1, Math.min(step, SCALE_STEPS, files.length)) - 1];
-      if (event === 'match') return files[TUNE[at++ % TUNE.length]];
+      if (event === 'match') return files[tune[at++ % tune.length]];
       const i = turn[event] ?? 0;
       turn[event] = (i + 1) % files.length;
       return files[i];
     },
-    /** اللحن يرجع لأوله. */
-    rewind() {
+    /** لحن العصر. يبدأ من أوله إذا تغيّر، أو مع جولة جديدة. قبل 1993 اليد تعزف لحن 1993. */
+    tune(song: Song | null, restart: boolean) {
+      const next = TUNES[song ?? '1993'];
+      if (next === tune && !restart) return;
+      tune = next;
       at = 0;
     },
   };
@@ -185,7 +207,8 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
         }
       }
       // أصوات تغيّر الموسيقى
-      if (event === 'era') change({ entered: true }, ERA_MUSIC_AT);
+      const entering = ENTRANCE[event];
+      if (entering) change({ entered: entering }, ERA_MUSIC_AT);
       else if (event === 'broke' || event === 'shutter') change({ silent: true });
       else if (event === 'win-legend' || event === 'win-success' || event === 'win-survived') change({ outro: true }, SOUNDS[event].seconds);
     },
@@ -196,7 +219,7 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
     },
 
     scene(next: Scene): void {
-      if (next.first && next.screen === 'choose') picker.rewind();
+      picker.tune(ERA_SOUND[next.era].song, next.first && next.screen === 'choose');
       if (scene?.screen === 'over' && next.screen !== 'over') cut((e) => FINALE.has(e));
       scene = next;
       twist = {};

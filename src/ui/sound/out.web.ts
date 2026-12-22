@@ -175,6 +175,7 @@ export function createOut(): Out {
 
     music: guard((track: Track | null, delay: number) => {
       want = track && { track, delay };
+      if (delay > 0) origin = null; // دخلة جديدة على موعدها: ما تكمّل مكان الأغنية اللي قبلها
       syncMusic();
     }, undefined),
 

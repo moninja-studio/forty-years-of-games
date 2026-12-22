@@ -70,8 +70,8 @@ export function musicLoop({ bars = BARS, lead = true } = {}) {
 }
 
 /** الحلقة مع زيادتها من الطرفين. */
-export function padded(loop) {
-  const pad = Math.round(PAD * RATE);
+export function padded(loop, rate = RATE) {
+  const pad = Math.round(PAD * rate);
   const n = loop.length;
   return Float64Array.from({ length: n + 2 * pad }, (_, i) => loop[(i - pad + n) % n]);
 }

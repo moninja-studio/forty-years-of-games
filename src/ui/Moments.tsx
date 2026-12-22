@@ -83,7 +83,7 @@ const BANNER_MIN = 172;
  */
 export function EraBanner({ from, era, year, width, room, onLand }: { from: Era; era: Era; year: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, () => {
-    feel.era();
+    feel.era(era.id);
     onLand();
   });
   if (gone) return null;
@@ -165,7 +165,7 @@ function DeskMark({ fresh, order, size }: { fresh: boolean; order: number; size:
 /** «المحل لك!» أو «الدور لك!»: لافتة معلّقة تنزل فوق الرف (خشب للمحل، وحديد للدور)، وعليها مكاتبك: اللي كان عندك واللي زاد. */
 export function MoveInSign({ hq, before, after, width, room, onLand }: { hq: number; before: number; after: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(260, MOTION.dealStay, () => {
-    feel.sign();
+    feel.sign(hq);
     onLand();
   });
   if (gone) return null;
