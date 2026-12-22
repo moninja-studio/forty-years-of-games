@@ -732,8 +732,8 @@ const styles = StyleSheet.create({
   boardOver: { borderColor: COLORS.card },
   boardText: { flex: 1 },
   boardTitle: { fontFamily: FONTS.display, fontSize: 20, lineHeight: 27, color: COLORS.card },
-  // تحذير آخر مكتب: سطرين، وأيقونة الناقص مكان المقعد
-  boardWarn: { fontSize: 17.5, lineHeight: 23 },
+  // تحذير آخر مكتب: سطرين، وأيقونة الناقص مكان المقعد. الهامشين تحت يلغون بعض: نفس المكان، بس نقط «جاي في» ما تنقص
+  boardWarn: { fontSize: 17.5, lineHeight: 23, paddingBottom: 3, marginBottom: -3 },
   boardWarnSmall: { fontSize: 15.5, lineHeight: 18 },
   gone: { display: 'none' },
   boardTitleSmall: { fontSize: 16, lineHeight: 21 },

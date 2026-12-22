@@ -626,11 +626,11 @@ const styles = StyleSheet.create({
   paper: { backgroundColor: COLORS.card },
   cellLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
   cellValue: { fontFamily: FONTS.display, fontSize: 29, lineHeight: 37, color: COLORS.ink },
-  // على حافة الخانة: وش كان لازم تبيع
+  // على حافة الخانة: وش كان لازم تبيع. أسفلها فوق راس كلمة «المبيعات»
   target: {
     position: 'absolute',
     alignSelf: 'center',
-    top: -13,
+    top: -17,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,

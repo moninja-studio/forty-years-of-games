@@ -138,9 +138,9 @@ const styles = StyleSheet.create({
   // كم ادّخرت من السعر: يمتلي من اليمين
   savings: { ...StyleSheet.absoluteFill, borderRadius: 26, overflow: 'hidden' },
   saved: { height: '100%', backgroundColor: SHOP.tileDark },
-  // اللافتة نصها برا الزر، والكلام يطلع فوق شوي عشان ما تغطيه
-  warning: { position: 'absolute', left: -20, right: -20, bottom: -RISK_H * 0.45, alignItems: 'center', pointerEvents: 'none' },
-  warned: { paddingBottom: RISK_H * 0.5 },
+  // اللافتة طرفها برا الزر، والكلام يطلع فوق شوي عشان ما تغطيه. تحت الزر على 320 تسع نقاط بس، وهي تتمايل
+  warning: { position: 'absolute', left: -20, right: -20, bottom: -RISK_H * 0.28, alignItems: 'center', pointerEvents: 'none' },
+  warned: { paddingBottom: RISK_H * 0.65 },
   textWarned: { lineHeight: 30 },
   expandWarned: { fontSize: 18, lineHeight: 22 },
   rentWarned: { fontSize: 12, lineHeight: 14 },
