@@ -100,6 +100,25 @@ describe('الأغلفة: الخلطة والقفل', () => {
     }
   });
 
+  test('ولا غلافين معروضين مع بعض بنفس الخلطة (وإلا الاختيار بينهم بلا معنى)', () => {
+    const recipe = (tasks: readonly string[]) => ['code', 'art'].map((s) => tasks.filter((t) => t === s).length).join('/');
+    let same = 0;
+    let shown = 0;
+    for (let s = 1; s <= 1000; s++) {
+      const run = createRun(s);
+      for (;;) {
+        shown++;
+        if (new Set(run.covers.map((c) => recipe(c.tasks))).size < run.covers.length) same++;
+        idle(run);
+        if (run.outcome) break;
+        run.cash = 100; // ما نبي إفلاس: نبي نشوف الأغلفة في المشاريع الأربعة
+        nextProject(run);
+      }
+    }
+    expect(shown).toBe(1000 * RUN_PROJECTS);
+    expect(same).toBe(0);
+  });
+
   test('التقريب يجمع دايماً لعدد المهام', () => {
     for (const total of [7, 10, 13, 14]) {
       for (const mix of [{ code: 70, art: 30 }, { code: 50, art: 50 }, { code: 35, art: 65 }]) {

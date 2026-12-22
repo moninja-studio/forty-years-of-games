@@ -2,13 +2,14 @@ import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
 import { SkillIcon, Stars, starStep } from './icons';
-import { Avatar, DeskProp, Head, isFemale } from './People';
+import { Avatar, DeskProp, Head } from './People';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
 import { TaskSquare } from './TaskTile';
 import {
   COLORS, FONTS, HARD_SHADOW, LINE, SHOP, SKILL_COLOR, SKILL_INK, SKILL_NAME, SKILL_TINT, USE_NATIVE_DRIVER, hardShadow,
 } from './theme';
+import { isFemale } from './words';
 
 /** اللي يحتاجه المكتب من الموظف (Employee داخل المشروع، أو Member بين المشاريع). */
 export interface Person {

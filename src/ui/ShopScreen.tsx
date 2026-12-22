@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Animated, Easing, I18nManager, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { RUN } from '../data/balance';
 import { checkTrain, presentTeam, train, yearOf, type Member, type Run, type TrainResult } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { AwayDesk, deskHeight, HEAD_PEEK, personLabel, ShopDesk } from './Desk';
 import { feel } from './feel';
 import { ShopAwning, Stars } from './icons';
-import { Avatar, Figure, figureHeight, isFemale } from './People';
+import { Avatar, Figure, figureHeight } from './People';
 import { Shelf, shelfLayout } from './Shelf';
 import { Backdrop, CashBox, ShopWindow, YearPage } from './ShopParts';
 import { DESK_GAP, shopLayout, stageLayout, type Rect } from './stage';
 import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
+import { awayHint, isFemale } from './words';
 
 interface Props {
   run: Run;
@@ -34,6 +35,12 @@ const DROP_SLOP = 10;
 /** المتدرب يبدأ يرجع والغلاف لسه يطير: اللحظتين تتداخلون وما تطول. */
 const COME_BACK_DELAY = 420;
 const BUBBLE_MS = 3200;
+
+/**
+ * المتدرب الثاني يركب على الأول. مو marginStart: الويب يحسب «البداية» يسار (الاتجاه عندنا من CSS)،
+ * فكانت الدائرة تطلع برا اللوحة بدل ما تتراكب.
+ */
+const overlap = (by: number) => (I18nManager.isRTL ? { marginStart: -by } : { marginRight: -by });
 
 interface Lift {
   member: Member;
@@ -325,13 +332,13 @@ export function ShopScreen({ run, screenH, flyFrom, onNext }: Props) {
               </Text>
               {refusal === null && (
                 <Text style={[styles.boardHint, L.tight && styles.boardHintSmall]}>
-                  {trainees.length && !lift ? 'يغيب المشروع الجاي، ويرجع بنجمة' : 'يغيب مشروع، ويرجع بنجمة زيادة'}
+                  {trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : 'يغيب مشروع، ويرجع بنجمة زيادة'}
                 </Text>
               )}
             </View>
             <View ref={seatRef} style={styles.seats}>
               {trainees.map((m, k) => (
-                <View key={m.id} style={k > 0 && { marginStart: -seat * 0.35 }}>
+                <View key={m.id} style={k > 0 && overlap(seat * 0.35)}>
                   <Avatar skill={m.skill} size={seat} />
                 </View>
               ))}

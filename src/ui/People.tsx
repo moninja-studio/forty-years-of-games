@@ -5,15 +5,11 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
-import { FEMALE_NAMES } from '../data/names';
 import type { Skill } from '../engine/project';
 import { hashText } from './coverSpec';
 import { SkillIcon } from './icons';
 import { COLORS, FOLK, LINE, SKILL_COLOR, SKILL_INK } from './theme';
-
-export function isFemale(name: string): boolean {
-  return FEMALE_NAMES.includes(name);
-}
+import { isFemale } from './words';
 
 export type Mood = 'happy' | 'sad';
 

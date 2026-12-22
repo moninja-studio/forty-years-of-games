@@ -11,7 +11,7 @@ import { ERAS, RUN, STUDIO, type Era, type GenreMix } from '../data/balance';
 import { GAME_NAMES } from '../data/gameNames';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { createProject, SKILLS, type Project, type Skill } from './project';
-import { chance, pick, randInt, seedToState, shuffle, type RngHolder } from './rng';
+import { pick, randInt, seedToState, shuffle, type RngHolder } from './rng';
 
 export type Genre = 'racing' | 'adventure' | 'puzzle';
 
@@ -107,25 +107,36 @@ export function mixCounts(mix: GenreMix['mix'], total: number): Map<Skill, numbe
   return new Map(parts.map((p) => [p.skill, p.count]));
 }
 
-/** مهام غلاف: خلطة النوع، وبعدها مهمة وحدة تنتقل من لون النوع الأساسي أو إليه. */
-function dealTasks(rng: RngHolder, { mix }: GenreMix, total: number): Skill[] {
-  const counts = mixCounts(mix, total);
-  const skills = [...counts.keys()];
+/**
+ * خلطة غلاف: نسب النوع، وبعدها مهمة وحدة تنتقل من لون النوع الأساسي أو إليه.
+ * ما تطابق ولا خلطة من taken (الأغلفة اللي جنبه): لو اتجاه يطابق، تروح في الثاني.
+ */
+function dealMix(rng: RngHolder, { mix }: GenreMix, total: number, taken: readonly Map<Skill, number>[]): Map<Skill, number> {
+  const base = mixCounts(mix, total);
+  const skills = [...base.keys()];
   const main = skills.reduce((a, b) => (mix[b]! > mix[a]! ? b : a));
-  const other = pick(rng, skills.filter((s) => s !== main));
-  const [from, to] = chance(rng, 0.5) ? [main, other] : [other, main];
-  counts.set(from, counts.get(from)! - 1);
-  counts.set(to, counts.get(to)! + 1);
-  return shuffle(rng, skills.flatMap((s) => Array<Skill>(counts.get(s)!).fill(s)));
+  const moves = skills
+    .filter((s) => s !== main)
+    .flatMap((other) => [[main, other], [other, main]])
+    .map(([from, to]) => new Map(base).set(from, base.get(from)! - 1).set(to, base.get(to)! + 1));
+  const same = (a: Map<Skill, number>, b: Map<Skill, number>) => SKILLS.every((s) => (a.get(s) ?? 0) === (b.get(s) ?? 0));
+  const free = moves.filter((m) => !taken.some((t) => same(m, t)));
+  return pick(rng, free.length ? free : moves);
 }
 
+/** أغلفة المشروع الحالي بترتيبها على الشاشة. ولا غلافين بنفس الخلطة، وإلا الاختيار بينهم بلا معنى. */
 function dealCovers(run: Run): Cover[] {
   const era = eraOf(run.index);
-  return era.genres.map((g) => ({
-    genre: g.genre,
-    tasks: dealTasks(run, g, era.taskCount),
-    locked: g.genre === run.lastGenre,
-  }));
+  const dealt: Map<Skill, number>[] = [];
+  return era.genres.map((g) => {
+    const counts = dealMix(run, g, era.taskCount, dealt);
+    dealt.push(counts);
+    return {
+      genre: g.genre,
+      tasks: shuffle(run, [...counts].flatMap(([skill, n]) => Array<Skill>(n).fill(skill))),
+      locked: g.genre === run.lastGenre,
+    };
+  });
 }
 
 /** اسم من قائمتين النوع، ما طلع قبل في هذي الجولة. */
