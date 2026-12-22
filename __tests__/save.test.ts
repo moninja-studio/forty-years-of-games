@@ -1,0 +1,179 @@
+import { bestGenre, goodManager, makeByHand, playRun, randomGenre, spendManager, type Manager } from '../src/engine/bots';
+import { seedToState, type RngHolder } from '../src/engine/rng';
+import { createRun, nextProject, settle, type Run } from '../src/engine/run';
+import { packRun, SAVE_VERSION, unpackRun } from '../src/engine/save';
+import { RUN_KEY, runStore, type Storage } from '../src/ui/keep';
+
+const seeds = Array.from({ length: 40 }, (_, i) => i + 1);
+
+/** يحفظ ويسترجع مثل اللي يقفل الصفحة: ما يبقى إلا النص. */
+function reopen(run: Run): Run {
+  const loaded = unpackRun(packRun(run));
+  if (typeof loaded === 'string') throw new Error(`المحفوظ ${loaded}: ${packRun(run)}`);
+  return loaded.run;
+}
+
+/** نفس playRun، بس الجولة تنقفل وتنفتح في كل وقفة: الاختيار، وبعد الحساب، وبعد أفعال الدكّان. */
+function playReopening(seed: number, manager: Manager, onStop: (run: Run) => void = () => {}): Run {
+  let run = createRun(seed);
+  const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
+  const stop = () => {
+    onStop(run);
+    run = reopen(run);
+  };
+  for (;;) {
+    stop();
+    makeByHand(run, randomGenre(run, rng, [0.8, 1.6]), rng);
+    settle(run);
+    stop();
+    if (run.outcome) return run;
+    manager(run, rng);
+    stop();
+    nextProject(run);
+  }
+}
+
+const saved = (run: Run) => ({ ...run, current: null });
+
+/** جولة في كل حالة تنحفظ: اختيار، ودكّان، وفوز، وإفلاس. */
+const stops: Run[] = [];
+for (const seed of [1, 2, 3, 4, 5, 6]) playReopening(seed, seed % 2 ? goodManager() : spendManager, (r) => stops.push(JSON.parse(JSON.stringify(saved(r)))));
+
+describe('الحفظ والاسترجاع', () => {
+  test.each<[string, Manager]>([
+    ['يدير زين', goodManager()],
+    ['يصرف كل شي', spendManager],
+    ['ما يكبّر', () => {}],
+  ])('«%s»: جولة تنقفل وتنفتح في كل وقفة تطابق جولة بدون حفظ بالحرف', (_name, manager) => {
+    for (const seed of seeds) {
+      const plain = playRun(seed, randomGenre, { manager });
+      expect(playReopening(seed, manager)).toEqual(saved(plain));
+    }
+  });
+
+  test('العينة فيها كل الحالات', () => {
+    expect(new Set(stops.map((r) => r.outcome ?? r.phase))).toEqual(new Set(['choose', 'shop', 'finished', 'bankrupt']));
+  });
+
+  test('اللي قفل وسط المشروع يرجع لاختياره بنفس الأغلفة، ونفس الاختيار يعطي نفس اللعبة', () => {
+    const run = createRun(9);
+    const text = packRun(run);
+    const rng = () => ({ rngState: 77 });
+    makeByHand(run, bestGenre(run, rng(), [1, 2]), rng());
+    expect(() => packRun(run)).toThrow(); // الشغّال ما ينحفظ
+    const again = (unpackRun(text) as { run: Run }).run;
+    makeByHand(again, bestGenre(again, rng(), [1, 2]), rng());
+    settle(run);
+    settle(again);
+    expect(again).toEqual(run);
+  });
+});
+
+describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () => {
+  const text = packRun(stops[stops.length - 2]);
+
+  test('ما فيه محفوظ', () => {
+    for (const none of [null, undefined, '']) expect(unpackRun(none)).toBe('none');
+  });
+
+  test('إصدار ثاني', () => {
+    for (const v of [SAVE_VERSION - 1, SAVE_VERSION + 1]) expect(unpackRun(JSON.stringify({ ...JSON.parse(text), v }))).toBe('outdated');
+  });
+
+  test('مقطوع من أي حرف', () => {
+    for (let n = 1; n < text.length; n++) expect(unpackRun(text.slice(0, n))).toBe('broken');
+  });
+
+  test('كلام مو لنا', () => {
+    for (const junk of ['null', '[]', '5', '"x"', '{}', '{"v":"1"}', `{"v":${SAVE_VERSION}}`, `{"v":${SAVE_VERSION},"run":null}`, `{"v":${SAVE_VERSION},"run":[]}`, '<html>'])
+      expect(unpackRun(junk)).toBe('broken');
+  });
+
+  test('كل حقل ناقص أو نوعه غلط ينرفض، في كل حالة وعلى كل عمق', () => {
+    /** يمر على كل حقل، ويحذفه أو يبدله، ويرجعه. */
+    const visit = (root: unknown, node: Record<string, unknown>, path: string) => {
+      for (const key of Object.keys(node)) {
+        const value = node[key];
+        const at = `${path}.${key}`;
+        for (const bad of [undefined, {}, 'zz', -1e9, NaN]) {
+          if (typeof value === 'string' && bad === 'zz' && key === 'name') continue; // اسم غير، بس اسم
+          if (typeof value === 'number' && bad === -1e9 && /seed|rngState|cash/i.test(key)) continue; // رقم مسموح في مكانه
+          if (value === null && Number.isNaN(bad)) continue; // تنكتب null
+          node[key] = bad;
+          expect([at, bad, unpackRun(JSON.stringify(root))]).toEqual([at, bad, 'broken']);
+        }
+        node[key] = value;
+        if (typeof value === 'object' && value !== null) visit(root, value as Record<string, unknown>, at);
+      }
+    };
+    const kinds = new Map(stops.map((r) => [r.outcome ?? r.phase, r]));
+    for (const run of kinds.values()) {
+      const root = JSON.parse(packRun(run));
+      visit(root, root.run, '');
+      expect(unpackRun(JSON.stringify(root))).toEqual({ run });
+    }
+  });
+
+  test('حالة ما توصلها الجولة تنرفض', () => {
+    const shop = stops.find((r) => r.phase === 'shop' && r.team.length > 3)!;
+    const broken: ((r: Run) => void)[] = [
+      (r) => (r.team[1].desk = r.team[0].desk), // اثنين على مكتب
+      (r) => (r.team[1].desk = 99),
+      (r) => (r.team[1].id = 7),
+      (r) => r.team.forEach((m) => (m.training = true)), // ما بقى أحد يشتغل
+      (r) => (r.hq = 9),
+      (r) => (r.index += 1), // الرف أقصر من المشاريع
+      (r) => r.shelf.pop(),
+      (r) => (r.phase = 'over'),
+      (r) => (r.phase = 'making'),
+      (r) => (r.outcome = 'finished'),
+      (r) => r.covers.forEach((c) => (c.locked = true)),
+      (r) => r.covers[0].tasks.pop(),
+    ];
+    for (const spoil of broken) {
+      const copy: Run = JSON.parse(JSON.stringify(shop));
+      spoil(copy);
+      expect(unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))).toBe('broken');
+    }
+  });
+});
+
+describe('التخزين', () => {
+  const memory = (): Storage & { data: Map<string, string> } => {
+    const data = new Map<string, string>();
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+  };
+  const boom = () => {
+    throw new Error('ممنوع');
+  };
+
+  test('يحفظ ويرجع نفس الجولة، والنهاية مثلها', () => {
+    const store = runStore(memory);
+    expect(store.load()).toBe('none');
+    const box = memory();
+    const kept = runStore(() => box);
+    for (const run of stops) {
+      expect(kept.save(run)).toBe(true);
+      expect(kept.load()).toEqual({ run });
+    }
+  });
+
+  test.each<[string, () => Storage | null | undefined]>([
+    ['مو موجود', () => undefined],
+    ['فاضي', () => null],
+    ['يرمي خطأ من أول ما نطلبه', boom],
+    ['يرمي خطأ في كل نداء', () => ({ getItem: boom, setItem: boom })],
+    ['مليان: يقرا وما يكتب', () => ({ getItem: () => null, setItem: boom })],
+    ['يقبل بدون خطأ وما يحفظ', () => ({ getItem: () => null, setItem: () => {} })],
+  ])('%s: ما ينكسر شي، ونعرف إنه ما انحفظ', (_name, storage) => {
+    const store = runStore(storage);
+    expect(store.load()).toBe('none');
+    expect(store.save(createRun(1))).toBe(false);
+  });
+
+  test('المحفوظ خربان في التخزين', () => {
+    const box = memory();
+    box.setItem(RUN_KEY, packRun(createRun(1)).slice(0, 50));
+    expect(runStore(() => box).load()).toBe('broken');
+  });
+});

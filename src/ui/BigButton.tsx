@@ -51,6 +51,25 @@ export function BigButton({ label, onPress, testID, width, look, hold }: { label
   );
 }
 
+/** زر ثانوي: أبيض بحد حبر، بنفس مقاس الأساسي. */
+export function PlainButton({ label, onPress, testID }: { label: string; onPress(): void; testID: string }) {
+  const press = useFresh(() => {
+    feel.tap();
+    onPress();
+  });
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={press}>
+      {({ pressed }) => (
+        <View style={[styles.button, styles.expand, pressed && styles.pressed]}>
+          <Text style={[styles.text, styles.textSmall, styles.plainText]} numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 /**
  * «وسّع»: زر ثانوي (أبيض بحد حبر) بسعره وإيجاره. locked = الرصيد ما يكفي: متقطع وعليه قفل، ويمتلي كل ما قرّبت من السعر.
  * المقفول ينلمس برضو، عشان يقول كم ناقص. look = الحال بعد التوسعة: الخطر يبان قبل ما يدفع.
@@ -125,4 +144,5 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ translateY: 3 }], boxShadow: hardShadow(1) },
   text: { fontFamily: FONTS.display, fontSize: 24, lineHeight: 36, color: COLORS.onBrand, paddingTop: 2 },
   textSmall: { fontSize: 21, lineHeight: 32 },
+  plainText: { color: COLORS.ink },
 });

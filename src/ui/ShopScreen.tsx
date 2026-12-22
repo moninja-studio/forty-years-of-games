@@ -31,6 +31,8 @@ interface Props {
   /** ما وظّف أحد لسه: يد متحركة تسحب مرشّح لمكتب فاضي، لين أول توظيف. */
   showHint: boolean;
   onFirstHire(): void;
+  /** تغيّرت الجولة (توظيف، دورة، توسعة): تنحفظ بنفس اللحظة. */
+  onChange(): void;
   /** desksTop = وين حافة المكاتب الحين، ومنه تنزل لمكانها في الاختيار. */
   onNext(desksTop: number | null): void;
 }
@@ -131,13 +133,17 @@ function DraggableDesk({ member, width, circle, empty, bubble, graduate, anims, 
 }
 
 /** الدكّان (أو المحل) بين مشروعين: الرف، ولوحة التدريب، والباب، والمكاتب بموظفينك، والرصيد والسنة الجاية. */
-export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNext }: Props) {
+export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onChange, onNext }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const L = shopLayout(W, screenH, pad, hqOf(run).desks, deskHeight, HEAD_PEEK, BIG_BUTTON_H);
   const inner = W - 2 * pad;
   const shelf = shelfLayout(inner, L.shelfMax);
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const refresh = () => {
+    onChange();
+    redraw();
+  };
   const graduates = run.settlement?.graduates ?? [];
   const lastGame = projectsLeft(run) === 1;
   const bigger = nextHq(run);

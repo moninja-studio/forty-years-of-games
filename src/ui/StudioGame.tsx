@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import type { Loaded } from '../engine/save';
+import { STUDIO } from '../data/balance';
 import { chooseGenre, createRun, eraOf, eraSkills, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
 import { feel } from './feel';
+import { runStore } from './keep';
 import { MakeScreen } from './MakeScreen';
 import { MuteButton } from './MuteButton';
 import { OverScreen } from './OverScreen';
 import { ReviewScreen } from './ReviewScreen';
 import { ProjectRunner } from './runner';
 import { ShopScreen } from './ShopScreen';
+import { StartScreen } from './StartScreen';
 import type { Rect } from './stage';
 import { COLORS } from './theme';
 
@@ -24,24 +28,63 @@ interface Making {
   order: number[];
 }
 
-type Screen = 'choose' | 'make' | 'review' | 'shop' | 'over';
+type Screen = 'start' | 'choose' | 'make' | 'review' | 'shop' | 'over';
+
+const store = runStore(() => (globalThis as { localStorage?: globalThis.Storage }).localStorage);
+const UNSAVED = 'جولتك ما تنحفظ هنا. لا تقفل الصفحة';
+const UPDATED = 'اللعبة تحدّثت، فبدينا جولة جديدة';
+
+/**
+ * من وين نبدأ: اللي خلّص جولته يرجع لنهايته على طول، واللي ما صنع شي لسه يكمّل اختياره بدون سؤال،
+ * والباقي يسأله «كمّل / جولة جديدة». ومحفوظ ما ينقرا = جولة جديدة.
+ */
+function openGame(loaded: Loaded): { run: Run; screen: Screen; updated: boolean } {
+  if (typeof loaded === 'string') return { run: createRun((Date.now() % 2147483647) | 0), screen: 'choose', updated: loaded === 'outdated' };
+  const { run } = loaded;
+  const untouched = run.phase === 'choose' && run.index === 0;
+  return { run, screen: run.phase === 'over' ? 'over' : untouched ? 'choose' : 'start', updated: false };
+}
 
 /** الجولة: اختيار ← صناعة ← تقييم وحساب ← الدكّان ← اختيار ... ← النهاية. المنطق كله في run.ts. */
 export function StudioGame() {
-  const firstSeed = useRef((Date.now() % 2147483647) | 0).current;
-  const [run, setRun] = useState<Run>(() => createRun(firstSeed));
-  const [screen, setScreen] = useState<Screen>('choose');
+  const [opened] = useState(() => openGame(store.load()));
+  const [run, setRun] = useState<Run>(opened.run);
+  const [screen, setScreen] = useState<Screen>(opened.screen);
+  /** خبر الحفظ في الاختيار الحالي. */
+  const [note, setNote] = useState<string | null>(opened.updated ? UPDATED : null);
+  const trouble = useRef<'none' | 'new' | 'told'>('none');
   const [making, setMaking] = useState<Making | null>(null);
   const [flyFrom, setFlyFrom] = useState<Rect | null>(null);
   /** حافة المكاتب في الدكّان: منها تنزل لمكانها في الاختيار. */
   const [desksFrom, setDesksFrom] = useState<number | null>(null);
-  const hintNeeded = useRef(true); // اليد المتحركة في أول لعبة بس
-  const hireHintNeeded = useRef(true); // ومثلها لين أول توظيف
+  const hintNeeded = useRef(run.index === 0); // اليد المتحركة في أول لعبة بس
+  const hireHintNeeded = useRef(run.team.length === STUDIO.START_TEAM.length); // ومثلها لين أول توظيف
 
   // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
   const windowH = useWindowDimensions().height;
   const [measuredH, setMeasuredH] = useState<number | null>(null);
   const screenH = measuredH ?? windowH;
+
+  /**
+   * الحفظ وقت الفعل نفسه، مو وقت الإقفال: الرجوع والتحديث وتبديل التطبيق ما يعطون خبر مضمون.
+   * ما ينحفظ شي وقت الصناعة، فاللي قفل وسطها يرجع لاختيارها.
+   */
+  const keep = useCallback((r: Run) => {
+    if (!store.save(r) && trouble.current === 'none') trouble.current = 'new';
+  }, []);
+  /** التخزين ما اشتغل: نقولها مرة وحدة، في أول اختيار بعدها. */
+  const tell = useCallback(() => {
+    const fresh = trouble.current === 'new';
+    if (fresh) trouble.current = 'told';
+    setNote(fresh ? UNSAVED : null);
+  }, []);
+  const onShopChange = useCallback(() => keep(run), [keep, run]);
+  // جولة جديدة من البداية تنحفظ على طول، فالتخزين الخربان ينعرف قبل أول لعبة
+  useEffect(() => {
+    if (opened.screen !== 'choose') return;
+    keep(opened.run);
+    if (trouble.current === 'new') tell();
+  }, [keep, opened, tell]);
 
   const onPick = useCallback(
     (pick: Pick) => {
@@ -63,7 +106,7 @@ export function StudioGame() {
 
   // الموسيقى تتبع الشاشة. من العصر اللي دخله الصوت (1993)، وقبله مؤثرات بس
   useEffect(() => {
-    feel.scene({ screen, music: eraSkills(eraOf(run.index)).includes('sound'), first: run.index === 0 });
+    feel.scene({ screen: screen === 'start' ? 'choose' : screen, music: eraSkills(eraOf(run.index)).includes('sound'), first: run.index === 0 });
   }, [screen, run, run.index]);
 
   const [finished, setFinished] = useState<Making | null>(null);
@@ -72,11 +115,12 @@ export function StudioGame() {
     if (!finished) return;
     const t = setTimeout(() => {
       settle(run);
+      keep(run);
       setFinished(null);
       setScreen('review');
     }, OVER_PAUSE_MS);
     return () => clearTimeout(t);
-  }, [finished, run]);
+  }, [finished, keep, run]);
 
   const leaveReview = useCallback(
     (cover: Rect | null) => {
@@ -90,22 +134,31 @@ export function StudioGame() {
   const onNextProject = useCallback(
     (desksTop: number | null) => {
       if (!nextProject(run)) return;
+      keep(run);
+      tell();
       setDesksFrom(desksTop);
       setScreen('choose');
     },
-    [run],
+    [keep, run, tell],
   );
 
   const onNewRun = useCallback(() => {
-    setRun((r) => createRun(r.seed + 1));
+    const next = createRun(run.seed + 1);
+    keep(next);
+    tell();
+    setRun(next);
+    setFlyFrom(null);
     setDesksFrom(null);
     setScreen('choose');
-  }, []);
+  }, [keep, run, tell]);
+
+  const onContinue = useCallback(() => setScreen(run.phase === 'shop' ? 'shop' : 'choose'), [run]);
 
   return (
     <View style={[styles.root, WEB_NO_GESTURES]} onLayout={(e) => setMeasuredH(Math.round(e.nativeEvent.layout.height))}>
+      {screen === 'start' && <StartScreen run={run} screenH={screenH} onContinue={onContinue} onNewRun={onNewRun} />}
       {screen === 'choose' && (
-        <ChooseScreen key={`${run.seed}-${run.index}`} run={run} screenH={screenH} desksFrom={desksFrom} onPick={onPick} />
+        <ChooseScreen key={`${run.seed}-${run.index}`} run={run} screenH={screenH} desksFrom={desksFrom} note={note} onPick={onPick} />
       )}
       {/*
         شاشة الصناعة تبقى تحت التقييم ما تنشال: لو إصبع اللاعب كان على الشاشة لحظة
@@ -143,9 +196,9 @@ export function StudioGame() {
           />
         </View>
       )}
-      {screen === 'shop' && <ShopScreen run={run} screenH={screenH} flyFrom={flyFrom} showHint={hireHintNeeded.current} onFirstHire={onFirstHire} onNext={onNextProject} />}
+      {screen === 'shop' && <ShopScreen run={run} screenH={screenH} flyFrom={flyFrom} showHint={hireHintNeeded.current} onFirstHire={onFirstHire} onChange={onShopChange} onNext={onNextProject} />}
       {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}
-      {(screen === 'choose' || screen === 'shop') && <MuteButton />}
+      {(screen === 'start' || screen === 'choose' || screen === 'shop') && <MuteButton />}
     </View>
   );
 }

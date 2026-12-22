@@ -26,6 +26,8 @@ interface Props {
   screenH: number;
   /** وين كانت حافة المكاتب في الدكّان: منها تنزل لمكانها هنا. نفس الناس على نفس المكاتب. */
   desksFrom: number | null;
+  /** خبر عن الحفظ يطلع مرة وحدة، مكان السطر الصغير تحت العنوان. */
+  note?: string | null;
   onPick(pick: Pick): void;
 }
 
@@ -109,7 +111,7 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
  * وضع الاختيار: أرفف عرض، على كل واحد غلاف نوع وقدّامه مهامه، وفريقك تحت على نفس مكاتبه.
  * القطع ودوائر الموظفين من نفس اللون ينبضون مع بعض: «الأزرق هذا لذولي».
  */
-export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
+export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const seats = seatsOf(run);
@@ -161,7 +163,11 @@ export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
           <YearPage testID="year" year={yearOf(run.index)} height={headerH} />
           <View style={styles.titles}>
             <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : projectsLeft(run) === 0 ? 'اختر آخر لعبة' : 'اختر اللعبة الجاية'}</Text>
-            {look.risk === 'none' ? (
+            {note ? (
+              <Text testID="save-note" style={[styles.sub, styles.note, tight && styles.noteSmall]} numberOfLines={1} adjustsFontSizeToFit>
+                {note}
+              </Text>
+            ) : look.risk === 'none' ? (
               <Text style={styles.sub} numberOfLines={1}>
                 المربعات مهامها، وفريقك تحت
               </Text>
@@ -204,6 +210,8 @@ const styles = StyleSheet.create({
   ask: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 31, color: COLORS.ink },
   askSmall: { fontSize: 20, lineHeight: 24 },
   sub: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
+  note: { color: COLORS.ink },
+  noteSmall: { fontSize: 13 },
   risk: { flexDirection: 'row' },
   middle: { flex: 1, justifyContent: 'center', paddingBottom: HEAD_PEEK },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingHorizontal: SIDE },
