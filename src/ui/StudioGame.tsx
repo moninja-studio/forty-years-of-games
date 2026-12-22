@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
-import { chooseGenre, createRun, nextProject, seatsOf, settle, type Run, type Seat } from '../engine/run';
+import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { chooseGenre, createRun, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
 import { MakeScreen } from './MakeScreen';
 import { OverScreen } from './OverScreen';
@@ -31,7 +31,14 @@ export function StudioGame() {
   const [screen, setScreen] = useState<Screen>('choose');
   const [making, setMaking] = useState<Making | null>(null);
   const [flyFrom, setFlyFrom] = useState<Rect | null>(null);
+  /** حافة المكاتب في الدكّان: منها تنزل لمكانها في الاختيار. */
+  const [desksFrom, setDesksFrom] = useState<number | null>(null);
   const hintNeeded = useRef(true); // اليد المتحركة في أول لعبة بس
+
+  // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
+  const windowH = useWindowDimensions().height;
+  const [measuredH, setMeasuredH] = useState<number | null>(null);
+  const screenH = measuredH ?? windowH;
 
   const onPick = useCallback(
     (pick: Pick) => {
@@ -68,18 +75,26 @@ export function StudioGame() {
     [run],
   );
 
-  const onNextProject = useCallback(() => {
-    if (nextProject(run)) setScreen('choose');
-  }, [run]);
+  const onNextProject = useCallback(
+    (desksTop: number | null) => {
+      if (!nextProject(run)) return;
+      setDesksFrom(desksTop);
+      setScreen('choose');
+    },
+    [run],
+  );
 
   const onNewRun = useCallback(() => {
     setRun((r) => createRun(r.seed + 1));
+    setDesksFrom(null);
     setScreen('choose');
   }, []);
 
   return (
-    <View style={[styles.root, WEB_NO_GESTURES]}>
-      {screen === 'choose' && <ChooseScreen key={`${run.seed}-${run.index}`} run={run} onPick={onPick} />}
+    <View style={[styles.root, WEB_NO_GESTURES]} onLayout={(e) => setMeasuredH(Math.round(e.nativeEvent.layout.height))}>
+      {screen === 'choose' && (
+        <ChooseScreen key={`${run.seed}-${run.index}`} run={run} screenH={screenH} desksFrom={desksFrom} onPick={onPick} />
+      )}
       {/*
         شاشة الصناعة تبقى تحت التقييم ما تنشال: لو إصبع اللاعب كان على الشاشة لحظة
         النهاية، المتصفح يرسل «رفع الإصبع» للعنصر اللي لمسه، ولو انشال العنصر تضيع
@@ -102,6 +117,9 @@ export function StudioGame() {
             project={making.runner.project}
             genre={run.current!.genre}
             name={run.current!.name}
+            year={yearOf(run.index)}
+            seats={making.seats}
+            screenH={screenH}
             done={making.order.map((id) => making.runner.project.tasks[id])}
             settlement={run.settlement!}
             last={run.outcome !== null}
@@ -109,8 +127,8 @@ export function StudioGame() {
           />
         </View>
       )}
-      {screen === 'shop' && <ShopScreen run={run} flyFrom={flyFrom} onNext={onNextProject} />}
-      {screen === 'over' && <OverScreen run={run} flyFrom={flyFrom} onNewRun={onNewRun} />}
+      {screen === 'shop' && <ShopScreen run={run} screenH={screenH} flyFrom={flyFrom} onNext={onNextProject} />}
+      {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}
     </View>
   );
 }

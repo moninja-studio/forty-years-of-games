@@ -1,4 +1,4 @@
-import { MIN_TOUCH } from './theme';
+import { AWNING_H, MIN_TOUCH } from './theme';
 
 /** مستطيل بإحداثيات النافذة (من measureInWindow). */
 export interface Rect {
@@ -33,4 +33,38 @@ export function stageLayout(width: number, height: number) {
 /** عرض المكتب إذا كلهم في صف واحد. */
 export function deskWidth(W: number, pad: number, desks: number): number {
   return Math.floor((W - 2 * pad - (desks - 1) * DESK_GAP) / desks);
+}
+
+/** تحت المكاتب في الاختيار والصناعة. */
+export const DESKS_BOTTOM = 18;
+
+/**
+ * قياسات الدكّان: كل شي ارتفاعه معروف، والرف ياخذ اللي يبقى. أصغر شاشة 320×568 وعليها رف 8 ألعاب.
+ * deskH = ارتفاع المكتب بدون الدائرة، وpeek = طلعة الراس فوقه، وbutton = الزر الأخضر.
+ */
+export function shopLayout(W: number, H: number, pad: number, desks: number, deskH: (circle: number) => number, peek: number, button: number) {
+  const tight = H < 600;
+  const small = H < 720;
+  const deskW = deskWidth(W, pad, desks);
+  const circle = Math.min(tight ? 52 : 64, deskW - 16);
+  const top = AWNING_H + (tight ? 4 : 12);
+  const header = tight ? 36 : 46;
+  const board = tight ? 66 : small ? 92 : 112;
+  const gap = tight ? 6 : 12;
+  const bottom = tight ? 9 : 16;
+  const desk = deskH(circle);
+  return {
+    tight,
+    deskW,
+    circle,
+    top,
+    header,
+    board,
+    gap,
+    bottom,
+    desk,
+    /** اللوحة ثلثين الجدار تقريباً، والباقي للشبّاك (وفي 2ب للباب). */
+    boardW: Math.round((W - 2 * pad - DESK_GAP) * 0.65),
+    shelfMax: H - top - header - board - peek - desk - button - bottom - 4 * gap,
+  };
 }

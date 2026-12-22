@@ -1,13 +1,13 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type HostInstance } from 'react-native';
-import { FEMALE_NAMES } from '../data/names';
 import type { Skill } from '../engine/project';
-import { SkillIcon, Stars } from './icons';
+import { SkillIcon, Stars, starStep } from './icons';
+import { Avatar, DeskProp, Head, isFemale } from './People';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
 import { TaskSquare } from './TaskTile';
 import {
-  COLORS, FONTS, HARD_SHADOW, LINE, SKILL_COLOR, SKILL_INK, SKILL_NAME, SKILL_TINT, USE_NATIVE_DRIVER, hardShadow,
+  COLORS, FONTS, HARD_SHADOW, LINE, SHOP, SKILL_COLOR, SKILL_INK, SKILL_NAME, SKILL_TINT, USE_NATIVE_DRIVER, hardShadow,
 } from './theme';
 
 /** اللي يحتاجه المكتب من الموظف (Employee داخل المشروع، أو Member بين المشاريع). */
@@ -46,6 +46,15 @@ const CIRCLE_ICON = 34;
 export const DESK_RING = 84;
 const RING_STROKE = 6;
 
+/** قد إيش الراس يطلع فوق حافة المكتب. الشاشات تترك هذا المكان فاضي. */
+export const HEAD_PEEK = 32;
+const HEAD = 46;
+/** الاسم والنجوم على واجهة المكتب. */
+const FRONT_H = 2 + 2 + 22 + 13 + 8;
+/** ارتفاع بطاقة المكتب بدون الراس. */
+export const deskHeight = (inside: number) => DESK_PAD_TOP + inside + FRONT_H + LINE;
+export const DESK_H = deskHeight(DESK_RING);
+
 /** حلقة الشغل: تتعبى وهو يشتغل. */
 function WorkRing({ runner, id }: { runner: ProjectRunner; id: number }) {
   const f = useFrameValue(runner, (r) => {
@@ -56,20 +65,61 @@ function WorkRing({ runner, id }: { runner: ProjectRunner; id: number }) {
   return <Ring size={DESK_RING} stroke={RING_STROKE} fraction={f} color={COLORS.ink} track={COLORS.track} />;
 }
 
-export function isFemale(name: string): boolean {
-  return FEMALE_NAMES.includes(name);
-}
-
 /** «خالد، مبرمج» أو «سلمى، مبرمجة» لقارئ الشاشة. */
 export function personLabel({ name, skill }: Person): string {
   return `${name}، ${isFemale(name) ? SKILL_NAME[skill].personF : SKILL_NAME[skill].person}`;
 }
 
-/** دائرة الموظف: لون تخصصه وأيقونته. */
-export function Avatar({ skill, lifted = false }: { skill: Skill; lifted?: boolean }) {
+/** الراس والغرض ورا المكتب. الراس ينزل مع ضغطة القبول ويطلع مع نطة التسليم. */
+function BehindDesk({ person, width, hop, head = 'here' }: { person: Person; width: number; hop: Animated.Value; head?: 'here' | 'hidden' | 'none' }) {
+  const prop = Math.min(32, Math.round(width * 0.3));
   return (
-    <View style={[styles.circle, { backgroundColor: SKILL_COLOR[skill] }, lifted && styles.lifted]}>
-      <SkillIcon skill={skill} size={CIRCLE_ICON} color={SKILL_INK[skill]} />
+    <>
+      <View style={[styles.prop, { left: Math.max(4, width * 0.04), top: -Math.round(prop * 0.72) }]}>
+        <DeskProp skill={person.skill} size={prop} />
+      </View>
+      {head !== 'none' && (
+        <Animated.View
+          style={[
+            styles.head,
+            { opacity: head === 'hidden' ? 0 : 1, left: (width - HEAD) / 2, transform: [{ translateY: hop.interpolate({ inputRange: [0.8, 1, 1.12], outputRange: [9, 0, -9] }) }] },
+          ]}
+        >
+          <Head name={person.name} size={HEAD} />
+        </Animated.View>
+      )}
+    </>
+  );
+}
+
+/** واجهة المكتب: الاسم والنجوم. */
+function DeskFront({ person, dim = false, newStar }: { person: Person; dim?: boolean; newStar?: Animated.Value }) {
+  const size = 13;
+  return (
+    <View style={styles.front}>
+      <Text style={[styles.name, dim && styles.nameDim]} numberOfLines={1}>
+        {person.name}
+      </Text>
+      <View>
+        <Stars stars={newStar ? person.stars - 1 : person.stars} size={size} />
+        {newStar && (
+          // النجمة الجديدة لحالها عشان تنط لما توصل
+          <Animated.View
+            style={{
+              position: 'absolute',
+              top: 0,
+              right: (person.stars - 1) * starStep(size),
+              opacity: newStar.interpolate({ inputRange: [0, 0.01, 1], outputRange: [0, 1, 1] }),
+              transform: [
+                { scale: newStar.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0.2, 2.6, 1] }) },
+                { rotate: newStar.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) },
+              ],
+            }}
+          >
+            <Stars stars={1} max={1} size={size} />
+          </Animated.View>
+        )}
+      </View>
     </View>
   );
 }
@@ -103,105 +153,114 @@ function DeskBase({
       accessibilityLabel={personLabel(employee)}
       aria-busy={busy}
       onLayout={() => onView?.(employee.id, viewRef.current)}
-      style={[
-        styles.desk,
-        {
-          width,
-          backgroundColor: match ? SKILL_TINT[skill] : COLORS.card,
-          boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW),
-          transform: [{ translateX: shake }, { translateY: lift }, { scale: grow }],
-        },
-      ]}
+      style={{ width, transform: [{ translateX: shake }, { translateY: lift }, { scale: grow }] }}
     >
-      <View style={styles.ringWrap}>
-        <View style={[StyleSheet.absoluteFill, styles.center, { pointerEvents: 'none' }]}>
-          {runner ? (
-            <WorkRing runner={runner} id={employee.id} />
-          ) : (
-            <Ring size={DESK_RING} stroke={RING_STROKE} fraction={0} color={COLORS.ink} track={COLORS.track} />
-          )}
+      <BehindDesk person={employee} width={width} hop={pop} />
+      <View
+        style={[
+          styles.desk,
+          { backgroundColor: match ? SKILL_TINT[skill] : COLORS.card, boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW) },
+        ]}
+      >
+        <View style={styles.ringWrap}>
+          <View style={[StyleSheet.absoluteFill, styles.center, { pointerEvents: 'none' }]}>
+            {runner ? (
+              <WorkRing runner={runner} id={employee.id} />
+            ) : (
+              <Ring size={DESK_RING} stroke={RING_STROKE} fraction={0} color={COLORS.ink} track={COLORS.track} />
+            )}
+          </View>
+          {/* موجة القبول: حلقة بلون التخصص بحد حبر تكبر وتختفي */}
+          <Animated.View
+            style={[styles.ripple, { borderColor: color, opacity: rippleOpacity, transform: [{ scale: rippleScale }] }]}
+          >
+            <View style={styles.rippleEdge} />
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.circle,
+              {
+                backgroundColor: color,
+                opacity: dragSkill !== null && busy ? 0.4 : 1,
+                transform: [{ scale: pop }],
+              },
+            ]}
+          >
+            {workingOn ? <TaskSquare skill={workingOn} size={30} /> : <SkillIcon skill={skill} size={CIRCLE_ICON} color={SKILL_INK[skill]} />}
+          </Animated.View>
         </View>
-        {/* موجة القبول: حلقة بلون التخصص بحد حبر تكبر وتختفي */}
-        <Animated.View
-          style={[styles.ripple, { borderColor: color, opacity: rippleOpacity, transform: [{ scale: rippleScale }] }]}
-        >
-          <View style={styles.rippleEdge} />
-        </Animated.View>
-        <Animated.View
-          style={[
-            styles.circle,
-            {
-              backgroundColor: color,
-              opacity: dragSkill !== null && busy ? 0.4 : 1,
-              transform: [{ scale: pop }],
-            },
-          ]}
-        >
-          {workingOn ? <TaskSquare skill={workingOn} size={30} /> : <SkillIcon skill={skill} size={CIRCLE_ICON} color={SKILL_INK[skill]} />}
-        </Animated.View>
+        <DeskFront person={employee} />
       </View>
-      <Text style={styles.name} numberOfLines={1}>
-        {employee.name}
-      </Text>
-      <Stars stars={employee.stars} size={13} />
     </Animated.View>
   );
 }
 
 export const Desk = memo(DeskBase);
 
-/** مكتب فاضي: صاحبه في دورة، وبس اسمه ولافتة. */
-export function AwayDesk({ person, width, ring = true }: { person: Person; width: number; ring?: boolean }) {
+/** مكتب فاضي: صاحبه في دورة. مكانه محفوظ باسمه، وعليه لافتة. inside = ارتفاع مكان الدائرة. */
+export function AwayDesk({ person, width, inside = DESK_RING }: { person: Person; width: number; inside?: number }) {
   return (
-    <View testID={`away-${person.id}`} accessibilityLabel={`${personLabel(person)}، في دورة`} style={[styles.desk, styles.away, { width }]}>
-      <View style={[styles.ringWrap, !ring && styles.noRing]}>
-        <View style={styles.sign}>
-          <Text style={styles.signText} numberOfLines={1}>
-            في دورة
-          </Text>
+    <View testID={`away-${person.id}`} accessibilityLabel={`${personLabel(person)}، في دورة`} style={{ width }}>
+      <BehindDesk person={person} width={width} hop={STILL.one} head="none" />
+      <View style={[styles.desk, styles.away]}>
+        <View style={[styles.ringWrap, { height: inside }]}>
+          <View style={styles.sign}>
+            <Text style={styles.signText} numberOfLines={1}>
+              في دورة
+            </Text>
+          </View>
         </View>
+        <DeskFront person={person} dim />
       </View>
-      <Text style={[styles.name, styles.awayName]} numberOfLines={1}>
-        {person.name}
-      </Text>
-      <Stars stars={person.stars} size={13} />
     </View>
   );
 }
 
-/** مكتب في الدكّان (بدون حلقة شغل). empty = صاحبه تحت إصبعك. */
-export function ShopDesk({ person, width, empty, tag }: { person: Person; width: number; empty: boolean; tag?: string }) {
+/** مكتب في الدكّان (بدون حلقة شغل). empty = صاحبه تحت إصبعك أو في الطريق. */
+export function ShopDesk({ person, width, circle, empty, hop = STILL.one, newStar, children }: {
+  person: Person;
+  width: number;
+  /** قطر دائرة الموظف (أصغر على الشاشة الصغيرة). */
+  circle: number;
+  empty: boolean;
+  hop?: Animated.Value;
+  newStar?: Animated.Value;
+  /** لافتة فوق المكتب («رجع بنجمة»). */
+  children?: ReactNode;
+}) {
   return (
-    <View style={[styles.desk, styles.shopDesk, { width }]}>
-      <View style={[styles.ringWrap, styles.noRing, { opacity: empty ? 0 : 1 }]}>
-        <Avatar skill={person.skill} />
-      </View>
-      <Text style={styles.name} numberOfLines={1}>
-        {person.name}
-      </Text>
-      <Stars stars={person.stars} size={13} />
-      {tag !== undefined && (
-        <View style={styles.tag}>
-          <Text style={styles.tagText}>{tag}</Text>
+    <View style={{ width }}>
+      {/*
+        الموظف يختفي بالشفافية وما ينشال: الإصبع ماسك دائرته، ولو انشالت من الصفحة
+        المتصفح يوقف يرسل حركة الإصبع ويضيع السحب.
+      */}
+      <BehindDesk person={person} width={width} hop={hop} head={empty ? 'hidden' : 'here'} />
+      <View style={[styles.desk, styles.shopDesk]}>
+        <View style={[styles.ringWrap, { height: circle }]}>
+          <Animated.View style={{ opacity: empty ? 0 : 1, transform: [{ scale: hop }] }}>
+            <Avatar skill={person.skill} size={circle} />
+          </Animated.View>
         </View>
-      )}
+        <DeskFront person={person} newStar={newStar} />
+      </View>
+      {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   desk: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: LINE,
     borderColor: COLORS.ink,
     paddingTop: DESK_PAD_TOP - LINE,
-    paddingBottom: 10,
     alignItems: 'center',
   },
   shopDesk: { backgroundColor: COLORS.card, boxShadow: hardShadow() },
-  away: { backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: COLORS.inkSoft },
+  away: { backgroundColor: SHOP.tile, borderStyle: 'dashed', borderColor: COLORS.inkSoft },
+  prop: { position: 'absolute' },
+  head: { position: 'absolute', top: -HEAD_PEEK },
   ringWrap: { width: DESK_RING, height: DESK_RING, alignItems: 'center', justifyContent: 'center' },
-  noRing: { height: CIRCLE },
   center: { alignItems: 'center', justifyContent: 'center' },
   circle: {
     width: CIRCLE,
@@ -230,7 +289,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.ink,
   },
-  lifted: { boxShadow: '0px 12px 0px rgba(20, 48, 42, 0.28)' },
   sign: {
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -239,16 +297,17 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-5deg' }],
   },
   signText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.card },
-  awayName: { color: COLORS.inkSoft },
-  tag: {
-    position: 'absolute',
-    top: -12,
-    paddingHorizontal: 7,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: COLORS.ink,
-    backgroundColor: COLORS.brand,
+  front: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    marginTop: 2,
+    paddingBottom: 8,
+    borderTopWidth: 2,
+    borderTopColor: COLORS.ink,
+    borderBottomLeftRadius: 16 - LINE,
+    borderBottomRightRadius: 16 - LINE,
+    backgroundColor: SHOP.deskFront,
   },
-  tagText: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 18, color: COLORS.onBrand },
-  name: { marginTop: 2, fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink, maxWidth: '92%' },
+  name: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink, maxWidth: '92%' },
+  nameDim: { color: COLORS.inkSoft },
 });

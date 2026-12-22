@@ -1,20 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
-import type { Genre, Settlement } from '../engine/run';
+import type { Genre, Seat, Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
+import { Confetti } from './Confetti';
 import { feel } from './feel';
-import { GameCover } from './GameCover';
+import { coverHeight, GameCover } from './GameCover';
 import { ShopAwning } from './icons';
 import { countNumber, signed } from './numbers';
+import { Head } from './People';
+import { HitStamp, stampSpot } from './Shelf';
+import { Backdrop } from './ShopParts';
 import type { Rect } from './stage';
-import { AWNING_H, COLORS, FONTS, GENRE_NAME, HARD_SHADOW, LINE, MIN_TOUCH, MOTION, PALETTE, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 interface Props {
   project: Project;
   genre: Genre;
   name: string;
+  year: number;
+  /** الفريق وقت المشروع: كلهم ياخذون راتبهم، حتى اللي في دورة. */
+  seats: readonly Seat[];
+  /** ارتفاع الشاشة الفعلي (بدون هوامش النوتش). */
+  screenH: number;
   done: readonly Task[];
   settlement: Settlement;
   /** آخر مشروع في الجولة أو إفلاس: الزر يودّي للنهاية بدل الدكّان. */
@@ -27,7 +36,7 @@ interface Props {
 type Step = 'cards' | 'sales' | 'salaries' | 'done';
 
 /** ورقة ناقد (جريدة في 1985): مقلوبة تتمايل «المسني»، تلمسها فتنقلب وتبان درجته من 10. */
-function CriticCard({ index, score, width, onFlip }: { index: number; score: number; width: number; onFlip(i: number): void }) {
+function CriticCard({ index, score, width, height: h, onFlip }: { index: number; score: number; width: number; height: number; onFlip(i: number): void }) {
   const [open, setOpen] = useState(false);
   const flip = useRef(new Animated.Value(1)).current;
   const lift = useRef(new Animated.Value(0)).current;
@@ -78,7 +87,6 @@ function CriticCard({ index, score, width, onFlip }: { index: number; score: num
     });
   };
 
-  const h = Math.round(width * 1.35);
   const rotate = wobble.interpolate({ inputRange: [-1, 1], outputRange: ['-4deg', '4deg'] });
   const good = score >= STUDIO.HIT_AVERAGE;
   return (
@@ -88,7 +96,8 @@ function CriticCard({ index, score, width, onFlip }: { index: number; score: num
       testID={`critic-${index}`}
       accessibilityRole="button"
       accessibilityLabel={open ? `ناقد: ${score} من ${STUDIO.SCORE_MAX}` : 'ورقة ناقد مقلوبة'}
-      onStartShouldSetResponder={() => true}
+      // المفتوحة تعدّي اللمسة للشاشة: وقت العد، اللمسة تختصره من أي مكان
+      onStartShouldSetResponder={() => !open}
       onResponderGrant={press}
     >
       <Animated.View
@@ -120,67 +129,67 @@ function CriticCard({ index, score, width, onFlip }: { index: number; score: num
   );
 }
 
-/** قصاصات احتفال بألوان الفريق، تطلع من الختم وتطيح. */
-const CONFETTI = Array.from({ length: 18 }, (_, i) => {
-  const a = -Math.PI / 2 + ((i / 18) * 2 - 1) * 1.35 + ((i * 37) % 7) * 0.03;
-  const d = 70 + ((i * 53) % 5) * 18;
-  return {
-    dx: Math.cos(a) * d,
-    dy: Math.sin(a) * d,
-    spin: (i % 2 ? 1 : -1) * (180 + ((i * 29) % 4) * 90),
-    color: [PALETTE.cobalt, PALETTE.sunflower, PALETTE.white, PALETTE.shutter][i % 4],
-    w: i % 3 === 0 ? 7 : 10,
-    h: i % 3 === 0 ? 14 : 10,
-  };
-});
+/** عملة تطير من خانة لخانة في الحساب، بقوس. at = متى تطلع ومتى توصل (0..1). */
+const COIN = 16;
+const COIN_FLIGHT = 0.3;
+const coinArrival = (i: number, n: number) => COIN_FLIGHT + (i / Math.max(1, n - 1)) * (0.97 - COIN_FLIGHT);
 
-function Confetti({ t }: { t: Animated.Value }) {
+function Coins({ t, n, fromX, toX }: { t: Animated.Value; n: number; fromX: number; toX: number }) {
   return (
-    <View style={styles.confetti}>
-      {CONFETTI.map((c, i) => (
-        <Animated.View
-          key={i}
-          style={[
-            styles.piece,
-            {
-              width: c.w,
-              height: c.h,
-              backgroundColor: c.color,
-              opacity: t.interpolate({ inputRange: [0, 0.05, 0.75, 1], outputRange: [0, 1, 1, 0] }),
-              transform: [
-                { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, c.dx * 1.5], easing: Easing.out(Easing.cubic) }) },
-                // تطلع وبعدها تطيح (جاذبية)
-                { translateY: t.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, c.dy, c.dy + 120] }) },
-                { rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${c.spin}deg`] }) },
-              ],
-            },
-          ]}
-        />
-      ))}
-    </View>
+    <>
+      {Array.from({ length: n }, (_, i) => {
+        const end = coinArrival(i, n);
+        const start = end - COIN_FLIGHT;
+        const mid = (start + end) / 2;
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              styles.coin,
+              {
+                left: toX - COIN / 2,
+                opacity: t.interpolate({ inputRange: [start, start + 0.02, end - 0.02, end], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
+                transform: [
+                  { translateX: t.interpolate({ inputRange: [start, end], outputRange: [fromX - toX, 0], extrapolate: 'clamp' }) },
+                  { translateY: t.interpolate({ inputRange: [start, mid, end], outputRange: [6, -30, 6], extrapolate: 'clamp' }) },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.coinHole} />
+          </Animated.View>
+        );
+      })}
+    </>
   );
 }
 
-/** خانة في الحساب: عنوان ورقم. مكانها محجوز وتطلع لما يجي دورها. */
-function LedgerItem({ label, value, shown = true, big = false, testID }: { label: string; value: string; shown?: boolean; big?: boolean; testID: string }) {
-  return (
-    <View style={[styles.ledgerItem, big && styles.ledgerBig, { opacity: shown ? 1 : 0 }]}>
-      <Text style={styles.ledgerLabel}>{label}</Text>
-      <Text testID={testID} style={styles.ledgerValue}>
-        {value}
-      </Text>
-    </View>
-  );
+/** نبضة صغيرة مع وصول كل عملة. from = القيمة الساكنة، to = القمة. */
+function beats(t: Animated.Value, n: number, from: number, to: number) {
+  const inputRange = [0];
+  const outputRange = [from];
+  for (let i = 0; i < n; i++) {
+    const at = coinArrival(i, n) * 0.96;
+    inputRange.push(at - 0.01, at, at + 0.035);
+    outputRange.push(from, to, from);
+  }
+  return t.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
 }
 
-export function ReviewScreen({ project, genre, name, done, settlement, last, onNext }: Props) {
+const SALES_COINS = 7;
+const LEDGER_GAP = 8;
+
+export function ReviewScreen({ project, genre, name, year, seats, screenH, done, settlement, last, onNext }: Props) {
   const review = project.review!;
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const W = Math.min(width, 480);
   const pad = W < 360 ? 12 : 16;
-  const cardW = Math.floor((W - 2 * pad - 2 * 12) / 3);
-  const coverSize = Math.round(Math.min(W * 0.38, height * 0.2, 160));
-  const small = height < 640;
+  const inner = W - 2 * pad;
+  const tight = screenH < 600;
+  const small = screenH < 720;
+  const cardW = Math.floor((inner - 2 * 12) / 3);
+  const cardH = Math.round(cardW * (tight ? 1.12 : small ? 1.15 : 1.35));
+  const coverSize = tight ? 102 : small ? 118 : Math.min(190, Math.round(screenH * 0.215));
 
   const [flipped, setFlipped] = useState<boolean[]>(() => review.critics.map(() => false));
   const allOpen = flipped.every(Boolean);
@@ -193,48 +202,97 @@ export function ReviewScreen({ project, genre, name, done, settlement, last, onN
     if (allOpen) setStep('sales');
   }, [allOpen]);
 
+  const enter = useRef(new Animated.Value(0)).current;
   const stamp = useRef(new Animated.Value(0)).current;
+  const stamped = useRef(false);
   const burst = useRef(new Animated.Value(0)).current;
   const quake = useRef(new Animated.Value(0)).current;
   const button = useRef(new Animated.Value(0)).current;
+  const income = useRef(new Animated.Value(0)).current;
+  const payday = useRef(new Animated.Value(0)).current;
+  const broke = useRef(new Animated.Value(0)).current;
 
-  // المبيعات تدخل الرصيد. وإذا ضربة: ختم ينضرب على الغلاف + قصاصات + هزة، وبعدها الرواتب
+  // اللعبة طلعت من الطاولة بغلافها: نطة
+  useEffect(() => {
+    Animated.spring(enter, { toValue: 1, speed: 13, bounciness: 13, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [enter]);
+
+  /** الختم نزل على الغلاف: قصاصات + هزة. */
+  const celebrate = useCallback(
+    (then?: () => void) => {
+      if (stamped.current) return;
+      stamped.current = true;
+      feel.hit();
+      const shift = (to: number) => Animated.timing(quake, { toValue: to, duration: 45, useNativeDriver: USE_NATIVE_DRIVER });
+      Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
+      Animated.sequence([shift(7), shift(-6), shift(4), shift(-2), shift(0)]).start(then);
+    },
+    [burst, quake],
+  );
+
+  // المبيعات تدخل الصندوق عملة عملة. وإذا ضربة: ختم ينضرب على الغلاف، وبعدها الرواتب
   useEffect(() => {
     if (step !== 'sales') return;
-    return countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
+    const toSalaries = () => setStep((s) => (s === 'sales' ? 'salaries' : s));
+    const coins = Animated.timing(income, { toValue: 1, duration: MOTION.salesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
+    coins.start();
+    const stop = countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
       if (!review.hit) {
-        setStep('salaries');
+        toSalaries();
         return;
       }
-      const shift = (to: number) => Animated.timing(quake, { toValue: to, duration: 45, useNativeDriver: USE_NATIVE_DRIVER });
-      Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start(() => {
-        feel.hit();
-        Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-        Animated.sequence([shift(7), shift(-6), shift(4), shift(-2), shift(0)]).start(() => setStep('salaries'));
+      Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => {
+        if (finished) celebrate(toSalaries);
       });
     });
-  }, [step, settlement.sales, review.hit, stamp, burst, quake]);
+    return () => {
+      stop();
+      coins.stop();
+    };
+  }, [step, settlement.sales, review.hit, stamp, income, celebrate]);
 
-  // الرواتب تنخصم من الرصيد
+  // الرواتب تطلع من الصندوق للموظفين واحد واحد
   useEffect(() => {
     if (step !== 'salaries') return;
     let stop = () => {};
     const t = setTimeout(() => {
-      stop = countNumber(0, settlement.salaries, MOTION.salariesCount, setSalaries, () => {
-        if (settlement.cashAfter < 0) feel.reject();
-        setStep('done');
-      });
-    }, 250);
+      const pay = Animated.timing(payday, { toValue: 1, duration: MOTION.salariesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
+      pay.start();
+      const stopCount = countNumber(0, settlement.salaries, MOTION.salariesCount, setSalaries, () => setStep('done'));
+      stop = () => {
+        stopCount();
+        pay.stop();
+      };
+    }, 200);
     return () => {
       clearTimeout(t);
       stop();
     };
-  }, [step, settlement.salaries, settlement.cashAfter]);
+  }, [step, settlement.salaries, payday]);
 
   const over = step === 'done';
+  const bankrupt = settlement.cashAfter < 0;
   useEffect(() => {
-    if (over) Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
-  }, [over, button]);
+    if (!over) return;
+    Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
+    if (bankrupt) {
+      feel.reject();
+      Animated.timing(broke, { toValue: 1, duration: 420, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
+    }
+  }, [over, bankrupt, button, broke]);
+
+  /** لمسة وقت العد = وصّلني للآخر. اللي ما وده ينتظر ما ينتظر. */
+  const counting = step === 'sales' || step === 'salaries';
+  const skip = () => {
+    setSales(settlement.sales);
+    setSalaries(settlement.salaries);
+    if (review.hit) {
+      stamp.stopAnimation();
+      stamp.setValue(1);
+      celebrate();
+    }
+    setStep('done');
+  };
 
   const onFlip = (i: number) => setFlipped((f) => f.map((v, j) => (j === i ? true : v)));
 
@@ -244,57 +302,128 @@ export function ReviewScreen({ project, genre, name, done, settlement, last, onN
     else coverRef.current.measureInWindow((x, y, w, h) => onNext({ x, y, w, h }));
   };
 
+  const paid = step === 'salaries' || over;
+  const headSize = 30;
+  // خانات الحساب من اليمين: المبيعات، الرواتب، الصندوق. نص كل خانة (من اليسار):
+  const cellX = (fromRight: number) => (inner / 3) * (2.5 - fromRight);
   return (
-    <View style={styles.root} testID="review">
+    <View style={styles.root} testID="review" onStartShouldSetResponder={() => counting} onResponderGrant={skip}>
+      <Backdrop floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
       <ShopAwning />
       <Animated.View
         style={[
           styles.column,
-          { width: W, paddingHorizontal: pad, paddingTop: AWNING_H + (small ? 8 : 16), gap: small ? 10 : 24 },
+          { width: W, paddingHorizontal: pad, paddingTop: AWNING_H + (tight ? 9 : 22), paddingBottom: tight ? 10 : 18 },
           { transform: [{ translateX: quake }] },
         ]}
       >
         <View style={styles.top}>
-          <View ref={coverRef} style={{ width: coverSize, height: coverSize }}>
-            <GameCover genre={genre} size={coverSize} work={{ done, total: project.tasks.length }} />
-          </View>
-          <Text testID="game-name" style={styles.gameName} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={styles.gameGenre}>{GENRE_NAME[genre]}</Text>
+          <Animated.View style={{ transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }}>
+            <View ref={coverRef} style={{ width: coverSize, height: coverHeight(coverSize) }}>
+              <GameCover genre={genre} name={name} year={year} size={coverSize} work={{ done, total: project.tasks.length }} />
+            </View>
+          </Animated.View>
           {review.hit && (
-            <View style={[styles.stampWrap, { height: coverSize }]}>
-              <Confetti t={burst} />
+            // الختم على زاوية الغلاف (نفس مكانه على الرف): ما يغطي الرسمة ولا الاسم ولا الخانات
+            <View style={[styles.stampWrap, { width: coverSize, height: coverHeight(coverSize) }]}>
+              <View style={styles.burst}>
+                <Confetti t={burst} />
+              </View>
               <Animated.View
-                testID={step === 'salaries' || over ? 'hit' : undefined}
+                testID={paid ? 'hit' : undefined}
                 style={[
-                  styles.stamp,
+                  stampSpot(coverSize),
                   {
                     opacity: stamp.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }),
-                    transform: [
-                      { rotate: '-9deg' },
-                      { scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.6, 1] }) },
-                    ],
+                    transform: [{ scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.6, 1] }) }],
                   },
                 ]}
               >
-                <Text style={styles.stampText}>ضربة!</Text>
+                <HitStamp cover={coverSize} />
               </Animated.View>
             </View>
           )}
+          <Text testID="game-name" style={[styles.gameName, tight && styles.gameNameSmall]} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={styles.gameGenre}>
+            {GENRE_NAME[genre]}، {year}
+          </Text>
         </View>
 
         <View style={styles.cards}>
           {review.critics.map((c, i) => (
-            <CriticCard key={i} index={i} score={c} width={cardW} onFlip={onFlip} />
+            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} onFlip={onFlip} />
           ))}
         </View>
 
-        {/* الحساب: الرصيد القديم ظاهر من البداية، والمبيعات تزيده والرواتب تنقصه قدّامك */}
-        <View style={styles.ledger}>
-          <LedgerItem testID="sales" label="المبيعات" value={signed(sales, true)} shown={step !== 'cards'} />
-          <LedgerItem testID="salaries" label="الرواتب" value={signed(-salaries)} shown={step === 'salaries' || over} />
-          <LedgerItem testID="cash" label="الرصيد" value={signed(cash)} big />
+        {/* الحساب: الصندوق ظاهر من البداية، والمبيعات تدخله والرواتب تطلع منه قدّامك */}
+        <View style={[styles.ledger, { marginTop: headSize - 14 }]}>
+          <View style={[styles.cell, { opacity: step === 'cards' ? 0 : 1 }]}>
+            <View style={[styles.face, styles.paper]}>
+              <Text style={styles.cellLabel}>المبيعات</Text>
+              <Text testID="sales" style={styles.cellValue}>
+                {signed(sales, true)}
+              </Text>
+            </View>
+          </View>
+          <View style={[styles.cell, { opacity: paid ? 1 : 0 }]}>
+            {/* الفريق يستلم: كل واحد ينط لما توصله عملته */}
+            <View style={[styles.payees, { top: -headSize * 0.68 }]}>
+              {seats.map((m, i) => (
+                <Animated.View
+                  key={m.id}
+                  style={{
+                    marginHorizontal: -Math.max(0, (seats.length * headSize - inner / 3) / (2 * seats.length)),
+                    transform: [
+                      {
+                        translateY: payday.interpolate({
+                          inputRange: [0, coinArrival(i, seats.length) * 0.95, coinArrival(i, seats.length) * 0.95 + 0.02, 1.1],
+                          outputRange: [0, 0, -8, 0],
+                          extrapolate: 'clamp',
+                        }),
+                      },
+                    ],
+                  }}
+                >
+                  <Head name={m.name} size={headSize} />
+                </Animated.View>
+              ))}
+            </View>
+            <View style={[styles.face, styles.paper]}>
+              <Text style={styles.cellLabel}>الرواتب</Text>
+              <Text testID="salaries" style={styles.cellValue}>
+                {signed(-salaries)}
+              </Text>
+            </View>
+          </View>
+          <Animated.View
+            style={[
+              styles.cell,
+              {
+                transform: [
+                  { translateX: broke.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, 7, -7, 5, -5, 0] }) },
+                  { scale: beats(income, SALES_COINS, 1, 1.06) },
+                ],
+              },
+            ]}
+          >
+            <View style={[styles.face, styles.register]}>
+              <Text style={[styles.cellLabel, styles.registerLabel]}>الرصيد</Text>
+              <Text testID="cash" style={[styles.cellValue, styles.registerValue]}>
+                {signed(cash)}
+              </Text>
+            </View>
+            {bankrupt && (
+              <Animated.View style={[styles.brokeSign, { opacity: broke.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 1, 1] }) }]}>
+                <Text style={styles.brokeText}>تحت الصفر</Text>
+              </Animated.View>
+            )}
+          </Animated.View>
+          <View style={styles.coins}>
+            {step === 'sales' && <Coins t={income} n={SALES_COINS} fromX={cellX(0)} toX={cellX(2)} />}
+            {step === 'salaries' && <Coins t={payday} n={seats.length} fromX={cellX(2)} toX={cellX(1)} />}
+          </View>
         </View>
 
         {/* الزر مكانه محجوز من البداية عشان ما تنط الشاشة لما يطلع */}
@@ -314,23 +443,13 @@ export function ReviewScreen({ project, genre, name, done, settlement, last, onN
 const styles = StyleSheet.create({
   // القصاصات تطير برا الشاشة: نقصّها عشان الصفحة ما تتمدد وتنزاح
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
-  column: { flex: 1, paddingBottom: 20, justifyContent: 'center' },
-  top: { alignItems: 'center', justifyContent: 'center' },
-  gameName: { marginTop: 6, fontFamily: FONTS.display, fontSize: 26, lineHeight: 36, color: COLORS.ink },
-  gameGenre: { marginTop: -4, fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
-  stampWrap: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
-  stamp: {
-    backgroundColor: COLORS.brand,
-    borderWidth: LINE + 0.5,
-    borderColor: COLORS.ink,
-    borderRadius: 14,
-    paddingHorizontal: 18,
-    paddingTop: 2,
-    boxShadow: hardShadow(HARD_SHADOW + 1),
-  },
-  stampText: { fontFamily: FONTS.display, fontSize: 40, lineHeight: 58, color: COLORS.onBrand },
-  confetti: { position: 'absolute', width: 0, height: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
-  piece: { position: 'absolute', borderWidth: 1.5, borderColor: COLORS.ink, borderRadius: 2 },
+  column: { flex: 1, justifyContent: 'space-between' },
+  top: { alignItems: 'center' },
+  gameName: { marginTop: 7, fontFamily: FONTS.display, fontSize: 28, lineHeight: 38, color: COLORS.ink },
+  gameNameSmall: { marginTop: 5, fontSize: 23, lineHeight: 30 },
+  gameGenre: { marginTop: -3, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
+  stampWrap: { position: 'absolute', top: 0, pointerEvents: 'none' },
+  burst: { position: 'absolute', top: 24, left: 34 },
   cards: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   card: {
     borderRadius: 14,
@@ -357,10 +476,41 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 6 },
   score: { fontFamily: FONTS.display, color: COLORS.ink },
   outOf: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft, marginTop: -6 },
-  ledger: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
-  ledgerItem: { flex: 1, alignItems: 'center', paddingVertical: 4 },
-  ledgerBig: { borderRadius: 14, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.card, paddingVertical: 4 - LINE },
-  ledgerLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
-  ledgerValue: { fontFamily: FONTS.display, fontSize: 30, lineHeight: 40, color: COLORS.ink },
+  ledger: { flexDirection: 'row', gap: LEDGER_GAP },
+  cell: { flex: 1 },
+  face: { alignItems: 'center', paddingVertical: 4, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink },
+  paper: { backgroundColor: COLORS.card },
+  cellLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
+  cellValue: { fontFamily: FONTS.display, fontSize: 29, lineHeight: 37, color: COLORS.ink },
+  payees: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
+  register: { backgroundColor: COLORS.ink, boxShadow: hardShadow(3, SHOP.shade) },
+  registerLabel: { color: COLORS.track },
+  registerValue: { color: COLORS.card },
+  brokeSign: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: -17,
+    paddingHorizontal: 7,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.card,
+    transform: [{ rotate: '-6deg' }],
+  },
+  brokeText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 19, color: COLORS.ink },
+  coins: { ...StyleSheet.absoluteFill, direction: 'ltr', pointerEvents: 'none' },
+  coin: {
+    position: 'absolute',
+    top: 18,
+    width: COIN,
+    height: COIN,
+    borderRadius: COIN / 2,
+    borderWidth: 2,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coinHole: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.brand },
   next: { height: BIG_BUTTON_H, alignItems: 'center' },
 });

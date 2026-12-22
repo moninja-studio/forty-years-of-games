@@ -3,16 +3,17 @@ import { Animated, Easing, StyleSheet, View, useWindowDimensions, type HostInsta
 import { isFree, type Skill, type Task } from '../engine/project';
 import type { Seat } from '../engine/run';
 import type { Pick } from './ChooseScreen';
-import { AwayDesk, DESK_PAD_TOP, DESK_RING, Desk } from './Desk';
+import { AwayDesk, DESK_H, DESK_PAD_TOP, DESK_RING, Desk, HEAD_PEEK } from './Desk';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
 import { GameBoxWithTime } from './GameBox';
-import { GenreCard, pipOffset, pipOrder, pipSize } from './GameCover';
+import { GameCover } from './GameCover';
 import { ShopAwning } from './icons';
+import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
-import { deskWidth, DESK_GAP, stageLayout, TASK_COLS, type Rect } from './stage';
+import { deskWidth, DESK_GAP, DESKS_BOTTOM, stageLayout, TASK_COLS, type Rect } from './stage';
 import { TaskSquare, TaskTile } from './TaskTile';
-import { AWNING_H, COLORS, MOTION, SKILL_COLOR, USE_NATIVE_DRIVER } from './theme';
+import { AWNING_H, COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 interface Drag {
   taskId: number;
@@ -55,6 +56,9 @@ interface Props {
 }
 
 const DROP_SLOP = 8;
+/** حافة الطاولة حول المهام. */
+const TABLE_PAD = 12;
+const TABLE_EDGE = 11;
 /** لو القياسات تأخرت، الوقت يبدأ على أي حال بعد هذا (ملّي ثانية). */
 const POUR_TIMEOUT = MOTION.pour + 600;
 /** حجم المربع داخل دائرة الموظف (منه تبدأ الطيارة). */
@@ -159,6 +163,12 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
   );
 
   // ----- الغلاف يطلع ومهامه تنكب، وبعدها الوقت يبدأ -----
+  /** الحلقة والطاولة تطلع مكان أرفف العرض. */
+  const enter = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(enter, { toValue: 1, duration: MOTION.pour * 0.6, easing: Easing.out(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [enter]);
+  const boxOpacity = useRef(enter.interpolate({ inputRange: [0, 0.96, 1], outputRange: [0, 0, 1] })).current;
   const [pour, setPour] = useState<Pour | null>(null);
   const [poured, setPoured] = useState(false);
   const pouredRef = useRef(false);
@@ -178,16 +188,17 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
       const o = rootPos.current;
       const local = (r: Rect): Rect => ({ ...r, x: r.x - o.x, y: r.y - o.y });
       const pips = local(pick.pips);
-      const pip = pipSize(pick.card.w);
+      const { pip, at } = pick.layout;
       const t = new Animated.Value(0);
       setPour({
         t,
         card: local(pick.card),
         box: local({ x: x + (w - boxSize) / 2, y: y + (h - boxSize) / 2, w: boxSize, h: boxSize }),
-        tiles: pipOrder(p.tasks.map((task) => task.skill)).map((id, k) => {
-          const at = pipOffset(k, pip, pips.w);
-          return { skill: p.tasks[id].skill, from: { x: pips.x + at.x, y: pips.y + at.y, w: pip, h: pip }, to: local(tileRects.current[id]!) };
-        }),
+        tiles: p.tasks.map(({ id, skill }) => ({
+          skill,
+          from: { x: pips.x + at[id].x, y: pips.y + at[id].y, w: pip, h: pip },
+          to: local(tileRects.current[id]!),
+        })),
       });
       Animated.timing(t, { toValue: 1, duration: MOTION.pour, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start(begin);
     });
@@ -245,7 +256,8 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
     for (let i = 0; i < deskRects.current.length; i++) {
       const r = deskRects.current[i];
       if (!r) continue;
-      if (x >= r.x - DROP_SLOP && x <= r.x + r.w + DROP_SLOP && y >= r.y - DROP_SLOP && y <= r.y + r.h + DROP_SLOP) return i;
+      // راس الموظف فوق المكتب جزء منه: الإفلات عليه يُحسب
+      if (x >= r.x - DROP_SLOP && x <= r.x + r.w + DROP_SLOP && y >= r.y - HEAD_PEEK - DROP_SLOP && y <= r.y + r.h + DROP_SLOP) return i;
     }
     return null;
   }, []);
@@ -363,9 +375,10 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
 
   return (
     <View ref={rootRef} style={styles.root} onLayout={measureRoot}>
+      <Backdrop floor={Math.round(DESKS_BOTTOM + DESK_H * 0.55)} dado={Math.round(DESK_H * 0.45 + HEAD_PEEK + 26)} />
       <ShopAwning />
       <View style={[styles.column, { width: W, paddingHorizontal: pad }]}>
-        <View ref={topRef} style={styles.top}>
+        <Animated.View ref={topRef} style={[styles.top, { opacity: enter }]}>
           <GameBoxWithTime
             runner={runner}
             genre={pick.genre}
@@ -375,29 +388,36 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
             total={p.tasks.length}
             onSlotView={onSlotView}
             bump={landed.size}
+            boxOpacity={boxOpacity}
           />
-        </View>
+        </Animated.View>
 
         <View style={styles.middle}>
-          <View style={[styles.taskGrid, { width: tile * TASK_COLS + gap * (TASK_COLS - 1), gap }]}>
-            {p.tasks.map((t: Task) =>
-              t.status === 'waiting' ? (
-                <TaskTile
-                  key={t.id}
-                  taskId={t.id}
-                  skill={t.skill}
-                  size={tile}
-                  hidden={!poured || drag?.taskId === t.id}
-                  dim={over}
-                  onGrab={onGrab}
-                  onMove={onMove}
-                  onDrop={onDrop}
-                  onLayoutView={onTileView}
-                />
-              ) : (
-                <View key={t.id} style={{ width: tile, height: tile }} />
-              ),
-            )}
+          {/* طاولة الشغل: بعرض الدكّان كله، والمهام عليها */}
+          <View style={styles.bench}>
+            <Animated.View style={[styles.table, { opacity: enter }]}>
+              <View style={styles.tableEdge} />
+            </Animated.View>
+            <View style={[styles.taskGrid, { width: tile * TASK_COLS + gap * (TASK_COLS - 1), gap }]}>
+              {p.tasks.map((t: Task) =>
+                t.status === 'waiting' ? (
+                  <TaskTile
+                    key={t.id}
+                    taskId={t.id}
+                    skill={t.skill}
+                    size={tile}
+                    hidden={!poured || drag?.taskId === t.id}
+                    dim={over}
+                    onGrab={onGrab}
+                    onMove={onMove}
+                    onDrop={onDrop}
+                    onLayoutView={onTileView}
+                  />
+                ) : (
+                  <View key={t.id} style={{ width: tile, height: tile }} />
+                ),
+              )}
+            </View>
           </View>
         </View>
 
@@ -429,7 +449,7 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
         {flights.map((f) => (
           <FlyingTask key={f.taskId} flight={f} />
         ))}
-        {pour && <PouringCover pour={pour} pick={pick} tasks={p.tasks.map((t) => t.skill)} />}
+        {pour && <PouringCover pour={pour} pick={pick} />}
         {hint && <DragHint from={hint.from} to={hint.to} skill={hint.skill} tile={tile} />}
         {drag && (
           <Animated.View
@@ -444,7 +464,7 @@ export function MakeScreen({ runner, seats, pick, order, showHint, onFirstAssign
 }
 
 /** الغلاف وهو يطلع لمكان الشريط، ومربعاته وحدة ورا الثانية تنزل على الطاولة. */
-function PouringCover({ pour, pick, tasks }: { pour: Pour; pick: Pick; tasks: Skill[] }) {
+function PouringCover({ pour, pick }: { pour: Pour; pick: Pick }) {
   const { t, card, box, tiles } = pour;
   const cx = box.x + box.w / 2 - (card.x + card.w / 2);
   const cy = box.y + box.h / 2 - (card.y + card.h / 2);
@@ -464,7 +484,7 @@ function PouringCover({ pour, pick, tasks }: { pour: Pour; pick: Pick; tasks: Sk
           ],
         }}
       >
-        <GenreCard cover={{ genre: pick.genre, tasks, locked: false }} width={card.w} />
+        <GameCover genre={pick.genre} size={card.w} />
       </Animated.View>
       {tiles.map(({ skill, from, to }, k) => {
         const start = (k / tiles.length) * 0.4;
@@ -521,9 +541,32 @@ function FlyingTask({ flight }: { flight: Flight }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
-  column: { flex: 1, paddingTop: AWNING_H + 6, paddingBottom: 18 },
+  column: { flex: 1, paddingTop: AWNING_H + 6, paddingBottom: DESKS_BOTTOM },
   top: { alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 6 },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: HEAD_PEEK + TABLE_EDGE - 4 },
+  bench: { paddingVertical: TABLE_PAD },
+  table: {
+    position: 'absolute',
+    left: -500,
+    right: -500,
+    top: 0,
+    bottom: 0,
+    backgroundColor: SHOP.shelfBack,
+    borderTopWidth: LINE,
+    borderColor: COLORS.ink,
+  },
+  tableEdge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '100%',
+    height: TABLE_EDGE,
+    backgroundColor: COLORS.brand,
+    borderTopWidth: LINE,
+    borderBottomWidth: LINE,
+    borderColor: COLORS.ink,
+    boxShadow: hardShadow(4, SHOP.shade),
+  },
   taskGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   desks: { flexDirection: 'row', justifyContent: 'space-between', gap: DESK_GAP },
   overlay: { direction: 'ltr', pointerEvents: 'none' },

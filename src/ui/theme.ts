@@ -40,6 +40,64 @@ export const COLORS = {
   onBrand: PALETTE.white,
 } as const;
 
+/** الدكّان نفسه: ألوان المكان. كلها درجات من الجص والأخضر، عشان المكان يبقى ورا والقطع قدّام. */
+export const SHOP = {
+  /** نص الجدار التحتي المدهون (وزرة)، مثل دكاكين أول. نص ثانوي فوقه 5.3:1. */
+  dado: '#CBE0D5',
+  /** بلاط الأرضية: فاتح وغامق. */
+  tile: '#D7E6DE',
+  tileDark: '#B7D0C3',
+  /** ظهر الرف ورا الأغلفة. */
+  shelfBack: '#C2D8CC',
+  /** واجهة المكتب (مكان الاسم والنجوم). */
+  deskFront: '#EAF3EE',
+  /** ليل الإفلاس: الجدار من برا، والرصيف أفتح منه عشان الأغلفة والشعر (حبر) يبانون عليه. */
+  night: '#23443C',
+  pavement: '#436057',
+  /** خطوط الشبّاك الحديد. */
+  shutterLine: '#155F42',
+  /** ظل خفيف فوق الأسطح الفاتحة. */
+  shade: 'rgba(20, 48, 42, 0.25)',
+} as const;
+
+/** ألوان مشهد غلاف: السما، والبعيد، والأرض، والغامق، والفاتح، والبارز. */
+export interface CoverTone {
+  sky: string;
+  far: string;
+  ground: string;
+  deep: string;
+  light: string;
+  pop: string;
+}
+
+/**
+ * لكل نوع عائلة لون وحدة (توتي للسباق، فيروزي للمغامرة، بنفسجي فاتح للألغاز) بثلاث درجات تختلف من لعبة للعبة.
+ * كلها بعيدة عن الكوبالت والأصفر والطماطمي (ألوان التخصصات): الغلاف ما ينقرا «برمجة» أو «رسم».
+ */
+export const COVER_TONES: Record<Genre, readonly [CoverTone, CoverTone, CoverTone]> = {
+  racing: [
+    { sky: '#F3A9BE', far: '#B23A66', ground: '#D85C86', deep: '#8C2A55', light: '#FBE3EA', pop: '#FFFFFF' },
+    { sky: '#5E1B3D', far: '#3A0F27', ground: '#8C2A55', deep: '#3A0F27', light: '#F3A9BE', pop: '#FBE3EA' },
+    { sky: '#FBE3EA', far: '#E58CA8', ground: '#C23A68', deep: '#8C2A55', light: '#FFFFFF', pop: '#D64577' },
+  ],
+  adventure: [
+    { sky: '#BDE6E1', far: '#6FB9B6', ground: '#1F6F74', deep: '#0E3F46', light: '#F2FBFA', pop: '#FFFFFF' },
+    { sky: '#57A8A8', far: '#2C7C80', ground: '#124D55', deep: '#0A2830', light: '#DDF3F0', pop: '#BDE6E1' },
+    { sky: '#123F4A', far: '#1F6470', ground: '#0A2830', deep: '#0A2830', light: '#9AD5D0', pop: '#DDF3F0' },
+  ],
+  puzzle: [
+    { sky: '#D9C8F0', far: '#C9B2EA', ground: '#B07FC0', deep: '#4A2A5E', light: '#FFFFFF', pop: '#EFE7F8' },
+    { sky: '#4A2A5E', far: '#3E2352', ground: '#A36BB0', deep: '#2A1538', light: '#E6D8F6', pop: '#C4A8E4' },
+    { sky: '#EFE7F8', far: '#E0D1F3', ground: '#C4A8E4', deep: '#54305F', light: '#FFFFFF', pop: '#B07FC0' },
+  ],
+};
+
+/** وجوه الموظفين: بشرة، وحجاب. الشعر حبر والغترة بيضاء. */
+export const FOLK = {
+  skin: ['#F2CDA9', '#DDAA82', '#B98560'],
+  scarf: ['#8C2A55', '#1F6F74', '#14302A', '#B98BC9'],
+} as const;
+
 export const SKILL_COLOR: Record<Skill, string> = {
   code: PALETTE.cobalt,
   art: PALETTE.sunflower,
@@ -102,16 +160,24 @@ export const MOTION = {
   accept: 380,
   /** نص قلبة ورقة الناقد. */
   flipHalf: 150,
-  /** عداد المبيعات. */
-  salesCount: 1400,
+  /** عداد المبيعات (لمسة على الشاشة تختصره). */
+  salesCount: 1100,
   /** ختم «ضربة!». */
   stamp: 260,
   /** الغلاف المختار يطلع ومهامه تنكب على الطاولة (والوقت يبدأ بعدها). */
   pour: 620,
-  /** عداد الرواتب وهي تنخصم. */
-  salariesCount: 1000,
+  /** عداد الرواتب وهي تنخصم، موظف موظف. */
+  salariesCount: 800,
   /** الغلاف يطير من التقييم للرف. */
   shelve: 620,
+  /** المتدرب يرجع من لوحة الدورة لمكتبه. */
+  comeBack: 560,
+  /** ورقة التقويم تنقلب للسنة الجاية. */
+  page: 260,
+  /** المكاتب تنزل من مكانها في الدكّان لمكانها في الصناعة. */
+  settleDesks: 320,
+  /** شبّاك الدكّان ينزل (إفلاس). */
+  shutter: 620,
   /** سعر الدورة ينخصم من الرصيد. */
   spend: 450,
 } as const;

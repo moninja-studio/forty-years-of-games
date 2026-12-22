@@ -75,9 +75,12 @@ function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: 
 
 export const GenreIcon = memo(GenreIconBase);
 
+/** المسافة من نجمة للنجمة اللي بعدها. */
+export const starStep = (size: number) => size * 1.25;
+
 /** نجوم الموظف: الممتلية حبر، والباقي حدود خفيفة (يبان إنه يقدر يكبر). */
-export function Stars({ stars, max = 3, size = 14 }: { stars: number; max?: number; size?: number }) {
-  const gap = size * 0.25;
+export function Stars({ stars, max = 3, size = 14, color = COLORS.ink, empty = COLORS.track }: { stars: number; max?: number; size?: number; color?: string; empty?: string }) {
+  const gap = starStep(size) - size;
   const w = max * size + (max - 1) * gap;
   const pts = (x: number) => {
     const c = size / 2;
@@ -101,8 +104,8 @@ export function Stars({ stars, max = 3, size = 14 }: { stars: number; max?: numb
           <Polygon
             key={i}
             points={pts(x)}
-            fill={on ? COLORS.ink : 'none'}
-            stroke={on ? COLORS.ink : COLORS.track}
+            fill={on ? color : 'none'}
+            stroke={on ? color : empty}
             strokeWidth={on ? 1 : 1.5}
             strokeLinejoin="round"
           />

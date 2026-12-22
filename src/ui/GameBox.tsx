@@ -162,15 +162,19 @@ function TimeRing({ runner, size }: { runner: ProjectRunner; size: number }) {
 interface Props extends BoxProps {
   runner: ProjectRunner;
   ringSize: number;
+  /** الشريط يبان لما يوصل الغلاف لمكانه. */
+  boxOpacity?: Animated.AnimatedInterpolation<number>;
 }
 
-export function GameBoxWithTime({ runner, ringSize, ...box }: Props) {
+export function GameBoxWithTime({ runner, ringSize, boxOpacity, ...box }: Props) {
   return (
     <View style={{ width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' }}>
       <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
         <TimeRing runner={runner} size={ringSize} />
       </View>
-      <Box {...box} />
+      <Animated.View style={boxOpacity && { opacity: boxOpacity }}>
+        <Box {...box} />
+      </Animated.View>
     </View>
   );
 }

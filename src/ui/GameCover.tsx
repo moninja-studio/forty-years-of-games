@@ -1,112 +1,79 @@
-import { memo, type ReactNode, type Ref } from 'react';
-import { StyleSheet, Text, View, type HostInstance } from 'react-native';
-import { SKILLS, type Skill, type Task } from '../engine/project';
+import { memo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { SKILLS, type Task } from '../engine/project';
 import type { Cover, Genre, ShelfGame } from '../engine/run';
+import { CoverScene } from './CoverScene';
 import { Slot } from './GameBox';
 import { GenreIcon } from './icons';
 import { averageText } from './numbers';
-import { TaskSquare } from './TaskTile';
-import { COLORS, FONTS, GENRE_NAME, HARD_SHADOW, LINE, SKILL_NAME, hardShadow } from './theme';
+import { COLORS, FONTS, GENRE_NAME, SHOP, SKILL_NAME, hardShadow } from './theme';
 
-/** جسم الشريط: حبر بمحززات فوق وملصق أبيض. شكل كل الأغلفة (الاختيار، والتقييم، والرف). */
-function Cartridge({ width, height, children }: { width: number; height?: number; children: ReactNode }) {
-  const side = Math.round(width * 0.07);
-  const top = Math.round(width * 0.13);
-  const ridge = Math.max(2, width * 0.035);
-  return (
-    <View style={[styles.body, { width, height, borderRadius: Math.max(6, width * 0.08), padding: side, paddingTop: 0 }]}>
-      <View style={[styles.ridges, { height: top, gap: ridge * 1.4 }]}>
-        {[0, 1, 2, 3, 4].map((k) => (
-          <View key={k} style={{ width: ridge, height: top * 0.45, borderRadius: ridge, backgroundColor: COLORS.inkSoft }} />
-        ))}
-      </View>
-      <View style={[styles.sticker, { borderRadius: Math.max(3, width * 0.05) }]}>{children}</View>
-    </View>
-  );
-}
+/** الغلاف واقف: طوله على عرضه. نفس النسبة في كل الشاشات، عشان يطير للرف بدون ما يتمغّط. */
+export const COVER_ASPECT = 1.28;
+export const coverHeight = (width: number) => Math.round(width * COVER_ASPECT);
+
+/** تحت هذا العرض الاسم ينكتب بسطرين. */
+const ONE_LINE_FROM = 100;
 
 interface CoverProps {
   genre: Genre;
+  /** العرض. الطول من coverHeight. */
   size: number;
-  /** الاسم على الملصق (كلمتين، كل وحدة في سطر). */
+  /** اسم اللعبة: ينكتب على الملصق، وينرسم فوقه. بدونه = غلاف النوع (الاختيار). */
   name?: string;
+  year?: number;
   /** في التقييم: شغل اللعبة، خانة لكل مهمة (كاملة، أو نص، أو فاضية). */
   work?: { done: readonly Task[]; total: number };
 }
 
-/** غلاف اللعبة: شريط عليه أيقونة نوعها، واسمها. */
-export const GameCover = memo(function GameCover({ genre, size, name, work }: CoverProps) {
-  const icon = size * (name ? 0.34 : work ? 0.46 : 0.6);
+/**
+ * غلاف اللعبة = كارتردج 1985 واقف: جسم حبر بمحززات، ورسمة، وتحتها الاسم.
+ * نفسه في الاختيار والتقييم والرف والنهاية.
+ */
+export const GameCover = memo(function GameCover({ genre, size, name, year, work }: CoverProps) {
+  const side = Math.max(3, Math.round(size * 0.055));
+  const head = Math.round(size * 0.12);
+  const ridge = Math.max(2, size * 0.035);
+  const innerW = size - side * 2;
+  const innerH = coverHeight(size) - head - side;
+  const oneLine = size >= ONE_LINE_FROM;
+  const line = size * (oneLine ? 0.2 : 0.215);
+  const stripH = Math.round(name === undefined ? size * 0.27 : oneLine ? line + size * 0.03 : line * 2 + 4);
+  const workH = work ? Math.round(size * 0.13) : 0;
   const slotGap = 2;
-  const slotW = work ? (size * 0.78 - slotGap * (work.total - 1)) / work.total : 0;
+  const slotW = work ? (innerW - 8 - slotGap * (work.total - 1)) / work.total : 0;
   return (
-    <Cartridge width={size} height={size}>
-      <GenreIcon genre={genre} size={icon} />
-      {name !== undefined &&
-        name.split(' ').map((word) => (
-          <Text key={word} numberOfLines={1} style={[styles.coverName, { fontSize: size * 0.165, lineHeight: size * 0.2 }]}>
-            {word}
-          </Text>
+    <View style={[styles.body, { width: size, height: coverHeight(size), borderRadius: Math.max(6, size * 0.08), paddingHorizontal: side, paddingBottom: side }]}>
+      <View style={[styles.ridges, { height: head, gap: ridge * 1.4 }]}>
+        {[0, 1, 2, 3, 4].map((k) => (
+          <View key={k} style={{ width: ridge, height: head * 0.5, borderRadius: ridge, backgroundColor: COLORS.inkSoft }} />
         ))}
-      {work && (
-        <View style={[styles.work, { gap: slotGap }]}>
-          {Array.from({ length: work.total }, (_, i) => (
-            <Slot key={i} index={i} task={work.done[i]} w={slotW} h={size * 0.17} stagger />
-          ))}
+      </View>
+      <View style={[styles.sticker, { borderRadius: Math.max(3, size * 0.045) }]}>
+        <CoverScene genre={genre} name={name} year={year} width={innerW} height={innerH - stripH - workH} />
+        <View style={[styles.strip, { height: stripH, paddingTop: name && !oneLine ? 2 : 0 }]}>
+          {name === undefined ? (
+            <GenreIcon genre={genre} size={stripH * 0.86} />
+          ) : (
+            (oneLine ? [name] : name.split(' ')).map((text) => (
+              // السطرين بدون قص: همزة «أسطورة» تطلع فوق السطر شوي
+              <Text key={text} numberOfLines={oneLine ? 1 : undefined} style={[styles.name, { fontSize: size * (oneLine ? 0.125 : 0.17), lineHeight: line }]}>
+                {text}
+              </Text>
+            ))
+          )}
         </View>
-      )}
-    </Cartridge>
-  );
-});
-
-// ----- أغلفة الاختيار -----
-
-const PIP_COLS = 5;
-const PIP_GAP = 3;
-
-/** حجم مربع المهمة الصغير على غلاف بهذا العرض. */
-export function pipSize(cardWidth: number): number {
-  return Math.floor((cardWidth * 0.86 - 10 - PIP_GAP * (PIP_COLS - 1)) / PIP_COLS);
-}
-
-/** ترتيب المربعات على الغلاف: كل لون مع بعضه. يرجّع أرقام المهام. */
-export function pipOrder(tasks: readonly Skill[]): number[] {
-  return tasks.map((_, id) => id).sort((a, b) => SKILLS.indexOf(tasks[a]) - SKILLS.indexOf(tasks[b]) || a - b);
-}
-
-/** مكان المربع رقم k داخل صندوق المربعات (من اليسار)، والأول على اليمين. */
-export function pipOffset(k: number, pip: number, boxW: number): { x: number; y: number } {
-  const col = k % PIP_COLS;
-  return { x: boxW - (col + 1) * pip - col * PIP_GAP, y: Math.floor(k / PIP_COLS) * (pip + PIP_GAP) };
-}
-
-/** غلاف نوع معروض: أيقونته واسمه، ومربع لكل مهمة بلونها. المقفل باهت وعليه لافتة. */
-export function GenreCard({ cover, width, pipsRef }: { cover: Cover; width: number; pipsRef?: Ref<HostInstance> }) {
-  const pip = pipSize(width);
-  const small = width < 100;
-  return (
-    <View>
-      <View style={{ opacity: cover.locked ? 0.35 : 1 }}>
-        <Cartridge width={width}>
-          <GenreIcon genre={cover.genre} size={width * 0.44} />
-          <Text style={[styles.genre, small && styles.genreSmall]}>{GENRE_NAME[cover.genre]}</Text>
-          <View ref={pipsRef} style={[styles.pips, { width: pip * PIP_COLS + PIP_GAP * (PIP_COLS - 1), gap: PIP_GAP }]}>
-            {pipOrder(cover.tasks).map((id) => (
-              <TaskSquare key={id} skill={cover.tasks[id]} size={pip} />
+        {work && (
+          <View style={[styles.work, { height: workH, gap: slotGap }]}>
+            {Array.from({ length: work.total }, (_, i) => (
+              <Slot key={i} index={i} task={work.done[i]} w={slotW} h={workH - 5} stagger />
             ))}
           </View>
-        </Cartridge>
+        )}
       </View>
-      {cover.locked && (
-        <View style={styles.lockWrap}>
-          <View style={styles.lock}>
-            <Text style={[styles.lockText, small && styles.lockSmall]}>توّك سويتها</Text>
-          </View>
-        </View>
-      )}
     </View>
   );
-}
+});
 
 /** «سباق: 7 برمجة، 3 رسم» لقارئ الشاشة. */
 export function coverLabel(cover: Cover): string {
@@ -119,24 +86,10 @@ export function gameLabel(g: ShelfGame): string {
 }
 
 const styles = StyleSheet.create({
-  body: { backgroundColor: COLORS.ink, boxShadow: hardShadow(HARD_SHADOW, 'rgba(20, 48, 42, 0.25)') },
+  body: { backgroundColor: COLORS.ink, boxShadow: hardShadow(3, SHOP.shade) },
   ridges: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  sticker: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.card, overflow: 'hidden' },
-  coverName: { fontFamily: FONTS.text, color: COLORS.ink },
-  work: { flexDirection: 'row', marginTop: 4 },
-  genre: { fontFamily: FONTS.display, fontSize: 22, lineHeight: 30, color: COLORS.ink },
-  genreSmall: { fontSize: 19, lineHeight: 26 },
-  pips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 2, marginBottom: 7 },
-  lockWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
-  lock: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: LINE,
-    borderColor: COLORS.ink,
-    backgroundColor: COLORS.card,
-    transform: [{ rotate: '-7deg' }],
-  },
-  lockText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink },
-  lockSmall: { fontSize: 13, lineHeight: 19 },
+  sticker: { flex: 1, backgroundColor: COLORS.card, overflow: 'hidden' },
+  strip: { alignItems: 'center', justifyContent: 'center', borderTopWidth: 2, borderTopColor: COLORS.ink, backgroundColor: COLORS.card },
+  name: { fontFamily: FONTS.text, color: COLORS.ink, textAlign: 'center' },
+  work: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start' },
 });

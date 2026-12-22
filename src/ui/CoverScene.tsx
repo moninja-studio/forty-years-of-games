@@ -1,0 +1,599 @@
+/**
+ * رسمة غلاف اللعبة (SVG مسطح بحد حبر). لكل نوع تكوين ينعرف من بعيد حتى بدون لون:
+ *   سباق   = طريق يضيق للأفق وسيارة من ورا.
+ *   مغامرة = معلم واحد كبير بالنص (قلعة، سفينة، نخلة) فوق أرض.
+ *   ألغاز  = شكل هندسي على مربعات، بدون أفق.
+ * وش ينرسم بالضبط يحدده coverSpec.ts من اسم اللعبة.
+ *
+ * مربع الرسم 100×100، والمهم كله بين 14 و86 لأن الغلاف يقص الأطراف حسب مقاسه.
+ */
+import { memo, type ReactNode } from 'react';
+import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-native-svg';
+import type { Genre } from '../engine/run';
+import { coverSpec, type CoverSpec, type PuzzleExtra, type PuzzleView, type QuestExtra, type QuestView, type RaceExtra, type RaceView } from './coverSpec';
+import { COVER_TONES, FONTS, PALETTE, type CoverTone } from './theme';
+
+const INK = PALETTE.ink;
+const WHITE = PALETTE.white;
+/** حد حبر على الأشكال المهمة. */
+const EDGE = { stroke: INK, strokeWidth: 2.6, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+const PEN = { fill: 'none', strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+
+type Tone = CoverTone;
+
+/** خط سميك بحد حبر: طبقتين فوق بعض. */
+function Tube({ d, color, w }: { d: string; color: string; w: number }) {
+  return (
+    <>
+      <Path d={d} {...PEN} stroke={INK} strokeWidth={w + 5} />
+      <Path d={d} {...PEN} stroke={color} strokeWidth={w} />
+    </>
+  );
+}
+
+function starPath(cx: number, cy: number, r: number, points = 5, inner = 0.45): string {
+  let d = '';
+  for (let i = 0; i < points * 2; i++) {
+    const q = i % 2 === 0 ? r : r * inner;
+    const a = -Math.PI / 2 + (i * Math.PI) / points;
+    d += `${i === 0 ? 'M' : 'L'}${(cx + q * Math.cos(a)).toFixed(1)} ${(cy + q * Math.sin(a)).toFixed(1)}`;
+  }
+  return `${d}z`;
+}
+
+/** نخلة: جذعها يبدأ من (x,y). */
+function Palm({ x, y, h, tone }: { x: number; y: number; h: number; tone: Tone }) {
+  const tx = x - h * 0.08;
+  const ty = y - h;
+  const leaf = (dx: number, dy: number) => `M${tx} ${ty}Q${tx + dx * 0.55} ${ty + dy - 9} ${tx + dx} ${ty + dy + 4}`;
+  return (
+    <>
+      <Tube d={`M${x} ${y}Q${x + h * 0.1} ${y - h * 0.5} ${tx} ${ty}`} color={tone.light} w={3} />
+      {[leaf(-17, 3), leaf(17, 3), leaf(-11, -7), leaf(11, -7)].map((d) => (
+        <Path key={d} d={d} {...PEN} stroke={INK} strokeWidth={7.5} />
+      ))}
+      {[leaf(-17, 3), leaf(17, 3), leaf(-11, -7), leaf(11, -7)].map((d) => (
+        <Path key={d} d={d} {...PEN} stroke={tone.far} strokeWidth={3} />
+      ))}
+    </>
+  );
+}
+
+// ----- سباق -----
+
+const HORIZON = 52;
+
+const RACE_BACK: Record<RaceView, (t: Tone) => ReactNode> = {
+  desert: (t) => (
+    <>
+      <Path d="M-5 54V45Q16 34 34 44T68 41T105 40V54z" fill={t.far} />
+      <Path d="M18 54V33M18 46H10V39M18 43H26V36" {...PEN} stroke={INK} strokeWidth={5.5} />
+    </>
+  ),
+  night: (t) => (
+    <>
+      <Path d="M-5 54V40H8V32H19V42H27V36H36V54zM62 54V38H71V28H81V40H90V34H105V54z" fill={t.far} />
+      <Path d="M12 37h3M12 42h3M74 33h3M74 38h3M85 44h3M30 41h2" stroke={t.light} strokeWidth={2.4} />
+      <Path d={`${starPath(20, 20, 3.4)}${starPath(50, 16, 2.6)}${starPath(84, 20, 3)}`} fill={t.pop} />
+    </>
+  ),
+  dunes: (t) => (
+    <>
+      <Path d="M-6 54Q18 14 46 38Q56 48 70 54z" fill={t.far} />
+      <Path d="M36 54Q74 16 106 42V54z" fill={t.deep} />
+      <Path d="M8 34Q22 24 34 31" {...PEN} stroke={t.light} strokeWidth={2} opacity={0.7} />
+    </>
+  ),
+  mountain: (t) => (
+    <>
+      <Path d="M-8 54L20 19L41 44L61 24L104 54z" fill={t.far} />
+      <Path d="M20 19L10 31.5L16 30L20 34L25 29L29 31zM61 24L52 32L58 31.5L62 35L66 30L71 31z" fill={t.light} />
+    </>
+  ),
+  coast: (t) => (
+    <>
+      <Rect x={-5} y={40} width={110} height={14} fill={t.far} />
+      <Path d="M4 45q5-4 10 0M22 48.5q5-4 10 0M66 45q5-4 10 0M84 49q5-4 10 0" {...PEN} stroke={t.light} strokeWidth={2} />
+      <Path d="M40 40l3-9 9 9z" fill={WHITE} stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+    </>
+  ),
+  valley: (t) => (
+    <>
+      <Path d="M-5 54V12H14L19 24H25L28 38L37 44V54zM105 54V12H88L82 22H76L73 36L64 44V54z" fill={t.far} />
+      <Path d="M-5 24H12M-5 35H20M104 24H86M104 35H79" stroke={t.deep} strokeWidth={2.4} />
+    </>
+  ),
+  storm: (t) => (
+    <>
+      <Path d="M18 34a9.5 9.5 0 0 1 2-18a14 14 0 0 1 26-3a11 11 0 0 1 17 6a9 9 0 0 1 2 15z" fill={t.far} />
+      <Path d="M12 40l-4 9M24 40l-4 9M70 38l-4 9M82 38l-4 9" {...PEN} stroke={t.light} strokeWidth={2.4} />
+      <Path d="M44 30L33 45h8l-4 11 16-17h-9l5-9z" fill={t.pop} {...EDGE} strokeWidth={2} />
+    </>
+  ),
+  dawn: (t) => (
+    <>
+      <Path d="M50 26V15M30 33L22 25M70 33L78 25M22 47L12 43M78 47L88 43" {...PEN} stroke={t.light} strokeWidth={3} />
+      <Circle cx={50} cy={54} r={21} fill={t.pop} />
+      <Path d="M-5 54V48Q14 42 30 50V54zM105 54V46Q86 42 70 50V54z" fill={t.far} />
+    </>
+  ),
+};
+
+const RACE_EXTRAS: Record<RaceExtra, (t: Tone) => ReactNode> = {
+  bolt: (t) => <Path d="M20 56L9 72h7l-4 12 15-17h-8l5-11z" fill={t.pop} {...EDGE} strokeWidth={2.2} />,
+  flag: () => (
+    <>
+      <Path d="M14 84V52" {...EDGE} strokeWidth={3} />
+      <Rect x={14} y={51} width={20} height={14} fill={WHITE} {...EDGE} strokeWidth={2} />
+      <Path d="M14 51h5v4.7h-5zM24 51h5v4.7h-5zM19 55.7h5v4.7h-5zM29 55.7h5v4.7h-5zM14 60.3h5V65h-5zM24 60.3h5V65h-5z" fill={INK} />
+    </>
+  ),
+  dust: (t) => (
+    <G fill={t.light} stroke={INK} strokeWidth={1.8}>
+      <Circle cx={13} cy={80} r={7} />
+      <Circle cx={22} cy={84} r={5} />
+      <Circle cx={87} cy={80} r={7} />
+      <Circle cx={79} cy={84} r={5} />
+    </G>
+  ),
+  wheel: (t) => (
+    <>
+      <Circle cx={18} cy={73} r={12} fill={INK} />
+      <Circle cx={18} cy={73} r={6.5} fill={t.light} />
+      <Path d="M18 67v12M12 73h12" stroke={INK} strokeWidth={2} />
+    </>
+  ),
+  wind: (t) => (
+    <Path d="M8 26H33a5 5 0 1 0-5-5M4 34H22M66 20H86a4.5 4.5 0 1 0-4.5-4.5" {...PEN} stroke={t.light} strokeWidth={3} />
+  ),
+  sign: (t) => (
+    <>
+      <Path d="M16 84V60" {...EDGE} strokeWidth={3} />
+      <Path d="M16 48L27 59L16 70L5 59z" fill={t.light} {...EDGE} strokeWidth={2.2} />
+      <Path d="M16 64V55M12.5 58L16 54.5L19.5 58" {...PEN} stroke={INK} strokeWidth={2.2} />
+    </>
+  ),
+  falcon: () => (
+    <Path d="M16 24Q23 14 29 22Q35 14 42 24Q35 21 29 28Q23 21 16 24zM68 18Q73 11 77 16.5Q81 11 86 18Q81 16 77 21Q73 16 68 18z" fill={INK} />
+  ),
+  turn: (t) => (
+    <>
+      <Path d="M12 84V72M26 84V72" {...EDGE} strokeWidth={2.6} />
+      <Rect x={5} y={58} width={28} height={15} rx={2} fill={t.light} {...EDGE} strokeWidth={2.2} />
+      <Path d="M10 61.5l4 4-4 4M17.5 61.5l4 4-4 4M25 61.5l4 4-4 4" {...PEN} stroke={INK} strokeWidth={2.6} />
+    </>
+  ),
+};
+
+function RaceScene({ view, extra, shift, flip, number, tone: t }: { view: RaceView; extra: RaceExtra; shift: number; flip: boolean; number: number; tone: Tone }) {
+  // سيارة غامقة لبعض الألعاب، بس مو على الدرجة الغامقة: تضيع على الرف
+  const darkCar = number % 4 === 3 && t !== COVER_TONES.racing[1];
+  const sky = view !== 'dawn' && view !== 'storm' && view !== 'valley';
+  const curve = extra === 'turn';
+  const cx = 53 + shift * 6;
+  return (
+    <>
+      <Rect width={100} height={100} fill={t.sky} />
+      {sky && view !== 'night' && <Circle cx={50 + (shift || 1) * 24} cy={24} r={9} fill={t.pop} />}
+      {view === 'night' && <Path d="M66 12a11 11 0 1 0 9 18a9 9 0 0 1-9-18z" fill={t.pop} />}
+      {RACE_BACK[view](t)}
+      <Rect y={HORIZON} width={100} height={50} fill={t.ground} />
+      {/* الطريق يضيق للأفق */}
+      <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>
+        {curve ? (
+          <>
+            <Path d={`M66 ${HORIZON}C50 60 10 70 2 102H98C92 82 70 66 73 ${HORIZON}z`} fill={INK} />
+            <Path d="M69 54C64 60 56 66 53 74M50 80L49 92" {...PEN} stroke={t.light} strokeWidth={2.4} strokeDasharray="6 5" />
+          </>
+        ) : (
+          <>
+            <Path d={`M46 ${HORIZON}H54L98 102H2z`} fill={INK} />
+            <Path d={`M46 ${HORIZON}L2 102M54 ${HORIZON}L98 102`} stroke={t.light} strokeWidth={2.4} />
+            <Path d="M49.5 55h1l.5 4h-2zM48.8 62h2.4l.8 6h-4zM47.5 72h5l1.2 8h-7.4z" fill={t.light} />
+          </>
+        )}
+      </G>
+      {RACE_EXTRAS[extra](t)}
+      {/* السيارة من ورا */}
+      <G transform={`translate(${cx} 86)`}>
+        <Path d="M-22-5h9V3h-9zM13-5h9V3h-9z" fill={INK} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+        <Path d="M-23-3v-11q0-4 4-5l4-11q1-3 5-3h20q4 0 5 3l4 11q4 1 4 5v11z" fill={darkCar ? t.far : [WHITE, t.light, t.pop, WHITE][number % 4]} {...EDGE} />
+        <Path d="M-12.5-20l3-8.5h19l3 8.5z" fill={INK} />
+        <Path d="M-9.5-22l2-4.5h5l-2 4.5z" fill={t.light} />
+        <Path d="M-20-14.5h7v4.5h-7zM13-14.5h7v4.5h-7z" fill={darkCar ? t.light : t.far} stroke={INK} strokeWidth={1.4} />
+        <Rect x={-8} y={-14} width={16} height={8} rx={1.5} fill={WHITE} stroke={INK} strokeWidth={1.4} />
+        <SvgText x={0} y={-7.4} fontSize={8} fontFamily={FONTS.display} textAnchor="middle" fill={INK}>
+          {number}
+        </SvgText>
+      </G>
+    </>
+  );
+}
+
+// ----- مغامرة -----
+
+const GROUND = 76;
+
+const Hills = ({ t }: { t: Tone }) => <Path d="M-5 80V58Q16 44 36 56T74 50T105 54V80z" fill={t.far} />;
+const Land = ({ t }: { t: Tone }) => <Path d={`M-5 102V${GROUND}Q50 ${GROUND - 8} 105 ${GROUND}V102z`} fill={t.ground} />;
+const Sea = ({ t }: { t: Tone }) => (
+  <>
+    <Rect x={-5} y={68} width={110} height={36} fill={t.ground} />
+    <Path d="M4 74q5-4 10 0t10 0M72 73q5-4 10 0t10 0M34 90q5-4 10 0t10 0M8 86q5-4 10 0M78 87q5-4 10 0" {...PEN} stroke={t.light} strokeWidth={2} />
+  </>
+);
+
+const QUEST_VIEWS: Record<QuestView, (t: Tone) => ReactNode> = {
+  castle: (t) => (
+    <>
+      <Hills t={t} />
+      <Land t={t} />
+      <Path d="M34 75V46h6v5h6v-5h8v5h6v-5h6v29z" fill={t.light} {...EDGE} />
+      <Path d="M22 76V37h14v39zM64 76V37h14v39z" fill={WHITE} {...EDGE} />
+      <Path d="M19 38L29 20L39 38zM61 38L71 20L81 38z" fill={t.deep} {...EDGE} />
+      <Path d="M43 75V65a7 7 0 0 1 14 0V75z" fill={INK} />
+      <Path d="M29 45v6M71 45v6" {...PEN} stroke={INK} strokeWidth={3.4} />
+    </>
+  ),
+  island: (t) => (
+    <>
+      <Path d="M4 68L18 52L32 68zM82 68L92 58L103 68z" fill={t.far} />
+      <Sea t={t} />
+      <Path d="M16 80Q50 50 84 80Q50 88 16 80z" fill={t.light} {...EDGE} />
+      <Palm x={54} y={68} h={36} tone={t} />
+    </>
+  ),
+  oasis: (t) => (
+    <>
+      <Hills t={t} />
+      <Land t={t} />
+      <Palm x={30} y={78} h={38} tone={t} />
+      <Palm x={72} y={78} h={48} tone={t} />
+      <Ellipse cx={50} cy={82} rx={30} ry={6.5} fill={t.pop} {...EDGE} />
+      <Path d="M36 81h12M54 84h9" {...PEN} stroke={t.far} strokeWidth={2} />
+    </>
+  ),
+  cave: (t) => (
+    <>
+      <Hills t={t} />
+      <Path d="M6 80L17 46L33 26L58 20L80 38L94 80z" fill={t.light} {...EDGE} />
+      <Path d="M33 26L38 40L28 52M58 20L62 32M80 38L72 50" {...PEN} stroke={t.far} strokeWidth={3} />
+      <Land t={t} />
+      <Path d="M31 78V62a19 20 0 0 1 38 0V78z" fill={INK} />
+      <Circle cx={43} cy={62} r={3.4} fill={WHITE} />
+      <Circle cx={56} cy={62} r={3.4} fill={WHITE} />
+    </>
+  ),
+  tower: (t) => (
+    <>
+      <Hills t={t} />
+      <Land t={t} />
+      <Path d="M36 78L41 36H59L64 78z" fill={t.light} {...EDGE} />
+      <Path d="M38.5 60L60.5 48L62 58L37.2 71z" fill={t.far} />
+      <Path d="M36 78L41 36H59L64 78z" {...EDGE} fill="none" />
+      <Path d="M35 37V24h6v5h6v-5h6v5h6v-5h6v13z" fill={WHITE} {...EDGE} />
+      <Path d="M46 78V70a4 4 0 0 1 8 0V78zM47.5 45h5v7h-5z" fill={INK} />
+    </>
+  ),
+  ship: (t) => (
+    <>
+      <Path d="M-5 68V62Q14 56 28 68zM105 68V60Q88 58 78 68z" fill={t.far} />
+      <Path d="M48 62V16" {...EDGE} strokeWidth={4} />
+      <Path d="M51 18Q84 34 82 60H51z" fill={WHITE} {...EDGE} />
+      <Path d="M45 28Q24 42 22 60H45z" fill={t.pop} {...EDGE} />
+      <Path d="M12 60H90L78 80H26z" fill={t.deep} {...EDGE} />
+      <Path d="M22 67H82" stroke={t.light} strokeWidth={2.6} />
+      <G transform="translate(0 8)">
+        <Sea t={t} />
+      </G>
+    </>
+  ),
+  temple: (t) => (
+    <>
+      <Hills t={t} />
+      <Land t={t} />
+      <Rect x={26} y={43} width={48} height={27} fill={t.deep} />
+      <Path d="M27 43h7v27h-7zM39.5 43h7v27h-7zM53.5 43h7v27h-7zM66 43h7v27h-7z" fill={WHITE} {...EDGE} strokeWidth={2.2} />
+      <Path d="M20 43L50 22L80 43z" fill={t.light} {...EDGE} />
+      <Circle cx={50} cy={35} r={3.5} fill={INK} />
+      <Path d="M18 78h64v-4.5h-64zM23 73.5h54V69H23z" fill={t.light} {...EDGE} strokeWidth={2.2} />
+    </>
+  ),
+  forest: (t) => (
+    <>
+      <Hills t={t} />
+      <Land t={t} />
+      <Path d="M20 80V70M80 80V70M50 84V72" {...EDGE} strokeWidth={6} />
+      <Path d="M20 34L34 56H28L38 74H2L12 56H6zM80 30L94 54H88L98 74H62L72 54H66z" fill={t.far} {...EDGE} />
+      <Path d="M50 16L66 40H59L72 62H64L74 80H26L36 62H28L41 40H34z" fill={t.light} {...EDGE} />
+    </>
+  ),
+};
+
+const QUEST_EXTRAS: Record<QuestExtra, (t: Tone) => ReactNode> = {
+  keyhole: (t) => (
+    <>
+      <Circle cx={82} cy={78} r={10.5} fill={t.pop} {...EDGE} />
+      <Path d="M82 72a3.7 3.7 0 0 0-2 6.7L78.5 84h7L84 78.7A3.7 3.7 0 0 0 82 72z" fill={INK} />
+    </>
+  ),
+  chest: (t) => (
+    <>
+      <Path d="M68 74a11 8 0 0 1 22 0z" fill={t.pop} {...EDGE} strokeWidth={2.4} />
+      <Rect x={68} y={74} width={22} height={12} fill={t.far} {...EDGE} strokeWidth={2.4} />
+      <Rect x={76.5} y={71.5} width={5} height={7} rx={1} fill={INK} />
+    </>
+  ),
+  shield: (t) => (
+    <>
+      <Path d="M71 66h20v9q0 9-10 13q-10-4-10-13z" fill={t.pop} {...EDGE} />
+      <Path d={starPath(81, 76, 6)} fill={INK} />
+    </>
+  ),
+  walker: (t) => (
+    <>
+      <Path d="M88 88V66" {...EDGE} strokeWidth={2.4} />
+      <Path d="M72 88L75 73q4-4 8 0l3 15z" fill={t.pop} {...EDGE} strokeWidth={2.4} />
+      <Circle cx={79} cy={67} r={4.8} fill={t.light} {...EDGE} strokeWidth={2.4} />
+    </>
+  ),
+  trail: (t) => (
+    <>
+      <Path d="M12 90Q28 80 44 85T74 82" {...PEN} stroke={t.pop} strokeWidth={3.2} strokeDasharray="5 6" />
+      <Path d="M80 76l8 8M88 76l-8 8" {...PEN} stroke={INK} strokeWidth={7} />
+      <Path d="M80 76l8 8M88 76l-8 8" {...PEN} stroke={t.pop} strokeWidth={3.4} />
+    </>
+  ),
+  steps: (t) => (
+    <G fill={t.pop} stroke={INK} strokeWidth={1.4}>
+      <Ellipse cx={66} cy={81} rx={3} ry={1.8} />
+      <Ellipse cx={74} cy={84.5} rx={3.4} ry={2} />
+      <Ellipse cx={80} cy={80} rx={3.4} ry={2} />
+      <Ellipse cx={89} cy={83.5} rx={3.8} ry={2.2} />
+    </G>
+  ),
+  gate: (t) => (
+    <>
+      <Path d="M-5-5H105V105H-5zM13 105V46a37 34 0 0 1 74 0V105z" fillRule="evenodd" fill={t.deep} {...EDGE} strokeWidth={3} />
+      <Path d="M7 34l4-8M93 34l-4-8M5 56h6M95 56h-6M5 76h6M95 76h-6" {...PEN} stroke={t.far} strokeWidth={2.4} />
+    </>
+  ),
+  sparks: (t) => (
+    <Path
+      d={`${starPath(16, 24, 9, 4, 0.3)}${starPath(86, 20, 7, 4, 0.3)}${starPath(88, 52, 6, 4, 0.3)}`}
+      fill={t.pop}
+      stroke={INK}
+      strokeWidth={2}
+      strokeLinejoin="round"
+    />
+  ),
+};
+
+function QuestScene({ view, extra, shift, flip, tone: t }: { view: QuestView; extra: QuestExtra; shift: number; flip: boolean; tone: Tone }) {
+  return (
+    <>
+      <Rect width={100} height={100} fill={t.sky} />
+      {extra !== 'sparks' && <Circle cx={shift > 0 ? 88 : 12} cy={22} r={8} fill={t.pop} />}
+      {QUEST_VIEWS[view](t)}
+      <G transform={flip && extra !== 'gate' ? 'translate(100 0) scale(-1 1)' : undefined}>{QUEST_EXTRAS[extra](t)}</G>
+    </>
+  );
+}
+
+// ----- ألغاز -----
+
+/** مكعب بزاوية: s نص عرضه. */
+function Cube({ x, y, s, t }: { x: number; y: number; s: number; t: Tone }) {
+  const h = s * 0.55;
+  return (
+    <>
+      <Path d={`M${x} ${y - h}L${x + s} ${y}L${x} ${y + h}L${x - s} ${y}z`} fill={t.light} {...EDGE} />
+      <Path d={`M${x - s} ${y}L${x} ${y + h}V${y + h + s}L${x - s} ${y + s}z`} fill={t.ground} {...EDGE} />
+      <Path d={`M${x + s} ${y}L${x} ${y + h}V${y + h + s}L${x + s} ${y + s}z`} fill={t.deep} {...EDGE} />
+    </>
+  );
+}
+
+const PIECE =
+  'M3 8.6c0-.7.5-1.2 1.2-1.2h3.6c.5 0 .7-.5.5-.9a2.9 2.9 0 1 1 5.2 0c-.2.4 0 .9.5.9h3c.7 0 1.2.5 1.2 1.2v2.8c0 .5.5.7.9.5a2.9 2.9 0 1 1 0 5.2c-.4-.2-.9 0-.9.5v2.6c0 .7-.5 1.2-1.2 1.2H4.2c-.7 0-1.2-.5-1.2-1.2z';
+
+const Door = ({ x, fill, open = false }: { x: number; fill: string; open?: boolean }) => (
+  <>
+    <Path d={`M${x} 76V40a10 12 0 0 1 20 0V76z`} fill={open ? INK : fill} {...EDGE} />
+    {open ? <Path d={`M${x} 76V32L${x + 9} 40V82z`} fill={fill} {...EDGE} strokeWidth={2.2} /> : <Circle cx={x + 15} cy={57} r={1.8} fill={INK} />}
+  </>
+);
+
+const PUZZLE_VIEWS: Record<PuzzleView, (t: Tone) => ReactNode> = {
+  piece: (t) => (
+    <>
+      <G transform="translate(12 10) scale(3.3)">
+        <Path d={PIECE} fill={t.light} stroke={INK} strokeWidth={0.9} strokeLinejoin="round" />
+      </G>
+    </>
+  ),
+  maze: (t) => (
+    <>
+      <Rect x={20} y={20} width={60} height={60} rx={3} fill={t.light} {...EDGE} strokeWidth={4} />
+      <Path d="M35 20V50H50M50 35H65V50M80 65H65M35 80V65H50V80M20 65H22M65 35V20" {...PEN} stroke={INK} strokeWidth={4} />
+      <Circle cx={27.5} cy={28} r={4} fill={t.ground} stroke={INK} strokeWidth={1.6} />
+      <Path d={starPath(72.5, 73, 5)} fill={t.ground} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" />
+    </>
+  ),
+  cubes: (t) => (
+    <>
+      <Cube x={32} y={52} s={17} t={t} />
+      <Cube x={68} y={52} s={17} t={t} />
+      <Cube x={50} y={27} s={17} t={t} />
+    </>
+  ),
+  key: (t) => (
+    <G transform="rotate(-32 50 50)">
+      <Tube d="M44 50H86M72 50V61M82 50V59" color={t.light} w={6} />
+      <Circle cx={29} cy={50} r={14} fill="none" stroke={INK} strokeWidth={12} />
+      <Circle cx={29} cy={50} r={14} fill="none" stroke={t.light} strokeWidth={7} />
+    </G>
+  ),
+  box: (t) => (
+    <>
+      <Path d="M20 46L50 58V84L20 72z" fill={t.ground} {...EDGE} />
+      <Path d="M80 46L50 58V84L80 72z" fill={t.light} {...EDGE} />
+      <Path d="M20 46L50 34L80 46L50 58z" fill={INK} {...EDGE} />
+      <Path d="M20 46L8 36L38 25L50 34zM80 46L92 36L62 25L50 34z" fill={t.pop} {...EDGE} />
+      <Path d={starPath(50, 24, 9)} fill={t.light} {...EDGE} strokeWidth={2.2} />
+    </>
+  ),
+  rings: (t) => (
+    <>
+      {([[35, 40, t.light], [65, 40, t.ground], [50, 63, t.pop]] as const).map(([x, y, c]) => (
+        <G key={x}>
+          <Circle cx={x} cy={y} r={18} fill="none" stroke={INK} strokeWidth={11} />
+          <Circle cx={x} cy={y} r={18} fill="none" stroke={c} strokeWidth={6} />
+        </G>
+      ))}
+    </>
+  ),
+  sort: (t) => (
+    <>
+      <Rect x={18} y={18} width={64} height={64} rx={5} fill={t.deep} {...EDGE} />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+        // الخانة الفاضية تحت على اليسار، والقطعة اللي جنبها تنزلق لها
+        const x = 22 + (2 - (i % 3)) * 19 - (i === 7 ? 9 : 0);
+        const y = 22 + Math.floor(i / 3) * 19;
+        return <Rect key={i} x={x} y={y} width={17} height={17} rx={3} fill={i % 2 ? t.light : t.ground} stroke={INK} strokeWidth={2} />;
+      })}
+    </>
+  ),
+  threads: (t) => (
+    <>
+      <Tube d="M20 28C44 20 40 78 80 70" color={t.ground} w={4.5} />
+      <Tube d="M20 72C50 82 46 20 80 30" color={t.light} w={4.5} />
+      <Tube d="M20 50C38 50 60 52 80 50" color={t.pop} w={4.5} />
+      <G fill={INK}>
+        {[28, 50, 72].map((y) => (
+          <Circle key={y} cx={19} cy={y} r={6.5} />
+        ))}
+        {[30, 50, 70].map((y) => (
+          <Circle key={y} cx={81} cy={y} r={6.5} />
+        ))}
+      </G>
+    </>
+  ),
+  doors: (t) => (
+    <>
+      <Rect y={76} width={100} height={26} fill={t.deep} />
+      <Door x={12} fill={t.light} />
+      <Door x={40} fill={t.pop} open />
+      <Door x={68} fill={t.ground} />
+    </>
+  ),
+};
+
+/** لون الأرقام والحروف فوق المربعات: فاتح على الدرجة الغامقة، وغامق على الباقي. */
+const markOn = (t: Tone) => (t === COVER_TONES.puzzle[1] ? t.light : t.deep);
+
+/** أربع أماكن حول اللغز. */
+const CORNERS = [[13, 23], [87, 21], [13, 79], [87, 80]] as const;
+
+const PUZZLE_EXTRAS: Record<PuzzleExtra, (t: Tone, n: number) => ReactNode> = {
+  none: () => null,
+  mirror: (t) => (
+    <>
+      <Path d="M50 0V100" stroke={t.deep} strokeWidth={2} strokeDasharray="4 4" />
+      {CORNERS.map(([x, y]) => (
+        <Path key={`${x}-${y}`} d={`M${x} ${y - 10}L${x + 6.5} ${y}L${x} ${y + 10}L${x - 6.5} ${y}zM${x - 2} ${y + 2}L${x + 2} ${y - 4}`} fill={t.light} {...EDGE} strokeWidth={2} />
+      ))}
+    </>
+  ),
+  dots: (t) => (
+    <>
+      {CORNERS.map(([x, y], i) => (
+        <Circle key={`${x}-${y}`} cx={x} cy={y} r={7.5} fill={[t.light, t.deep, t.ground, t.pop][i]} {...EDGE} strokeWidth={2} />
+      ))}
+    </>
+  ),
+  digits: (t, n) => (
+    <>
+      {CORNERS.map(([x, y], i) => (
+        <SvgText key={`${x}-${y}`} x={x} y={y + 8} fontSize={24} fontFamily={FONTS.display} textAnchor="middle" fill={markOn(t)}>
+          {(n + i * 3) % 10}
+        </SvgText>
+      ))}
+    </>
+  ),
+  letters: (t, n) => (
+    <>
+      {CORNERS.map(([x, y], i) => (
+        <SvgText key={`${x}-${y}`} x={x} y={y + 6} fontSize={22} fontFamily={FONTS.display} textAnchor="middle" fill={markOn(t)}>
+          {'سصقعطوهـم'[(n + i * 2) % 7]}
+        </SvgText>
+      ))}
+    </>
+  ),
+  shadow: () => null, // ينرسم ورا اللغز نفسه
+  stars: (t) => (
+    <Path d={CORNERS.map(([x, y], i) => starPath(x, y, i % 2 ? 7 : 9)).join('')} fill={t.light} {...EDGE} strokeWidth={2} />
+  ),
+  clocks: (t) => (
+    <>
+      {CORNERS.filter((_, i) => i === 1 || i === 2).map(([x, y]) => (
+        <G key={x}>
+          <Circle cx={x} cy={y} r={10} fill={t.light} {...EDGE} />
+          <Path d={`M${x} ${y - 6}V${y}L${x + 4.5} ${y + 2.5}`} {...PEN} stroke={INK} strokeWidth={2.4} />
+        </G>
+      ))}
+    </>
+  ),
+  glass: (t) => (
+    <Path d="M0 0H26L4 34zM100 6V40L78 18zM0 100V70L22 92zM100 100H70L94 76z" fill={t.light} {...EDGE} strokeWidth={2} />
+  ),
+};
+
+/** مربعات خفيفة ورا اللغز: علامة النوع من بعيد. */
+const CHECKS = (() => {
+  let d = '';
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if ((r + c) % 2 === 0) d += `M${c * 20} ${r * 20}h20v20h-20z`;
+  return d;
+})();
+
+function PuzzleScene({ view, extra, number, flip, tone: t }: { view: PuzzleView; extra: PuzzleExtra; number: number; flip: boolean; tone: Tone }) {
+  return (
+    <>
+      <Rect width={100} height={100} fill={t.sky} />
+      <Path d={CHECKS} fill={t.far} />
+      {PUZZLE_EXTRAS[extra](t, number)}
+      <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>
+        {extra === 'shadow' && (
+          <G opacity={0.35} transform="translate(9 9)">
+            {PUZZLE_VIEWS[view]({ ...t, light: t.deep, ground: t.deep, pop: t.deep })}
+          </G>
+        )}
+        {PUZZLE_VIEWS[view](t)}
+      </G>
+    </>
+  );
+}
+
+function Scene({ spec }: { spec: CoverSpec }) {
+  const tone = COVER_TONES[spec.genre][spec.tone];
+  if (spec.genre === 'racing') return <RaceScene {...spec} tone={tone} />;
+  if (spec.genre === 'adventure') return <QuestScene {...spec} tone={tone} />;
+  return <PuzzleScene {...spec} tone={tone} />;
+}
+
+interface Props {
+  genre: Genre;
+  /** بدون اسم = غلاف النوع العام (وضع الاختيار). */
+  name?: string;
+  year?: number;
+  width: number;
+  height: number;
+}
+
+export const CoverScene = memo(function CoverScene({ genre, name, year, width, height }: Props) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" pointerEvents="none">
+      <Scene spec={coverSpec(genre, name, year)} />
+    </Svg>
+  );
+});
