@@ -6,7 +6,8 @@ import { AwayDesk, Desk, EmptyDesk, workDeskHeight } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover } from './GameCover';
 import { ShopTop } from './icons';
-import { pipLayout, Pips, type PipLayout } from './Pips';
+import { pipLayout, type PipLayout } from './pipLayout';
+import { Pips } from './Pips';
 import { RiskTag } from './Risk';
 import { Backdrop, YearPage } from './ShopParts';
 import { deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
@@ -38,6 +39,8 @@ const COMPACT_PLANK_H = 23;
 const HEADROOM = 7;
 const SIDE = 10;
 const COVER_MAX = 112;
+/** نفس حد الأرفف (Shelf): الجوال بالعرض ما يترك للصف مكان، والمقاس السالب يرمي أخطاء. */
+const COVER_MIN = 24;
 /** المقفل شريط رفيع إذا الأرفف كلها كاملة ما تترك للواحد هذا الارتفاع: المكان للي يقدر يختاره. */
 const STRIP_BELOW = 88;
 const STRIP_H = 26;
@@ -60,7 +63,7 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
   const compact = height < COMPACT_ROW;
   const plankH = compact ? COMPACT_PLANK_H : PLANK_H;
   const roomH = height - plankH - HEADROOM;
-  const coverW = Math.floor(Math.min(COVER_MAX, roomH / COVER_ASPECT));
+  const coverW = Math.max(COVER_MIN, Math.floor(Math.min(COVER_MAX, roomH / COVER_ASPECT)));
   const tall = height >= 128;
   const nameH = compact ? 0 : tall ? 36 : Math.min(28, height * 0.27);
   const layout = pipLayout(cover.tasks, width - coverW - SIDE * 2 - 14, coverHeight(coverW) - nameH);

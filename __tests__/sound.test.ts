@@ -264,6 +264,38 @@ describe('الكتم والخلفية', () => {
     expect(r.take()).toEqual(['awake false', 'awake false', 'awake false']);
   });
 
+  it.each<[SoundEvent, Scene['era'], string]>([['era', 'pixel', 'music-full'], ['era-2001', 'music', 'music-full-2001']])('لافتة %s نزلت والصفحة منخفية: صوتها يطلع مع الرجوع مرة وحدة، وأغنيتها على موعدها بعده (ص-4)', (event, era, song) => {
+    const r = rig();
+    r.mixer.scene(scene('shop', era));
+    r.mixer.setHidden(true);
+    r.take();
+    r.mixer.play(event);
+    expect(r.take()).toEqual([`music ${song} ${ERA_MUSIC_AT}`]);
+    r.wait(5000);
+    r.mixer.setHidden(false);
+    expect(r.take()).toEqual(['awake true', event]);
+    r.mixer.setHidden(true);
+    r.mixer.setHidden(false);
+    expect(r.take()).toEqual(['awake false', 'awake true']);
+  });
+
+  it('اللافتة المنخفية ما يطلع صوتها إذا كان مكتوم، ولا إذا راح من الدكّان', () => {
+    const muted = rig();
+    muted.mixer.scene(scene('shop', 'music'));
+    muted.mixer.setMuted(true);
+    muted.mixer.setHidden(true);
+    muted.mixer.play('era-2001');
+    muted.mixer.setHidden(false);
+    expect(muted.take()).not.toContain('era-2001');
+    const gone = rig();
+    gone.mixer.scene(scene('shop', 'music'));
+    gone.mixer.setHidden(true);
+    gone.mixer.play('era-2001');
+    gone.mixer.scene(scene('choose', 'depth'));
+    gone.mixer.setHidden(false);
+    expect(gone.take()).not.toContain('era-2001');
+  });
+
   it('عداد المبيعات ينقطع لما اللاعب يختصره، وغيره يكمّل', () => {
     const r = rig();
     r.mixer.play('sales');

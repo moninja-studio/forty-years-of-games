@@ -167,6 +167,8 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
   let track: Track | null = null;
   let muted = store.load();
   let hidden = false;
+  /** لافتة عصر نزلت والصفحة منخفية: أغنيتها تنتظر الرجوع (وقت الصوت واقف)، فصوتها يطلع معها مو يضيع (QA.md، ص-4). */
+  let missed: SoundEvent | null = null;
 
   const applyMusic = (delay = 0) => {
     const want = scene && !muted ? musicFor(scene, twist) : { track: null, level: 0 };
@@ -186,6 +188,16 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
       return false;
     });
   };
+  const start = (event: SoundEvent, file: string) => {
+    const t = now();
+    const place = admit(live, event, t);
+    const voice = place && out.play(file);
+    if (!place || !voice) return;
+    place.drop?.voice.stop();
+    live = live.filter((v) => v.end > t && v !== place.drop);
+    live.push({ event, start: t, end: t + SOUNDS[event].seconds * 1000, voice });
+    if (DUCKS.has(event)) out.duck(SOUNDS[event].seconds);
+  };
   if (muted) out.awake(false);
 
   return {
@@ -193,21 +205,10 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
 
     play(event: SoundEvent, step?: number): void {
       const file = picker.next(event, step); // اللحن يمشي حتى لو مكتوم
-      if (!muted && !hidden) {
-        const t = now();
-        const place = admit(live, event, t);
-        if (place) {
-          const voice = out.play(file);
-          if (voice) {
-            place.drop?.voice.stop();
-            live = live.filter((v) => v.end > t && v !== place.drop);
-            live.push({ event, start: t, end: t + SOUNDS[event].seconds * 1000, voice });
-            if (DUCKS.has(event)) out.duck(SOUNDS[event].seconds);
-          }
-        }
-      }
+      if (!muted && !hidden) start(event, file);
       // أصوات تغيّر الموسيقى
       const entering = ENTRANCE[event];
+      if (entering && hidden) missed = event;
       if (entering) change({ entered: entering }, ERA_MUSIC_AT);
       else if (event === 'broke' || event === 'shutter') change({ silent: true });
       else if (event === 'win-legend' || event === 'win-success' || event === 'win-survived') change({ outro: true }, SOUNDS[event].seconds);
@@ -222,6 +223,7 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
       picker.tune(ERA_SOUND[next.era].song, next.first && next.screen === 'choose');
       if (scene?.screen === 'over' && next.screen !== 'over') cut((e) => FINALE.has(e));
       scene = next;
+      missed = null;
       twist = {};
       applyMusic();
     },
@@ -252,6 +254,9 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
       if (on === hidden) return;
       hidden = on;
       out.awake(!hidden && !muted);
+      if (hidden || !missed) return;
+      if (!muted) start(missed, picker.next(missed));
+      missed = null;
     },
 
     subscribe(fn: () => void): () => void {
