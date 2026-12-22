@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { STUDIO } from '../data/balance';
-import { assign, createProject, step, type AssignResult, type Project } from '../engine/project';
+import { assign, step, type AssignResult, type Project } from '../engine/project';
 
 /** إذا تأخر إطار أكثر من هذا (التطبيق راح للخلفية مثلاً) ما نقفز بالوقت: كأنه توقف. */
 const MAX_FRAME_SECONDS = 0.1;
@@ -14,7 +14,6 @@ const TICK_SECONDS = 1 / STUDIO.TICKS_PER_SECOND;
 type Listener = () => void;
 
 export class ProjectRunner {
-  readonly project: Project;
   /** يزيد مع كل حدث يغيّر الشاشة. */
   version = 0;
   /** كسر الخطوة الحالية (0..1) عشان الحلقات تتحرك بنعومة بين الخطوات. */
@@ -26,9 +25,7 @@ export class ProjectRunner {
   private readonly onEvent = new Set<Listener>();
   private readonly onFrame = new Set<Listener>();
 
-  constructor(seed: number) {
-    this.project = createProject(seed);
-  }
+  constructor(readonly project: Project) {}
 
   start(): void {
     if (this.raf !== null || this.project.review) return;

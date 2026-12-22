@@ -1,72 +1,116 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { chooseGenre, createRun, nextProject, seatsOf, settle, type Run, type Seat } from '../engine/run';
+import { ChooseScreen, type Pick } from './ChooseScreen';
 import { MakeScreen } from './MakeScreen';
+import { OverScreen } from './OverScreen';
 import { ReviewScreen } from './ReviewScreen';
 import { ProjectRunner } from './runner';
+import { ShopScreen } from './ShopScreen';
+import type { Rect } from './stage';
 import { COLORS } from './theme';
 
 /** وقفة قصيرة بعد آخر مهمة أو آخر ثانية قبل التقييم. */
 const OVER_PAUSE_MS = 700;
 
-interface Game {
-  n: number;
+/** مشروع شغّال على الشاشة: من لمسة الغلاف لين الخروج من التقييم. */
+interface Making {
   runner: ProjectRunner;
+  seats: Seat[];
+  pick: Pick;
+  /** ترتيب وصول المهام للشريط. */
   order: number[];
 }
 
-function newGame(n: number, seed: number): Game {
-  return { n, runner: new ProjectRunner(seed), order: [] };
-}
+type Screen = 'choose' | 'make' | 'review' | 'shop' | 'over';
 
-/** المرحلة 1: مشروع واحد ← التقييم ← «مرة ثانية». */
+/** الجولة: اختيار ← صناعة ← تقييم وحساب ← الدكّان ← اختيار ... ← النهاية. المنطق كله في run.ts. */
 export function StudioGame() {
   const firstSeed = useRef((Date.now() % 2147483647) | 0).current;
-  const [game, setGame] = useState(() => newGame(1, firstSeed));
-  const [phase, setPhase] = useState<'make' | 'review'>('make');
+  const [run, setRun] = useState<Run>(() => createRun(firstSeed));
+  const [screen, setScreen] = useState<Screen>('choose');
+  const [making, setMaking] = useState<Making | null>(null);
+  const [flyFrom, setFlyFrom] = useState<Rect | null>(null);
   const hintNeeded = useRef(true); // اليد المتحركة في أول لعبة بس
+
+  const onPick = useCallback(
+    (pick: Pick) => {
+      const seats = seatsOf(run);
+      if (chooseGenre(run, pick.genre) !== 'ok') return;
+      setMaking({ runner: new ProjectRunner(run.current!.project), seats, pick, order: [] });
+      setScreen('make');
+    },
+    [run],
+  );
 
   const onFirstAssign = useCallback(() => {
     hintNeeded.current = false;
   }, []);
 
-  const [overAt, setOverAt] = useState<number | null>(null);
-  const onOver = useCallback(() => setOverAt(game.n), [game.n]);
+  const [finished, setFinished] = useState<Making | null>(null);
+  const onOver = useCallback(() => setFinished(making), [making]);
   useEffect(() => {
-    if (overAt !== game.n) return;
-    const t = setTimeout(() => setPhase('review'), OVER_PAUSE_MS);
+    if (!finished) return;
+    const t = setTimeout(() => {
+      settle(run);
+      setFinished(null);
+      setScreen('review');
+    }, OVER_PAUSE_MS);
     return () => clearTimeout(t);
-  }, [overAt, game.n]);
+  }, [finished, run]);
 
-  const again = useCallback(() => {
-    setGame((g) => newGame(g.n + 1, firstSeed + g.n));
-    setPhase('make');
-  }, [firstSeed]);
+  const leaveReview = useCallback(
+    (cover: Rect | null) => {
+      setFlyFrom(cover);
+      setMaking(null);
+      setScreen(run.outcome ? 'over' : 'shop');
+    },
+    [run],
+  );
+
+  const onNextProject = useCallback(() => {
+    if (nextProject(run)) setScreen('choose');
+  }, [run]);
+
+  const onNewRun = useCallback(() => {
+    setRun((r) => createRun(r.seed + 1));
+    setScreen('choose');
+  }, []);
 
   return (
     <View style={[styles.root, WEB_NO_GESTURES]}>
+      {screen === 'choose' && <ChooseScreen key={`${run.seed}-${run.index}`} run={run} onPick={onPick} />}
       {/*
         شاشة الصناعة تبقى تحت التقييم ما تنشال: لو إصبع اللاعب كان على الشاشة لحظة
         النهاية، المتصفح يرسل «رفع الإصبع» للعنصر اللي لمسه، ولو انشال العنصر تضيع
         الرفعة وأول لمسة على ورقة ناقد ما تنحسب.
       */}
-      <MakeScreen
-        key={game.n}
-        runner={game.runner}
-        order={game.order}
-        showHint={hintNeeded.current}
-        onFirstAssign={onFirstAssign}
-        onOver={onOver}
-      />
-      {phase === 'review' && (
+      {making && (
+        <MakeScreen
+          runner={making.runner}
+          seats={making.seats}
+          pick={making.pick}
+          order={making.order}
+          showHint={hintNeeded.current}
+          onFirstAssign={onFirstAssign}
+          onOver={onOver}
+        />
+      )}
+      {making && screen === 'review' && (
         <View style={StyleSheet.absoluteFill}>
           <ReviewScreen
-            key={game.n}
-            project={game.runner.project}
-            done={game.order.map((id) => game.runner.project.tasks[id])}
-            onAgain={again}
+            project={making.runner.project}
+            genre={run.current!.genre}
+            name={run.current!.name}
+            done={making.order.map((id) => making.runner.project.tasks[id])}
+            settlement={run.settlement!}
+            last={run.outcome !== null}
+            onNext={leaveReview}
           />
         </View>
       )}
+      {screen === 'shop' && <ShopScreen run={run} flyFrom={flyFrom} onNext={onNextProject} />}
+      {screen === 'over' && <OverScreen run={run} flyFrom={flyFrom} onNewRun={onNewRun} />}
     </View>
   );
 }

@@ -1,17 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
+import type { Genre, Settlement } from '../engine/run';
+import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { feel } from './feel';
-import { Box } from './GameBox';
-import { Awning } from './icons';
-import { AWNING_H, COLORS, FONTS, HARD_SHADOW, LINE, MIN_TOUCH, MOTION, PALETTE, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { GameCover } from './GameCover';
+import { ShopAwning } from './icons';
+import { countNumber, signed } from './numbers';
+import type { Rect } from './stage';
+import { AWNING_H, COLORS, FONTS, GENRE_NAME, HARD_SHADOW, LINE, MIN_TOUCH, MOTION, PALETTE, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 interface Props {
   project: Project;
+  genre: Genre;
+  name: string;
   done: readonly Task[];
-  onAgain(): void;
+  settlement: Settlement;
+  /** آخر مشروع في الجولة أو إفلاس: الزر يودّي للنهاية بدل الدكّان. */
+  last: boolean;
+  /** cover = مكان الغلاف على الشاشة، منه يطير للرف. */
+  onNext(cover: Rect | null): void;
 }
+
+/** خطوات الشاشة بعد قلب الأوراق: المبيعات تنزل، وبعدها الرواتب تنخصم، وبعدها الزر. */
+type Step = 'cards' | 'sales' | 'salaries' | 'done';
 
 /** ورقة ناقد (جريدة في 1985): مقلوبة تتمايل «المسني»، تلمسها فتنقلب وتبان درجته من 10. */
 function CriticCard({ index, score, width, onFlip }: { index: number; score: number; width: number; onFlip(i: number): void }) {
@@ -148,70 +161,92 @@ function Confetti({ t }: { t: Animated.Value }) {
   );
 }
 
-export function ReviewScreen({ project, done, onAgain }: Props) {
+/** خانة في الحساب: عنوان ورقم. مكانها محجوز وتطلع لما يجي دورها. */
+function LedgerItem({ label, value, shown = true, big = false, testID }: { label: string; value: string; shown?: boolean; big?: boolean; testID: string }) {
+  return (
+    <View style={[styles.ledgerItem, big && styles.ledgerBig, { opacity: shown ? 1 : 0 }]}>
+      <Text style={styles.ledgerLabel}>{label}</Text>
+      <Text testID={testID} style={styles.ledgerValue}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+export function ReviewScreen({ project, genre, name, done, settlement, last, onNext }: Props) {
   const review = project.review!;
   const { width, height } = useWindowDimensions();
   const W = Math.min(width, 480);
   const pad = W < 360 ? 12 : 16;
   const cardW = Math.floor((W - 2 * pad - 2 * 12) / 3);
-  const boxSize = Math.round(Math.min(W * 0.38, height * 0.2, 160));
+  const coverSize = Math.round(Math.min(W * 0.38, height * 0.2, 160));
   const small = height < 640;
 
   const [flipped, setFlipped] = useState<boolean[]>(() => review.critics.map(() => false));
   const allOpen = flipped.every(Boolean);
+  const [step, setStep] = useState<Step>('cards');
   const [sales, setSales] = useState(0);
-  const [salesDone, setSalesDone] = useState(false);
+  const [salaries, setSalaries] = useState(0);
+  const cash = settlement.cashBefore + sales - salaries;
 
-  // عداد المبيعات يركض بعد ما تنقلب كل الأوراق
   useEffect(() => {
-    if (!allOpen) return;
-    let raf = 0;
-    const start = Date.now();
-    const tick = () => {
-      const k = Math.min(1, (Date.now() - start) / MOTION.salesCount);
-      const eased = 1 - (1 - k) * (1 - k);
-      setSales(Math.round(review.sales * eased));
-      if (k < 1) raf = requestAnimationFrame(tick);
-      else setSalesDone(true);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [allOpen, review.sales]);
+    if (allOpen) setStep('sales');
+  }, [allOpen]);
 
-  // نهاية العداد: نبضة للرقم، وإذا ضربة: ختم ينضرب على الشريط + قصاصات + هزة
-  const salesPop = useRef(new Animated.Value(1)).current;
   const stamp = useRef(new Animated.Value(0)).current;
   const burst = useRef(new Animated.Value(0)).current;
   const quake = useRef(new Animated.Value(0)).current;
   const button = useRef(new Animated.Value(0)).current;
+
+  // المبيعات تدخل الرصيد. وإذا ضربة: ختم ينضرب على الغلاف + قصاصات + هزة، وبعدها الرواتب
   useEffect(() => {
-    if (!salesDone) return;
-    salesPop.setValue(1.18);
-    Animated.spring(salesPop, { toValue: 1, speed: 16, bounciness: 12, useNativeDriver: USE_NATIVE_DRIVER }).start();
-    const showButton = Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER });
-    if (!review.hit) {
-      showButton.start();
-      return;
-    }
-    const step = (to: number) => Animated.timing(quake, { toValue: to, duration: 45, useNativeDriver: USE_NATIVE_DRIVER });
-    Animated.sequence([
-      Animated.delay(150),
-      Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }),
-    ]).start(() => {
-      feel.hit();
-      Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-      Animated.sequence([step(7), step(-6), step(4), step(-2), step(0)]).start();
-      showButton.start();
+    if (step !== 'sales') return;
+    return countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
+      if (!review.hit) {
+        setStep('salaries');
+        return;
+      }
+      const shift = (to: number) => Animated.timing(quake, { toValue: to, duration: 45, useNativeDriver: USE_NATIVE_DRIVER });
+      Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start(() => {
+        feel.hit();
+        Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
+        Animated.sequence([shift(7), shift(-6), shift(4), shift(-2), shift(0)]).start(() => setStep('salaries'));
+      });
     });
-  }, [salesDone, review.hit, salesPop, stamp, burst, quake, button]);
+  }, [step, settlement.sales, review.hit, stamp, burst, quake]);
+
+  // الرواتب تنخصم من الرصيد
+  useEffect(() => {
+    if (step !== 'salaries') return;
+    let stop = () => {};
+    const t = setTimeout(() => {
+      stop = countNumber(0, settlement.salaries, MOTION.salariesCount, setSalaries, () => {
+        if (settlement.cashAfter < 0) feel.reject();
+        setStep('done');
+      });
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      stop();
+    };
+  }, [step, settlement.salaries, settlement.cashAfter]);
+
+  const over = step === 'done';
+  useEffect(() => {
+    if (over) Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [over, button]);
 
   const onFlip = (i: number) => setFlipped((f) => f.map((v, j) => (j === i ? true : v)));
 
+  const coverRef = useRef<HostInstance>(null);
+  const next = () => {
+    if (!coverRef.current) onNext(null);
+    else coverRef.current.measureInWindow((x, y, w, h) => onNext({ x, y, w, h }));
+  };
+
   return (
-    <View style={styles.root}>
-      <View style={styles.awning}>
-        <Awning width={width} height={AWNING_H} />
-      </View>
+    <View style={styles.root} testID="review">
+      <ShopAwning />
       <Animated.View
         style={[
           styles.column,
@@ -219,13 +254,19 @@ export function ReviewScreen({ project, done, onAgain }: Props) {
           { transform: [{ translateX: quake }] },
         ]}
       >
-        <View style={[styles.top, { height: boxSize + (small ? 8 : 16) }]}>
-          <Box done={done} total={project.tasks.length} size={boxSize} stagger />
+        <View style={styles.top}>
+          <View ref={coverRef} style={{ width: coverSize, height: coverSize }}>
+            <GameCover genre={genre} size={coverSize} work={{ done, total: project.tasks.length }} />
+          </View>
+          <Text testID="game-name" style={styles.gameName} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={styles.gameGenre}>{GENRE_NAME[genre]}</Text>
           {review.hit && (
-            <View style={styles.stampWrap}>
+            <View style={[styles.stampWrap, { height: coverSize }]}>
               <Confetti t={burst} />
               <Animated.View
-                testID={salesDone ? 'hit' : undefined}
+                testID={step === 'salaries' || over ? 'hit' : undefined}
                 style={[
                   styles.stamp,
                   {
@@ -249,32 +290,22 @@ export function ReviewScreen({ project, done, onAgain }: Props) {
           ))}
         </View>
 
-        <View style={[styles.bottom, { gap: small ? 10 : 20 }]}>
-          <View style={[styles.salesBox, { opacity: allOpen ? 1 : 0 }]} testID={allOpen ? 'sales' : undefined}>
-            <Text style={styles.salesLabel}>المبيعات</Text>
-            <Animated.Text style={[styles.salesValue, { transform: [{ scale: salesPop }] }]}>{sales}</Animated.Text>
-          </View>
-          {/* الزر مكانه محجوز من البداية عشان ما تنط الشاشة لما يطلع */}
-          <Animated.View
-            style={{
-              opacity: button,
-              transform: [{ translateY: button.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-              pointerEvents: salesDone ? 'auto' : 'none',
-            }}
-          >
-            {salesDone ? (
-              <Pressable testID="again" accessibilityRole="button" onPress={onAgain}>
-                {({ pressed }) => (
-                  <View style={[styles.again, pressed && styles.againPressed]}>
-                    <Text style={styles.againText}>مرة ثانية</Text>
-                  </View>
-                )}
-              </Pressable>
-            ) : (
-              <View style={styles.again} />
-            )}
-          </Animated.View>
+        {/* الحساب: الرصيد القديم ظاهر من البداية، والمبيعات تزيده والرواتب تنقصه قدّامك */}
+        <View style={styles.ledger}>
+          <LedgerItem testID="sales" label="المبيعات" value={signed(sales, true)} shown={step !== 'cards'} />
+          <LedgerItem testID="salaries" label="الرواتب" value={signed(-salaries)} shown={step === 'salaries' || over} />
+          <LedgerItem testID="cash" label="الرصيد" value={signed(cash)} big />
         </View>
+
+        {/* الزر مكانه محجوز من البداية عشان ما تنط الشاشة لما يطلع */}
+        <Animated.View
+          style={[
+            styles.next,
+            { opacity: button, transform: [{ translateY: button.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
+          ]}
+        >
+          {over && <BigButton testID="next" label={last ? 'النهاية' : 'للدكّان'} onPress={next} />}
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -283,10 +314,11 @@ export function ReviewScreen({ project, done, onAgain }: Props) {
 const styles = StyleSheet.create({
   // القصاصات تطير برا الشاشة: نقصّها عشان الصفحة ما تتمدد وتنزاح
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
-  awning: { position: 'absolute', top: 0, left: 0, right: 0, height: AWNING_H, pointerEvents: 'none' },
   column: { flex: 1, paddingBottom: 20, justifyContent: 'center' },
   top: { alignItems: 'center', justifyContent: 'center' },
-  stampWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
+  gameName: { marginTop: 6, fontFamily: FONTS.display, fontSize: 26, lineHeight: 36, color: COLORS.ink },
+  gameGenre: { marginTop: -4, fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
+  stampWrap: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   stamp: {
     backgroundColor: COLORS.brand,
     borderWidth: LINE + 0.5,
@@ -325,22 +357,10 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 6 },
   score: { fontFamily: FONTS.display, color: COLORS.ink },
   outOf: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft, marginTop: -6 },
-  bottom: { alignItems: 'center' },
-  salesBox: { alignItems: 'center' },
-  salesLabel: { fontFamily: FONTS.text, fontSize: 17, lineHeight: 26, color: COLORS.inkSoft },
-  salesValue: { fontFamily: FONTS.display, fontSize: 50, lineHeight: 66, color: COLORS.ink },
-  again: {
-    minHeight: 56,
-    minWidth: 220,
-    paddingHorizontal: 28,
-    borderRadius: 28,
-    borderWidth: LINE,
-    borderColor: COLORS.ink,
-    backgroundColor: COLORS.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: hardShadow(),
-  },
-  againPressed: { transform: [{ translateY: 3 }], boxShadow: hardShadow(1) },
-  againText: { fontFamily: FONTS.display, fontSize: 24, lineHeight: 36, color: COLORS.onBrand, paddingTop: 2 },
+  ledger: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
+  ledgerItem: { flex: 1, alignItems: 'center', paddingVertical: 4 },
+  ledgerBig: { borderRadius: 14, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.card, paddingVertical: 4 - LINE },
+  ledgerLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
+  ledgerValue: { fontFamily: FONTS.display, fontSize: 30, lineHeight: 40, color: COLORS.ink },
+  next: { height: BIG_BUTTON_H, alignItems: 'center' },
 });

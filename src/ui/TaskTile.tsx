@@ -1,9 +1,9 @@
 import { memo, useRef } from 'react';
-import { PanResponder, StyleSheet, View, type HostInstance } from 'react-native';
+import { StyleSheet, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { fingerMoved, startFinger, trackFinger, type Finger } from './finger';
 import { SkillIcon } from './icons';
 import { COLORS, HARD_SHADOW, LINE, SKILL_COLOR, SKILL_INK, SKILL_NAME, hardShadow } from './theme';
+import { useFingerDrag } from './useFingerDrag';
 
 /** أيقونة التخصص بلون يبان فوق لون المربع. */
 export function TaskIcon({ skill, size }: { skill: Skill; size: number }) {
@@ -56,41 +56,12 @@ interface Props extends DragHandlers {
 }
 
 function TaskTileBase(props: Props) {
-  const latest = useRef(props);
-  latest.current = props;
   const viewRef = useRef<HostInstance>(null);
-  /** الإصبع اللي مسك المهمة (مو متوسط كل الأصابع: إصبع ثاني على الشاشة ما يحرّكها). */
-  const finger = useRef<Finger | null>(null);
-
-  const responder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => true,
-      onPanResponderGrant: (e) => {
-        finger.current = startFinger(e.nativeEvent);
-        latest.current.onGrab(latest.current.taskId, viewRef.current);
-      },
-      onPanResponderMove: (e) => {
-        const f = finger.current;
-        if (!f) return;
-        trackFinger(f, e.nativeEvent);
-        latest.current.onMove(f.x - f.startX, f.y - f.startY, f.x, f.y);
-      },
-      onPanResponderRelease: (e) => {
-        const f = finger.current;
-        finger.current = null;
-        if (!f) return;
-        trackFinger(f, e.nativeEvent);
-        latest.current.onDrop(latest.current.taskId, f.x, f.y, fingerMoved(f));
-      },
-      onPanResponderTerminate: () => {
-        finger.current = null;
-        latest.current.onDrop(latest.current.taskId, 0, 0, false);
-      },
-    }),
-  ).current;
+  const panHandlers = useFingerDrag({
+    onGrab: () => props.onGrab(props.taskId, viewRef.current),
+    onMove: props.onMove,
+    onDrop: (x, y, moved) => props.onDrop(props.taskId, x, y, moved),
+  });
 
   return (
     <View
@@ -99,7 +70,7 @@ function TaskTileBase(props: Props) {
       accessibilityLabel={`مهمة ${SKILL_NAME[props.skill].task}`}
       onLayout={() => props.onLayoutView?.(props.taskId, viewRef.current)}
       style={{ opacity: props.hidden ? 0 : props.dim ? 0.35 : 1 }}
-      {...responder.panHandlers}
+      {...panHandlers}
     >
       <TaskSquare skill={props.skill} size={props.size} />
     </View>

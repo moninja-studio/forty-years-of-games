@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 import { Lalezar_400Regular } from '@expo-google-fonts/lalezar/400Regular';
 import { BalooBhaijaan2_700Bold } from '@expo-google-fonts/baloo-bhaijaan-2/700Bold';
 import type { Skill } from '../engine/project';
+import type { Genre } from '../engine/run';
 
 /** اللوحة الأساسية (5 ألوان) + الأبيض. التباين محسوب في ART.md. */
 export const PALETTE = {
@@ -61,6 +62,12 @@ export const SKILL_NAME: Record<Skill, { task: string; person: string; personF: 
   art: { task: 'رسم', person: 'رسّام', personF: 'رسّامة' },
 };
 
+export const GENRE_NAME: Record<Genre, string> = {
+  racing: 'سباق',
+  adventure: 'مغامرة',
+  puzzle: 'ألغاز',
+};
+
 /**
  * الخطوط: ملفات محلية داخل التطبيق (ما تنحمّل من رابط وقت التشغيل).
  * - Lalezar: خط لافتات عريض، للأرقام الكبيرة والختم والأزرار.
@@ -99,6 +106,14 @@ export const MOTION = {
   salesCount: 1400,
   /** ختم «ضربة!». */
   stamp: 260,
+  /** الغلاف المختار يطلع ومهامه تنكب على الطاولة (والوقت يبدأ بعدها). */
+  pour: 620,
+  /** عداد الرواتب وهي تنخصم. */
+  salariesCount: 1000,
+  /** الغلاف يطير من التقييم للرف. */
+  shelve: 620,
+  /** سعر الدورة ينخصم من الرصيد. */
+  spend: 450,
 } as const;
 
 /** آخر جزء من الوقت (0..1) تنبض فيه حلقة الوقت. */

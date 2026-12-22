@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type HostInstance } from 'react-native';
 import type { Task } from '../engine/project';
+import type { Genre } from '../engine/run';
+import { GenreIcon } from './icons';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
 import { COLORS, HARD_SHADOW, SKILL_COLOR, URGENT_FRACTION, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -12,16 +14,26 @@ interface BoxProps {
   done: readonly (Task | undefined)[];
   total: number;
   size: number;
+  /** أيقونة النوع على رأس الشريط. */
+  genre: Genre;
   /** يسجّل خانة الشريط عشان المهمة الطايرة تعرف وين تنزل. */
   onSlotView?(index: number, view: HostInstance | null): void;
   /** يتغير مع كل مهمة توصل: الشريط ينط نطة صغيرة. */
   bump?: number;
-  /** في التقييم: الخانات تنبض وحدة وحدة لما تطلع الشاشة. */
-  stagger?: boolean;
 }
 
-/** خانة في ملصق الشريط. تنبض لما تتعبى. */
-function Slot({ task, w, h, index, stagger, onSlotView }: { task: Task | undefined; w: number; h: number; index: number; stagger: boolean; onSlotView?: BoxProps['onSlotView'] }) {
+interface SlotProps {
+  task: Task | undefined;
+  w: number;
+  h: number;
+  index: number;
+  /** في التقييم: الخانات تنبض وحدة وحدة لما تطلع الشاشة. */
+  stagger?: boolean;
+  onSlotView?: BoxProps['onSlotView'];
+}
+
+/** خانة مهمة في ملصق الشريط. تنبض لما تتعبى. */
+export function Slot({ task, w, h, index, stagger = false, onSlotView }: SlotProps) {
   const ref = useRef<HostInstance>(null);
   const pop = useRef(new Animated.Value(1)).current;
   const filled = task !== undefined;
@@ -61,11 +73,11 @@ function Slot({ task, w, h, index, stagger, onSlotView }: { task: Task | undefin
 }
 
 /**
- * صندوق اللعبة على شكل شريط ألعاب (كارتردج 1985): جسم حبر، ومحززات فوق، وملصق أبيض
+ * صندوق اللعبة على شكل شريط ألعاب (كارتردج 1985): جسم حبر، وأيقونة النوع فوق، وملصق أبيض
  * يمتلي من تحت لفوق مع كل مهمة توصل.
  * المتقنة تعبّي خانتها كاملة، واللي من غير التخصص تعبّي نصها (نص نقطة).
  */
-function BoxBase({ done, total, size, onSlotView, bump = 0, stagger = false }: BoxProps) {
+function BoxBase({ done, total, size, genre, onSlotView, bump = 0 }: BoxProps) {
   const rows = Math.ceil(total / COLS);
   const side = Math.round(size * 0.075);
   const top = Math.round(size * 0.17);
@@ -92,7 +104,7 @@ function BoxBase({ done, total, size, onSlotView, bump = 0, stagger = false }: B
     for (let c = 0; c < COLS; c++) {
       const i = r * COLS + c;
       if (i >= total) continue;
-      cells.push(<Slot key={c} index={i} task={done[i]} w={slotW} h={slotH} stagger={stagger} onSlotView={onSlotView} />);
+      cells.push(<Slot key={c} index={i} task={done[i]} w={slotW} h={slotH} onSlotView={onSlotView} />);
     }
     rowViews.push(
       <View key={r} style={{ flexDirection: 'row', gap }}>
@@ -101,16 +113,13 @@ function BoxBase({ done, total, size, onSlotView, bump = 0, stagger = false }: B
     );
   }
 
-  const ridgeW = Math.max(3, size * 0.035);
   return (
     <Animated.View
       testID="game-box"
       style={[styles.body, { width: size, height: size, borderRadius: size * 0.07, transform: [{ scale: bumpV }] }]}
     >
-      <View style={[styles.ridges, { height: top, gap: ridgeW * 1.4 }]}>
-        {[0, 1, 2, 3, 4].map((k) => (
-          <View key={k} style={{ width: ridgeW, height: top * 0.42, borderRadius: ridgeW, backgroundColor: COLORS.inkSoft }} />
-        ))}
+      <View style={[styles.head, { height: top }]}>
+        <GenreIcon genre={genre} size={top * 0.86} color={COLORS.card} hole={COLORS.ink} />
       </View>
       <View style={[styles.label, { width: labelW, height: labelH, padding: gap, gap, borderRadius: size * 0.04 }]}>{rowViews}</View>
     </Animated.View>
@@ -172,7 +181,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     boxShadow: hardShadow(HARD_SHADOW, 'rgba(20, 48, 42, 0.25)'),
   },
-  ridges: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  head: { alignItems: 'center', justifyContent: 'center' },
   label: {
     backgroundColor: COLORS.card,
     flexDirection: 'column-reverse', // أول صف تحت

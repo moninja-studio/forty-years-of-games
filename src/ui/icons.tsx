@@ -3,9 +3,11 @@
  * البرمجة «</>» زوايا متناظرة، والرسم فرشاة مايلة.
  */
 import { memo } from 'react';
-import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import { useWindowDimensions, View } from 'react-native';
+import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
 import type { Skill } from '../engine/project';
-import { COLORS } from './theme';
+import type { Genre } from '../engine/run';
+import { AWNING_H, COLORS } from './theme';
 
 interface IconProps {
   skill: Skill;
@@ -38,6 +40,40 @@ function SkillIconBase({ skill, size, color }: IconProps) {
 }
 
 export const SkillIcon = memo(SkillIconBase);
+
+/** أيقونة النوع: سيارة، أو خريطة، أو قطعة ألغاز. مليانة عشان تختلف عن أيقونات التخصص المرسومة بخط. */
+function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: { genre: Genre; size: number; color?: string; hole?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+      {genre === 'racing' && (
+        <>
+          <Path
+            d="M1.6 15.6v-2.9c0-.9.6-1.7 1.5-1.9l3.2-.7 2.9-3.5c.4-.5 1-.8 1.7-.8h4.2c.7 0 1.3.3 1.7.9l2.3 3.5 1.9.5c.9.2 1.5 1 1.5 1.9v3c0 .7-.5 1.2-1.2 1.2H2.8c-.7 0-1.2-.5-1.2-1.2z"
+            fill={color}
+          />
+          <Path d="M9 10.1 11 7.6h1.6v2.5zM14.1 7.6h1.1l1.6 2.5h-2.7z" fill={hole} />
+          <Circle cx={6.6} cy={16.6} r={3} fill={color} stroke={hole} strokeWidth={1.2} />
+          <Circle cx={17.4} cy={16.6} r={3} fill={color} stroke={hole} strokeWidth={1.2} />
+        </>
+      )}
+      {genre === 'adventure' && (
+        <>
+          <Path d="M2.4 6.6 9 4l6 2.6L21.6 4v13.4L15 20l-6-2.6L2.4 20z" fill={color} stroke={color} strokeWidth={1.4} strokeLinejoin="round" />
+          <Path d="M9 5.2v11.2M15 7.6v11.2" stroke={hole} strokeWidth={1.1} />
+          <Path d="m17 9.4 2.8 2.8M19.8 9.4 17 12.2M4.8 14.6l1.6-1.4M10.6 12.2l2.4.8" stroke={hole} strokeWidth={1.5} strokeLinecap="round" />
+        </>
+      )}
+      {genre === 'puzzle' && (
+        <Path
+          d="M3 8.6c0-.7.5-1.2 1.2-1.2h3.6c.5 0 .7-.5.5-.9a2.9 2.9 0 1 1 5.2 0c-.2.4 0 .9.5.9h3c.7 0 1.2.5 1.2 1.2v2.8c0 .5.5.7.9.5a2.9 2.9 0 1 1 0 5.2c-.4-.2-.9 0-.9.5v2.6c0 .7-.5 1.2-1.2 1.2H4.2c-.7 0-1.2-.5-1.2-1.2z"
+          fill={color}
+        />
+      )}
+    </Svg>
+  );
+}
+
+export const GenreIcon = memo(GenreIconBase);
 
 /** نجوم الموظف: الممتلية حبر، والباقي حدود خفيفة (يبان إنه يقدر يكبر). */
 export function Stars({ stars, max = 3, size = 14 }: { stars: number; max?: number; size?: number }) {
@@ -76,8 +112,8 @@ export function Stars({ stars, max = 3, size = 14 }: { stars: number; max?: numb
   );
 }
 
-/** مظلّة الدكّان: خطوط خضراء وبيضاء بحافة مقوّسة. تتغير مع المقر في المرحلة 2. */
-export function Awning({ width, height }: { width: number; height: number }) {
+/** مظلّة الدكّان: خطوط خضراء وبيضاء بحافة مقوّسة. تتغير مع المقر. */
+function Awning({ width, height }: { width: number; height: number }) {
   const stripe = 26;
   const band = height * 0.62;
   const r = Math.min(stripe / 2, height - band);
@@ -104,5 +140,15 @@ export function Awning({ width, height }: { width: number; height: number }) {
       {items}
       <Rect x={0} y={band - 0.75} width={width} height={1.5} fill={COLORS.ink} />
     </Svg>
+  );
+}
+
+/** المظلة ثابتة فوق كل شاشة: كل شي يصير في نفس الدكّان. */
+export function ShopAwning() {
+  const { width } = useWindowDimensions();
+  return (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: AWNING_H, pointerEvents: 'none' }}>
+      <Awning width={width} height={AWNING_H} />
+    </View>
   );
 }

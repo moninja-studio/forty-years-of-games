@@ -1,3 +1,5 @@
+import type { Skill } from '../engine/project';
+import type { Genre } from '../engine/run';
 import type { StatKey, TraitId } from '../engine/types';
 
 /** كل أرقام التوازن في مكان واحد. */
@@ -121,3 +123,52 @@ export const STUDIO = {
   /** تأخير البوت في كل سحبة (مثل الإنسان). */
   BOT_DRAG_SECONDS: 0.7,
 } as const;
+
+/** الجولة (المرحلة 2أ): الفلوس والرواتب والتدريب والسنة. */
+export const RUN = {
+  START_YEAR: 1985,
+  YEARS_PER_PROJECT: 2,
+  START_CASH: 100,
+  /** الراتب لكل مشروع = هذا × نجوم الموظف. */
+  SALARY_PER_STAR: 30,
+  /** سعر الدورة: يغيب مشروع واحد ويرجع بنجمة زيادة. */
+  TRAIN_COST: 60,
+
+  /** بوتات الجولة: كل سحبة بين الحدين عشوائياً (سرعة الإنسان). */
+  BOT_DRAG_SECONDS_MIN: 0.8,
+  BOT_DRAG_SECONDS_MAX: 1.6,
+} as const;
+
+export interface GenreMix {
+  genre: Genre;
+  /** نسبة كل تخصص من مهام المشروع (المجموع 100). أعلى نسبة = لون النوع الأساسي. */
+  mix: Partial<Record<Skill, number>>;
+}
+
+export interface Era {
+  projects: number;
+  taskCount: number;
+  seconds: number;
+  /** الأنواع المعروضة بترتيبها على الشاشة. */
+  genres: readonly GenreMix[];
+}
+
+/** العصور بالترتيب. */
+export const ERAS: readonly Era[] = [
+  {
+    // البكسل (1985–1991)
+    projects: 4,
+    taskCount: 10,
+    /**
+     * الوثيقة بدأت بـ25 ث (وقت المرحلة 1)، وفيها بوت «الأنسب» يضرب 100٪ (السقف 80٪): أي نوع من نوعين يكفي.
+     * بـ22 ث صار ≈ 79٪ والعشوائي ≈ 51٪ (200 بذرة). بـ22.5 يوصل السقف، وتحت 22 تتعب السباق نفسه.
+     * نسب الأنواع ما تغيّرت: لو قرّبناها (60/40) يطلع أحياناً «سباق» نصه رسم، ويضيع معنى الغلاف.
+     */
+    seconds: 22,
+    genres: [
+      { genre: 'racing', mix: { code: 70, art: 30 } },
+      { genre: 'adventure', mix: { code: 30, art: 70 } },
+      { genre: 'puzzle', mix: { code: 50, art: 50 } },
+    ],
+  },
+];
