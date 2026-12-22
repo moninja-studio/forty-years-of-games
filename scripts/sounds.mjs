@@ -1,4 +1,5 @@
 // يولّد كل أصوات اللعبة في assets/sounds/ من كود، بدون أي عينة ولا حزمة. الشرح في docs/studio/AUDIO.md.
+// ويكتب معها جدولها في src/ui/sound/ (table.ts وfiles*.ts): تغيير نوتة أو مدة أو عدد نسخ ما يحتاج لمس كود الربط.
 //
 //   node scripts/sounds.mjs           يكتب الملفات
 //   node scripts/sounds.mjs --check   ما يكتب شي: يتأكد إن الملفات المحفوظة هي نفسها اللي تطلع من الكود
@@ -11,10 +12,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EFFECTS } from './sounds/effects.mjs';
-import { BACKING_BARS, MUSIC_LOUD, RATE, musicLoop, padded } from './sounds/music.mjs';
+import { BACKING_BARS, MUSIC_LOUD, PAD, RATE, loopSeconds, musicLoop, padded } from './sounds/music.mjs';
+import { BARS, BEAT, SCALE, TUNE } from './sounds/notes.mjs';
 import { gainFor, scale, wav } from './sounds/synth.mjs';
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'sounds');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'assets', 'sounds');
+const CODE = join(ROOT, 'src', 'ui', 'sound');
 const check = process.argv.includes('--check');
 
 /** يمر على ملف مؤقت مو أنبوب: ffmpeg يرجع لأول الملف يكتب كم عيّنة زيادة أضافها المرمّز، والمتصفح يشيلها بالضبط. */
@@ -41,13 +45,57 @@ for (const e of EFFECTS) {
 const full = musicLoop();
 const gain = gainFor(full, RATE, MUSIC_LOUD, 3);
 const loops = { 'music-full': full, 'music-backing': musicLoop({ bars: BACKING_BARS, lead: false }) };
-for (const [name, x] of Object.entries(loops)) files.set(`${name}.mp3`, mp3(wav(padded(scale(x, gain)), RATE), 48));
+for (const [name, x] of Object.entries(loops)) {
+  files.set(`${name}.mp3`, mp3(wav(padded(scale(x, gain)), RATE), 48));
+  // التطبيق الأصلي يلف الملف كامل، فياخذ نسخة بدون الزيادة. ما تدخل حزمة الويب
+  files.set(`app/${name}.mp3`, mp3(wav(scale(x, gain), RATE), 48));
+}
+
+// ----- الجدول اللي يقراه الكود -----
+const HEAD = '// ملف مولّد من scripts/sounds.mjs. لا تعدّله بيدك.\n';
+const events = {};
+for (const e of EFFECTS) (events[e.event] ??= { files: [], seconds: e.seconds }).files.push(e.name);
+const table = `${HEAD}
+/** كل حدث: ملفاته (نسخ تتبدل) ومدته بالثواني. */
+export const SOUNDS = {
+${Object.entries(events).map(([k, v]) => `  '${k}': { files: [${v.files.map((f) => `'${f}'`).join(', ')}], seconds: ${v.seconds} },`).join('\n')}
+} as const;
+export type SoundEvent = keyof typeof SOUNDS;
+
+/** لحن الدكّان: ترتيب نسخ «match». كل إفلات صحيح يعزف اللي بعدها. */
+export const TUNE: readonly number[] = [${TUNE.join(', ')}];
+/** كم درجة في السلم (نسخ «match» من الأوطى للأعلى). */
+export const SCALE_STEPS = ${SCALE.length};
+
+/** الموسيقى: طول كل حلقة، والزيادة قبلها في ملف الويب. */
+export const LOOPS = { 'music-full': ${loopSeconds(BARS)}, 'music-backing': ${loopSeconds(BACKING_BARS)} } as const;
+export type Track = keyof typeof LOOPS;
+export const LOOP_PAD = ${PAD};
+/** الموسيقى تدخل بعد بداية صوت لافتة العصر بهذا (ثواني): على الضربة اللي بعد النوتة الرابعة. */
+export const ERA_MUSIC_AT = ${+(BEAT * 5).toFixed(3)};
+`;
+const names = [...files.keys()].filter((f) => !f.startsWith('app/'));
+const requires = (pathOf) => `${HEAD}
+export const SOUND_FILES: Record<string, unknown> = {
+${names.map((f) => `  '${f.replace(/\.\w+$/, '')}': require('../../../assets/sounds/${pathOf(f)}'),`).join('\n')}
+};
+`;
+const code = { 'table.ts': table, 'files.web.ts': requires((f) => f), 'files.ts': requires((f) => (f.startsWith('music-') ? `app/${f}` : f)) };
 
 let bytes = 0;
 let bad = 0;
-mkdirSync(OUT, { recursive: true });
+mkdirSync(join(OUT, 'app'), { recursive: true });
+mkdirSync(CODE, { recursive: true });
+for (const [name, text] of Object.entries(code)) {
+  const path = join(CODE, name);
+  if (!check) writeFileSync(path, text);
+  else if (!existsSync(path) || readFileSync(path, 'utf8') !== text) {
+    bad++;
+    console.error(`مختلف: src/ui/sound/${name}`);
+  }
+}
 for (const [name, data] of files) {
-  bytes += data.length;
+  if (!name.startsWith('app/')) bytes += data.length;
   const path = join(OUT, name);
   if (!check) writeFileSync(path, data);
   else if (!existsSync(path) || !readFileSync(path).equals(data)) {
@@ -56,11 +104,11 @@ for (const [name, data] of files) {
   }
 }
 for (const name of readdirSync(OUT)) {
-  if (files.has(name)) continue;
+  if (name === 'app' || files.has(name)) continue;
   if (check) {
     bad++;
     console.error(`زايد: ${name}`);
   } else rmSync(join(OUT, name));
 }
-console.log(`${files.size} ملف، ${(bytes / 1024).toFixed(0)} ك.ب (${((bytes * 4) / 3 / 1024).toFixed(0)} بعد base64)${check ? (bad ? `، و${bad} مختلف` : '، وكلها مطابقة') : ''}`);
+console.log(`${names.length} ملف للويب، ${(bytes / 1024).toFixed(0)} ك.ب (${((bytes * 4) / 3 / 1024).toFixed(0)} بعد base64)${check ? (bad ? `، و${bad} مختلف` : '، وكلها مطابقة') : ''}`);
 if (bad) process.exit(1);

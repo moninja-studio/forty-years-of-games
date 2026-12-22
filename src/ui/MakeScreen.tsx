@@ -352,9 +352,18 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
 
   // ----- النهاية -----
   const over = p.review !== null;
+  const allDone = over && p.tasks.every((t) => t.status === 'done');
   useEffect(() => {
     if (over) onOver();
   }, [over, onOver]);
+  useEffect(() => {
+    if (over && !allDone) feel.timeUp();
+  }, [over, allDone]);
+  // آخر مهمة توصل للشريط بعد ما يوقف الوقت بشوي
+  const boxFull = allDone && landed.size === p.tasks.length;
+  useEffect(() => {
+    if (boxFull) feel.allDone();
+  }, [boxFull]);
 
   // ----- اليد المتحركة -----
   const hint = useMemo(() => {

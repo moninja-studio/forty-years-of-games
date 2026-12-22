@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Outlook } from '../engine/run';
+import { feel } from './feel';
 import { freshGuard } from './fresh';
 import { LockIcon } from './icons';
 import { RISK_H, RiskTag } from './Risk';
@@ -31,7 +32,10 @@ function Warning({ look, testID }: { look: Outlook; testID: string }) {
  * look = وش لازم اللعبة الجاية تسوي: لو فيه خطر يتعلق على الزر نفسه. hold = كم ما ياخذ ضغطات أول ما يطلع (fresh.ts).
  */
 export function BigButton({ label, onPress, testID, width, look, hold }: { label: string; onPress(): void; testID: string; width?: number; look?: Outlook; hold?: number }) {
-  const press = useFresh(onPress, hold);
+  const press = useFresh(() => {
+    feel.tap();
+    onPress();
+  }, hold);
   const need = look && needText(look);
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={need ? `${label}. انتبه، ${need}` : label} onPress={press}>

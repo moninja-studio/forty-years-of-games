@@ -6,6 +6,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Outlook } from '../engine/run';
+import { feel } from './feel';
 import { isFloppy } from './GameCover';
 import { signed, useCountTo } from './numbers';
 import { AlertIcon, CheckIcon, isGrave, Tape } from './Risk';
@@ -127,13 +128,19 @@ export function YearPage({ year, from = year, height, testID, label }: { year: n
     if (shown === year) return;
     const half = (toValue: number, easing: (n: number) => number) =>
       Animated.timing(flip, { toValue, duration: MOTION.page / 2, easing, useNativeDriver: USE_NATIVE_DRIVER });
-    const close = Animated.sequence([Animated.delay(380), half(0, Easing.in(Easing.quad))]);
-    close.start(({ finished }) => {
-      if (!finished) return;
-      setShown(year);
-      half(1, Easing.out(Easing.back(2))).start();
-    });
-    return () => close.stop();
+    const close = half(0, Easing.in(Easing.quad));
+    const wait = setTimeout(() => {
+      feel.year();
+      close.start(({ finished }) => {
+        if (!finished) return;
+        setShown(year);
+        half(1, Easing.out(Easing.back(2))).start();
+      });
+    }, 380);
+    return () => {
+      clearTimeout(wait);
+      close.stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year]);
   const top = Math.round(height * 0.24);

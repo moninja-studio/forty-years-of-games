@@ -136,13 +136,14 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
       a.start();
     };
     go(Animated.sequence([Animated.delay(start), Animated.stagger(MOTION.tally, cheer.map(jump))]));
+    let counted = 0;
     const timers = run.shelf.flatMap((game, i) =>
       game.average < STUDIO.HIT_AVERAGE
         ? []
         : [
             setTimeout(() => {
               setShown((n) => n + 1);
-              feel.land();
+              feel.tally(++counted);
               pop.setValue(0);
               go(Animated.spring(pop, { toValue: 1, speed: 24, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }));
             }, start + 180 + i * MOTION.tally),
@@ -152,8 +153,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
     timers.push(
       setTimeout(() => {
         setVerdict(true);
-        if (grade === 'survived') feel.match();
-        else feel.hit();
+        feel.win(grade);
         go(Animated.spring(banner, { toValue: 1, speed: 14, bounciness: grade === 'survived' ? 4 : 12, useNativeDriver: USE_NATIVE_DRIVER }));
         bursts.forEach((b, i) => go(Animated.sequence([Animated.delay(120 + i * 260), Animated.timing(b, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER })])));
         if (party.loop)
@@ -252,9 +252,10 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
   const sign = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const fall = Animated.timing(drop, { toValue: 1, duration: MOTION.shutter, easing: Easing.bounce, useNativeDriver: USE_NATIVE_DRIVER });
+    feel.shutter();
     fall.start(({ finished }) => {
       if (!finished) return;
-      feel.reject();
+      feel.shut();
       Animated.spring(sign, { toValue: 1, speed: 12, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
     });
     return () => fall.stop();

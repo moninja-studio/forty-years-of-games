@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { chooseGenre, createRun, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
+import { chooseGenre, createRun, eraOf, eraSkills, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
+import { feel } from './feel';
 import { MakeScreen } from './MakeScreen';
+import { MuteButton } from './MuteButton';
 import { OverScreen } from './OverScreen';
 import { ReviewScreen } from './ReviewScreen';
 import { ProjectRunner } from './runner';
@@ -58,6 +60,11 @@ export function StudioGame() {
   const onFirstHire = useCallback(() => {
     hireHintNeeded.current = false;
   }, []);
+
+  // الموسيقى تتبع الشاشة. من العصر اللي دخله الصوت (1993)، وقبله مؤثرات بس
+  useEffect(() => {
+    feel.scene({ screen, music: eraSkills(eraOf(run.index)).includes('sound'), first: run.index === 0 });
+  }, [screen, run, run.index]);
 
   const [finished, setFinished] = useState<Making | null>(null);
   const onOver = useCallback(() => setFinished(making), [making]);
@@ -138,6 +145,7 @@ export function StudioGame() {
       )}
       {screen === 'shop' && <ShopScreen run={run} screenH={screenH} flyFrom={flyFrom} showHint={hireHintNeeded.current} onFirstHire={onFirstHire} onNext={onNextProject} />}
       {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}
+      {(screen === 'choose' || screen === 'shop') && <MuteButton />}
     </View>
   );
 }

@@ -1,0 +1,46 @@
+// ملف مولّد من scripts/sounds.mjs. لا تعدّله بيدك.
+
+/** كل حدث: ملفاته (نسخ تتبدل) ومدته بالثواني. */
+export const SOUNDS = {
+  'pick': { files: ['pick-1', 'pick-2', 'pick-3'], seconds: 0.05 },
+  'match': { files: ['match-1', 'match-2', 'match-3', 'match-4', 'match-5', 'match-6', 'match-7', 'match-8'], seconds: 0.3 },
+  'off': { files: ['off-1', 'off-2', 'off-3'], seconds: 0.11 },
+  'reject': { files: ['reject-1', 'reject-2'], seconds: 0.25 },
+  'land': { files: ['land-1', 'land-2', 'land-3'], seconds: 0.08 },
+  'tick': { files: ['tick-1', 'tick-2'], seconds: 0.09 },
+  'timeup': { files: ['timeup'], seconds: 0.75 },
+  'done': { files: ['done'], seconds: 0.42 },
+  'pour': { files: ['pour'], seconds: 0.66 },
+  'flip': { files: ['flip-1', 'flip-2', 'flip-3'], seconds: 0.25 },
+  'sales': { files: ['sales'], seconds: 1.2 },
+  'pay': { files: ['pay-1', 'pay-2'], seconds: 0.09 },
+  'hit': { files: ['hit'], seconds: 1.3 },
+  'plain': { files: ['plain'], seconds: 0.4 },
+  'broke': { files: ['broke'], seconds: 0.8 },
+  'shelve': { files: ['shelve'], seconds: 0.2 },
+  'year': { files: ['year'], seconds: 0.3 },
+  'train': { files: ['train'], seconds: 0.34 },
+  'graduate': { files: ['graduate'], seconds: 0.6 },
+  'hire': { files: ['hire'], seconds: 0.75 },
+  'risk': { files: ['risk'], seconds: 0.36 },
+  'walls': { files: ['walls'], seconds: 1 },
+  'sign': { files: ['sign'], seconds: 1.1 },
+  'era': { files: ['era'], seconds: 3.2 },
+  'win-survived': { files: ['win-survived'], seconds: 0.95 },
+  'win-success': { files: ['win-success'], seconds: 1.9 },
+  'win-legend': { files: ['win-legend'], seconds: 3.2 },
+  'shutter': { files: ['shutter'], seconds: 1.15 },
+} as const;
+export type SoundEvent = keyof typeof SOUNDS;
+
+/** لحن الدكّان: ترتيب نسخ «match». كل إفلات صحيح يعزف اللي بعدها. */
+export const TUNE: readonly number[] = [2, 1, 3, 5, 4, 3, 1, 2, 3, 4, 6, 5, 2, 4, 3, 0];
+/** كم درجة في السلم (نسخ «match» من الأوطى للأعلى). */
+export const SCALE_STEPS = 8;
+
+/** الموسيقى: طول كل حلقة، والزيادة قبلها في ملف الويب. */
+export const LOOPS = { 'music-full': 35.84, 'music-backing': 17.92 } as const;
+export type Track = keyof typeof LOOPS;
+export const LOOP_PAD = 0.1;
+/** الموسيقى تدخل بعد بداية صوت لافتة العصر بهذا (ثواني): على الضربة اللي بعد النوتة الرابعة. */
+export const ERA_MUSIC_AT = 2.8;

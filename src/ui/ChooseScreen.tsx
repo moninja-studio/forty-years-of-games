@@ -93,7 +93,7 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
   const press = () => {
     card.current?.measureInWindow((x, y, w, h) => {
       pips.current?.measureInWindow((px, py, pw, ph) => {
-        feel.match();
+        feel.choose();
         onPick({ genre: cover.genre, card: { x, y, w, h }, pips: { x: px, y: py, w: pw, h: ph }, layout });
       });
     });

@@ -87,6 +87,7 @@ function CriticCard({ index, score, width, height: h, magazine, onFlip }: { inde
   const press = () => {
     if (open || busy.current) return;
     busy.current = true;
+    feel.turn();
     Animated.parallel([
       Animated.timing(flip, { toValue: 0, duration: MOTION.flipHalf, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
       Animated.timing(lift, { toValue: -10, duration: MOTION.flipHalf, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
@@ -242,6 +243,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const cash = settlement.cashBefore + sales - bill;
   const fullBill = settlement.salaries + settlement.rent;
   const people = seats.filter((s) => s !== null);
+  const paidPeople = people.length;
   /** كان لازم تبيع هذا عشان تغطي المصاريف (null = الرصيد كان يغطيها): على خانة المبيعات، وتصير صح لما تتعدّاه. */
   const target = fullBill > settlement.cashBefore ? fullBill - settlement.cashBefore : null;
 
@@ -283,6 +285,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     const toBill = () => setStep((s) => (s === 'sales' ? 'bill' : s));
     const coins = Animated.timing(income, { toValue: 1, duration: MOTION.salesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
     coins.start();
+    feel.sales();
     const stop = countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
       if (!review.hit) {
         toBill();
@@ -305,17 +308,19 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     const t = setTimeout(() => {
       const pay = Animated.timing(payday, { toValue: 1, duration: MOTION.salariesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
       pay.start();
+      const arrivals = Array.from({ length: paidPeople }, (_, i) => setTimeout(feel.pay, coinArrival(i, paidPeople) * MOTION.salariesCount));
       const stopCount = countNumber(0, fullBill, MOTION.salariesCount, setBill, () => setStep('done'));
       stop = () => {
         stopCount();
         pay.stop();
+        arrivals.forEach(clearTimeout);
       };
     }, 200);
     return () => {
       clearTimeout(t);
       stop();
     };
-  }, [step, fullBill, payday]);
+  }, [step, fullBill, payday, paidPeople]);
 
   const over = step === 'done';
   const bankrupt = settlement.cashAfter < 0;
@@ -323,14 +328,15 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     if (!over) return;
     Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
     if (bankrupt) {
-      feel.reject();
+      feel.broke();
       Animated.timing(broke, { toValue: 1, duration: 420, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-    }
-  }, [over, bankrupt, button, broke]);
+    } else if (!review.hit) feel.plain();
+  }, [over, bankrupt, button, broke, review.hit]);
 
   /** لمسة وقت العد = وصّلني للآخر. اللي ما وده ينتظر ما ينتظر. */
   const counting = step === 'sales' || step === 'bill';
   const skip = () => {
+    feel.salesCut();
     setSales(settlement.sales);
     setBill(fullBill);
     if (review.hit) {

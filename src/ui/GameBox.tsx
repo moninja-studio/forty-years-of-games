@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, View, type HostInstance } from 'react-nat
 import Svg, { Path, Rect } from 'react-native-svg';
 import type { Task } from '../engine/project';
 import type { Genre } from '../engine/run';
+import { feel } from './feel';
 import { GenreIcon } from './icons';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
@@ -159,18 +160,24 @@ function TimeRing({ runner, size }: { runner: ProjectRunner; size: number }) {
   const urgent = left > 0 && left < URGENT_FRACTION;
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (!urgent) {
+    if (!urgent) return;
+    const beat = Animated.sequence([
+      Animated.timing(pulse, { toValue: 1.035, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(pulse, { toValue: 1, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+    ]);
+    // نبضة نبضة مو Animated.loop: كل وحدة معها تكّتها
+    const next = () => {
+      feel.tick();
+      beat.reset();
+      beat.start(({ finished }) => finished && next());
+    };
+    feel.urgent(true);
+    next();
+    return () => {
+      beat.stop();
       pulse.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.035, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
-        Animated.timing(pulse, { toValue: 1, duration: 280, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
+      feel.urgent(false);
+    };
   }, [urgent, pulse]);
   const stroke = Math.max(9, size * 0.055);
   return (

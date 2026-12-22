@@ -204,7 +204,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
       setAway(awayRef.current);
       setReturns((rs) => rs.filter((r) => r.member.id !== id));
       setBubbles((b) => [...b, id]);
-      feel.land();
+      feel.graduate();
       const { hop, star } = animsOf(id);
       hop.setValue(0.82);
       Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
@@ -312,7 +312,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
         if (res === 'ok') {
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
-          feel.match();
+          feel.train();
           spend(RUN.TRAIN_COST);
           boardPop.setValue(0.94);
           Animated.spring(boardPop, { toValue: 1, speed: 24, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
@@ -354,7 +354,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
       if (desk !== null && hire(run, candidate.id, desk) === 'ok') {
         pan.setValue({ x: 0, y: 0 });
         setLift(null);
-        feel.match();
+        feel.hire();
         const { hop } = animsOf(run.team[run.team.length - 1].id);
         hop.setValue(0.82);
         Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
@@ -381,7 +381,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
     }
     const had = hqOf(run).desks;
     if (expand(run) !== 'ok') return;
-    feel.hit();
+    feel.walls();
     shakeAll();
     spend(bigger.price);
     setNotice({ text: 'اسحب أحد من الباب لمكتب', ms: EXPANDED_MS });
@@ -409,7 +409,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
   const holding = hiring !== null || canTrain;
   const grave = holding && isGrave(look);
   useEffect(() => {
-    if (grave) feel.reject();
+    if (grave) feel.risk();
   }, [grave]);
   const afterExpand = bigger && outlook(run, { cash: -bigger.price, bill: bigger.rent });
   const trainees = run.team.filter((m) => m.training);

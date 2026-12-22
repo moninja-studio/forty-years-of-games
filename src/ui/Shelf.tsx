@@ -77,7 +77,7 @@ function ShelfItem({ game, size, flyFrom, onLand, cheer }: { game: ShelfGame; si
     const fly = Animated.timing(t, { toValue: 1, duration: MOTION.shelve, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
     fly.start(({ finished }) => {
       if (!finished) return;
-      feel.land();
+      feel.shelve();
       landed.current();
       squash.setValue(1);
       Animated.spring(squash, { toValue: 0, speed: 22, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();

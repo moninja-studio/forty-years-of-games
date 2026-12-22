@@ -80,7 +80,7 @@ const STRIPES = [COVER_TONES.racing[0].ground, COVER_TONES.adventure[0].far, COV
  */
 export function EraBanner({ from, era, year, width, room, onLand }: { from: Era; era: Era; year: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, () => {
-    feel.hit();
+    feel.era();
     onLand();
   });
   if (gone) return null;
@@ -156,7 +156,7 @@ function DeskMark({ fresh, order, size }: { fresh: boolean; order: number; size:
 /** «المحل لك!»: لافتة خشب معلّقة تنزل فوق الرف، وعليها مكاتبك: اللي كان عندك واللي زاد. */
 export function MoveInSign({ before, after, width, room, onLand }: { before: number; after: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(260, MOTION.dealStay, () => {
-    feel.hit();
+    feel.sign();
     onLand();
   });
   if (gone) return null;
