@@ -14,7 +14,7 @@ import { Shelf, shelfLayout, Sidewalk } from './Shelf';
 import { Backdrop } from './ShopParts';
 import { stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { goalText, gradeTitle } from './words';
+import { goalText, gradeTitle, hitsLabel, hitsWord } from './words';
 
 interface Props {
   run: Run;
@@ -75,7 +75,7 @@ function Hits({ run, shown, settled = true, height, width, goal, pop, dark = fal
   const digit = Math.round(Math.min(height * 0.98, 150));
   const low = height < 80;
   return (
-    <View testID="hits" accessibilityLabel={`${hitsOf(run)} ضربات من ${games}. الرصيد ${run.cash}`} style={[styles.hits, { height, width }, dark && styles.hitsDark]}>
+    <View testID="hits" accessibilityLabel={`${hitsLabel(hitsOf(run), games)}. الرصيد ${run.cash}`} style={[styles.hits, { height, width }, dark && styles.hitsDark]}>
       <Animated.Text
         style={[
           styles.hitsValue,
@@ -88,7 +88,7 @@ function Hits({ run, shown, settled = true, height, width, goal, pop, dark = fal
       </Animated.Text>
       <View style={styles.hitsSide}>
         <Text style={[styles.hitsLabel, low ? styles.hitsLabelLow : height > 130 && styles.hitsLabelBig, dark && styles.onNight]}>
-          {shown === 1 ? 'ضربة' : 'ضربات'} من {games}
+          {hitsWord(shown)} من {games}
         </Text>
         <View style={styles.hitsFoot}>
           {goal && <Text style={[styles.goal, low && styles.goalLow, !settled && styles.hidden]}>{goal}</Text>}

@@ -2,7 +2,7 @@ import { STUDIO } from '../src/data/balance';
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
 import { botStats, randomPolicy, runBot, smartPolicy } from '../src/engine/bots';
 import {
-  advance, assign, createProject, scoreTasks, secondsToTicks, step, taskTicks,
+  advance, assign, createProject, salesFor, scoreTasks, secondsToTicks, step, taskTicks,
   type Assignment, type Project, type Skill, type Task,
 } from '../src/engine/project';
 
@@ -202,7 +202,7 @@ describe('القاعدة 3: الدرجة حسب المتقن والعادي وا
       const avg = r.critics.reduce((a, b) => a + b, 0) / r.critics.length;
       expect(r.average).toBeCloseTo(avg, 10);
       expect(r.hit).toBe(avg >= 8);
-      expect(r.sales).toBe(Math.round(avg * 10 * 2 * 1));
+      expect(r.sales).toBe(Math.round(avg * 10 * 2 * 1 * (avg >= 8 ? 1.25 : 1)));
     }
   });
 });
@@ -289,4 +289,9 @@ describe('المعيار 4: البوتات على 200 بذرة، تأخير 0.7 
     expect(random.meanAverage).toBeLessThanOrEqual(6);
     expect(smart.meanAverage).toBeGreaterThanOrEqual(8);
   });
+});
+
+test('الضربة تنحس في الفلوس: 8 يبيع 200 و7.7 يبيع 153، والمكافأة ما تلمس اللي ما ضربت', () => {
+  expect([8, 23 / 3, 6, 1].map((avg) => salesFor(avg, 10, 1))).toEqual([200, 153, 120, 20]);
+  expect([8, 23 / 3].map((avg) => salesFor(avg, 14, 1.2))).toEqual([336, 258]);
 });

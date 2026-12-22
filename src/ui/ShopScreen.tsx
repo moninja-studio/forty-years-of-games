@@ -44,6 +44,8 @@ const REFUSAL: Partial<Record<TrainResult, string>> = {
 const NOTICE_MS = 1800;
 /** بعد التوسعة يتغير نص الشاشة: الخبر يقعد أطول. */
 const EXPANDED_MS = 3600;
+/** و«المشروع الجاي» ما ينقبل لين توصل المكاتب: الشاشة تهتز، واللي يدق على «وسّع» كان يعدّي التوظيف. */
+const OPENING_HOLD_MS = 1200;
 const DROP_SLOP = 10;
 /** بين «المشروع الجاي» و«وسّع». */
 const BUTTON_GAP = 8;
@@ -149,8 +151,11 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
   const deskViews = useRef<Record<number, HostInstance | null>>({});
   const root = useRef({ x: 0, y: 0 });
   const board = useRef<Rect | null>(null);
-  /** المكاتب الفاضية: أشكالها، وأماكنها لحظة مسك المرشّح. */
-  const emptyViews = useRef<Record<number, HostInstance | null>>({});
+  /**
+   * مكان كل مكتب في صفّه، وأماكن الفاضية لحظة مسك المرشّح. نقيس المكان مو المكتب نفسه: بعد التوسعة المكاتب
+   * الجديدة تنزل من فوق، واللي يمسك مرشّح قبل ما توصل كان يفلته على مكتب فاضي وما ينقبل.
+   */
+  const deskSlots = useRef<Record<number, HostInstance | null>>({});
   const spots = useRef<(Rect | undefined)[]>([]);
   const candidateViews = useRef<Record<number, HostInstance | null>>({});
 
@@ -329,7 +334,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
       grab(candidate);
       spots.current = [];
       for (const desk of emptyDesks(run)) {
-        emptyViews.current[desk]?.measureInWindow((x, y, w, h) => {
+        deskSlots.current[desk]?.measureInWindow((x, y, w, h) => {
           spots.current[desk] = { x, y: y - HEAD_PEEK, w, h: h + HEAD_PEEK };
         });
       }
@@ -417,7 +422,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
   };
   const boardHint = () => {
     if (hiring) return salaryHint(hiring.name, salaryOf(hiring));
-    return trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : trainHint(lastGame);
+    return trainees.length && !lift ? awayHint(trainees.map((m) => m.name), lastGame) : trainHint(lastGame);
   };
 
   // ----- أول توظيف: يد تسحب مرشّح لمكتب فاضي. التخصص الناقص أول -----
@@ -431,7 +436,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
       const who = run.candidates.find((c) => !run.team.some((m) => m.skill === c.skill)) ?? run.candidates[0];
       rootRef.current?.measureInWindow((ox, oy) => {
         candidateViews.current[who.id]?.measureInWindow((x, y, w, h) => {
-          emptyViews.current[emptyDesks(run)[0]]?.measureInWindow((dx, dy, dw) => {
+          deskSlots.current[emptyDesks(run)[0]]?.measureInWindow((dx, dy, dw) => {
             setHint({ who, from: { x: x + w / 2 - ox, y: y + h * 0.45 - oy }, to: { x: dx + dw / 2 - ox, y: dy + DESK_PAD_TOP + L.circle / 2 - oy } });
           });
         });
@@ -561,45 +566,45 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
 
         <View style={[styles.desks, { marginTop: HEAD_PEEK, gap: deskGap(desks.length) }]}>
           {desks.map((m, desk) => (
-            <Animated.View
+            <View
               key={m ? m.id : `empty-${desk}`}
-              style={{
-                opacity: moveIn[desk].interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 1, 1] }),
-                transform: [
-                  { translateY: moveIn[desk].interpolate({ inputRange: [0, 0.8, 1], outputRange: [-150, 0, 0] }) },
-                  { scale: moveIn[desk].interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 0.88, 1] }) },
-                ],
+              collapsable={false}
+              ref={(view) => {
+                deskSlots.current[desk] = view;
               }}
             >
-              {m === null ? (
-                <EmptyDesk
-                  desk={desk}
-                  width={L.deskW}
-                  inside={L.circle}
-                  target={hiring !== null}
-                  hovered={over === desk}
-                  onView={(d, view) => {
-                    emptyViews.current[d] = view;
-                  }}
-                />
-              ) : m.training ? (
-                <AwayDesk person={m} width={L.deskW} inside={L.circle} />
-              ) : (
-                <DraggableDesk
-                  member={m}
-                  width={L.deskW}
-                  circle={L.circle}
-                  empty={(lift?.kind === 'member' && lift.person.id === m.id) || away.includes(m.id)}
-                  bubble={bubbles.includes(m.id) && lift === null}
-                  graduate={graduates.includes(m.id)}
-                  anims={animsOf(m.id)}
-                  drag={drag}
-                  onView={(id, view) => {
-                    deskViews.current[id] = view;
-                  }}
-                />
-              )}
-            </Animated.View>
+              <Animated.View
+                style={{
+                  // المكتب الفاضي ما ياخذ لمسات: وهو نازل بعد التوسعة يمر قدّام الباب، وكان يبلع أول مسكة للمرشّح
+                  pointerEvents: m ? 'auto' : 'none',
+                  opacity: moveIn[desk].interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 1, 1] }),
+                  transform: [
+                    { translateY: moveIn[desk].interpolate({ inputRange: [0, 0.8, 1], outputRange: [-150, 0, 0] }) },
+                    { scale: moveIn[desk].interpolate({ inputRange: [0, 0.8, 1], outputRange: [1, 0.88, 1] }) },
+                  ],
+                }}
+              >
+                {m === null ? (
+                  <EmptyDesk desk={desk} width={L.deskW} inside={L.circle} target={hiring !== null} hovered={over === desk} />
+                ) : m.training ? (
+                  <AwayDesk person={m} width={L.deskW} inside={L.circle} />
+                ) : (
+                  <DraggableDesk
+                    member={m}
+                    width={L.deskW}
+                    circle={L.circle}
+                    empty={(lift?.kind === 'member' && lift.person.id === m.id) || away.includes(m.id)}
+                    bubble={bubbles.includes(m.id) && lift === null}
+                    graduate={graduates.includes(m.id)}
+                    anims={animsOf(m.id)}
+                    drag={drag}
+                    onView={(id, view) => {
+                      deskViews.current[id] = view;
+                    }}
+                  />
+                )}
+              </Animated.View>
+            </View>
           ))}
         </View>
 
@@ -611,6 +616,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onNex
             onPress={next}
             width={bigger ? inner - BUTTON_GAP - expandW : undefined}
             look={look}
+            hold={opening ? OPENING_HOLD_MS : undefined}
           />
           {bigger && afterExpand && (
             <ExpandButton

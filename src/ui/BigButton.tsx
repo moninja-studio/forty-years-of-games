@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Outlook } from '../engine/run';
+import { freshGuard } from './fresh';
 import { LockIcon } from './icons';
 import { RISK_H, RiskTag } from './Risk';
 import { COLORS, FONTS, LINE, SHOP, hardShadow } from './theme';
@@ -8,15 +9,11 @@ import { needText } from './words';
 
 export const BIG_BUTTON_H = 56;
 
-/**
- * الزر يبان في نفس مكان زر الشاشة اللي قبله، فالضغطة المزدوجة كانت تعدّي الدكّان أو النهاية كاملة.
- * أول لحظة بعد ما يطلع ما ياخذ ضغطات.
- */
-const FRESH_MS = 450;
-function useFresh(onPress: () => void): () => void {
-  const born = useRef(Date.now()).current;
+/** الضغطة تنقبل بس إذا الزر له لحظة على الشاشة (fresh.ts). */
+function useFresh(onPress: () => void, hold?: number): () => void {
+  const [allow] = useState(() => freshGuard(Date.now(), hold));
   return () => {
-    if (Date.now() - born >= FRESH_MS) onPress();
+    if (allow(Date.now())) onPress();
   };
 }
 
@@ -31,10 +28,10 @@ function Warning({ look, testID }: { look: Outlook; testID: string }) {
 
 /**
  * الزر الأساسي في كل شاشة (واحد بس): أخضر الدكّان. width = جنبه زر ثاني، فالعرض محسوب.
- * look = وش لازم اللعبة الجاية تسوي: لو فيه خطر يتعلق على الزر نفسه.
+ * look = وش لازم اللعبة الجاية تسوي: لو فيه خطر يتعلق على الزر نفسه. hold = كم ما ياخذ ضغطات أول ما يطلع (fresh.ts).
  */
-export function BigButton({ label, onPress, testID, width, look }: { label: string; onPress(): void; testID: string; width?: number; look?: Outlook }) {
-  const press = useFresh(onPress);
+export function BigButton({ label, onPress, testID, width, look, hold }: { label: string; onPress(): void; testID: string; width?: number; look?: Outlook; hold?: number }) {
+  const press = useFresh(onPress, hold);
   const need = look && needText(look);
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={need ? `${label}. انتبه، ${need}` : label} onPress={press}>

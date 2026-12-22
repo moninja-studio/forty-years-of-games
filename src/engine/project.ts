@@ -210,7 +210,8 @@ function clampScore(n: number): number {
 
 /** مبيعات لعبة متوسط نقادها average. */
 export function salesFor(average: number, tasks: number, salesMult: number): number {
-  return Math.round(average * tasks * STUDIO.SALES_PER_TASK * salesMult);
+  const bonus = average >= STUDIO.HIT_AVERAGE ? STUDIO.HIT_SALES_MULT : 1;
+  return Math.round(average * tasks * STUDIO.SALES_PER_TASK * salesMult * bonus);
 }
 
 function finish(p: Project): void {

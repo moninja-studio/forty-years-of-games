@@ -227,18 +227,16 @@ export function AwayDesk({ person, width, inside = deskParts(width).ring }: { pe
 }
 
 /** مكتب ما له صاحب، في المحل. target = وأنت شايل مرشّح: «هنا». */
-export function EmptyDesk({ desk, width, inside = deskParts(width).ring, target = false, hovered = false, onView }: {
+export function EmptyDesk({ desk, width, inside = deskParts(width).ring, target = false, hovered = false }: {
   desk: number;
   width: number;
   inside?: number;
   target?: boolean;
   hovered?: boolean;
-  onView?(desk: number, view: HostInstance | null): void;
 }) {
-  const ref = useRef<HostInstance>(null);
   const spot = Math.min(inside, width - 14);
   return (
-    <View ref={ref} testID={`empty-desk-${desk}`} accessibilityLabel="مكتب فاضي" onLayout={() => onView?.(desk, ref.current)} style={{ width }}>
+    <View testID={`empty-desk-${desk}`} accessibilityLabel="مكتب فاضي" style={{ width }}>
       <View style={[styles.desk, styles.away, target && styles.target, hovered && styles.targetOver]}>
         <View style={[styles.inside, { height: inside }]}>
           <View style={[styles.spot, { width: spot, height: spot, borderRadius: spot / 2 }, target && styles.spotTarget]}>

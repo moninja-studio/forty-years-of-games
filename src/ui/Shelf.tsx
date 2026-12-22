@@ -16,6 +16,8 @@ const BEAM = 9;
 const headroom = (cover: number) => (cover >= 100 ? 18 : 10);
 const PLANK_H = 22;
 const COVER_MAX = 132;
+/** أصغر غلاف نرسمه. ما نوصله على جوال واقف. */
+const MIN_COVER = 24;
 
 export interface ShelfLayout {
   cols: number;
@@ -35,7 +37,8 @@ export function shelfLayout(width: number, maxHeight: number, count = RUN_PROJEC
     const rows = Math.ceil(count / cols);
     const rowH = (maxHeight - BEAM - LINE) / rows;
     const fit = (room: number) => Math.floor(Math.min(COVER_MAX, inner / cols - GAP, (rowH - PLANK_H - room) / COVER_ASPECT));
-    const cover = fit(headroom(fit(headroom(0))));
+    // الجوال بالعرض: ما فيه مكان للرف، فالغلاف يصير سالب والأيقونات تطلّع أخطاء في الكونسول
+    const cover = Math.max(MIN_COVER, fit(headroom(fit(headroom(0)))));
     if (!best || cover > best.cover) best = { cols, rows, cover, height: BEAM + LINE + rows * (coverHeight(cover) + headroom(cover) + PLANK_H) };
   }
   return best!;

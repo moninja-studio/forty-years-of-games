@@ -93,6 +93,8 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
   const icon = roomy ? 34 : 28;
   return (
     <View testID="era-banner" style={[styles.over, { width, height: room }]}>
+      {/* ورا الفلوبي: «صوت» و«إيقاع» أهم كلمتين، وما لازم قصاصة تمر فوقهم */}
+      <Party burst={burst} width={width} top={h * 0.4} />
       <Animated.View
         style={{
           width: w,
@@ -131,7 +133,6 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
           </View>
         </View>
       </Animated.View>
-      <Party burst={burst} width={width} top={h * 0.4} />
     </View>
   );
 }

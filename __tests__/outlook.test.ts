@@ -1,11 +1,13 @@
 /** اللي يعرضه الفنان من المحرك: الخطر قبل القرار، وعنوان النهاية حسب الضربات. */
 import { ERAS, GRADES, HQS, RUN, STUDIO } from '../src/data/balance';
-import { makeByHand } from '../src/engine/bots';
+import { makeByHand, playProject, randomPolicy, smartPolicy } from '../src/engine/bots';
 import { advance, salesFor } from '../src/engine/project';
+import { nextFloat, pick } from '../src/engine/rng';
 import {
-  billOf, chooseGenre, createRun, expand, gradeOf, hire, nextGradeHits, nextProject, outlook, RUN_PROJECTS, salaryOf, settle, train,
+  billOf, chooseGenre, createRun, emptyDesks, expand, gradeOf, hire, nextGradeHits, nextProject, outlook, RUN_PROJECTS, salaryOf, settle, train,
   type Run,
 } from '../src/engine/run';
+import { averageText } from '../src/ui/numbers';
 import { goalText, gradeTitle, needText } from '../src/ui/words';
 
 const [PIXEL, MUSIC] = ERAS;
@@ -45,7 +47,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(at(90 - salesFor(RUN.RISKY_SCORE, 10, 1) - 1).risk).toBe('risky');
     expect(at(90 - salesFor(23 / 3, 10, 1)).risk).toBe('risky'); // 7.7: آخر درجة بدون ختم
     expect(needText(at(90 - salesFor(23 / 3, 10, 1) - 1))).toBe('لازم ضربة');
-    expect(needText(at(90 - 175))).toBe('لازم ضربة 9'); // ضربة بـ8.7 تبيع 173 وما تكفي
+    expect(needText(at(90 - 218))).toBe('لازم تقييم 9'); // ضربة بـ8.7 تبيع 217 وما تكفي
     expect(at(90 - salesFor(STUDIO.SCORE_MAX, 10, 1)).risk).toBe('hit');
     expect(at(90 - salesFor(STUDIO.SCORE_MAX, 10, 1) - 1)).toMatchObject({ risk: 'short', score: null });
     expect(needText(at(-200))).toBe('ما تكفي ضربة');
@@ -79,6 +81,79 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     const afterTrain = outlook(run, { cash: -RUN.TRAIN_COST });
     train(run, 0);
     expect(outlook(run)).toEqual(afterTrain);
+  });
+
+  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، في العصرين', () => {
+    const averages = Array.from({ length: STUDIO.CRITICS * (STUDIO.SCORE_MAX - STUDIO.SCORE_MIN) + 1 }, (_, i) => (STUDIO.CRITICS * STUDIO.SCORE_MIN + i) / STUDIO.CRITICS);
+    const texts = new Set<string>();
+    for (const [index, era] of [[0, PIXEL], [3, MUSIC]] as const) {
+      const run = shopAfter(index, 0);
+      const bill = billOf(run);
+      for (let need = -30; need <= 400; need++) {
+        const look = outlook(run, { cash: bill - need });
+        const text = needText(look);
+        const lives = (average: number) => look.cash + salesFor(average, era.taskCount, era.salesMult) - bill >= 0;
+        const word = text?.replace(/[\d.]+/, '#') ?? null;
+        texts.add(String(word));
+        const number = Number(text?.match(/[\d.]+/)?.[0]);
+        for (const average of averages) {
+          const says =
+            word === null ? true
+            : word === 'لازم تبيع #' ? salesFor(average, era.taskCount, era.salesMult) >= number
+            : word === 'لازم ضربة' ? average >= STUDIO.HIT_AVERAGE
+            : word === 'لازم تقييم #' ? Number(averageText(average)) >= number // مثل ما يشوفها على الرف، بعد التقريب
+            : false; // ما تكفي ضربة
+          if (says !== lives(average)) throw new Error(`عصر ${era.id}، ناقص ${need}، متوسط ${average}: «${text}» والحقيقة ${lives(average) ? 'يعيش' : 'يفلس'}`);
+        }
+      }
+    }
+    expect([...texts].sort()).toEqual(['null', 'لازم تبيع #', 'لازم تقييم #', 'لازم ضربة', 'ما تكفي ضربة'].sort());
+  });
+
+  test('التحذير قبل كل لعبة يطابق اللي صار بعدها: 600 جولة، بتوظيف وتدريب وتوسعة عشوائية', () => {
+    const seen: Record<string, number> = {};
+    let broke = 0;
+    for (let seed = 1; seed <= 600; seed++) {
+      const run = createRun(seed);
+      const rng = { rngState: seed * 7 };
+      for (;;) {
+        const look = outlook(run);
+        const text = needText(look);
+        const { genre } = pick(rng, run.covers.filter((c) => !c.locked));
+        // نص اللاعبين شاطرين، والباقي يوزّعون عشوائي أو يوقفون في النص
+        chooseGenre(run, genre);
+        const p = run.current!.project;
+        if (seed % 2) playProject(p, smartPolicy, rng, () => 24, 24);
+        else {
+          playProject(p, seed % 4 ? randomPolicy : () => null, rng, () => 24, 24);
+        }
+        const { average, sales } = p.review!;
+        settle(run);
+        const alive = run.outcome !== 'bankrupt';
+        seen[look.risk] = (seen[look.risk] ?? 0) + 1;
+        if (look.risk === 'none') expect(alive).toBe(true);
+        else if (look.risk === 'short') expect(alive).toBe(false);
+        else {
+          expect(alive).toBe(sales >= look.need);
+          if (text === 'لازم ضربة') expect(alive).toBe(average >= STUDIO.HIT_AVERAGE);
+          if (look.risk === 'hit' && average < STUDIO.HIT_AVERAGE) expect(alive).toBe(false);
+        }
+        if (run.outcome) {
+          broke += alive ? 0 : 1;
+          break;
+        }
+        if (nextFloat(rng) < 0.7) expand(run);
+        for (const c of run.candidates.slice()) if (nextFloat(rng) < 0.7) hire(run, c.id, pick(rng, emptyDesks(run)));
+        for (const m of run.team) if (nextFloat(rng) < 0.5) train(run, m.id);
+        if (seed % 3 === 0) run.cash = 0; // «ما تكفي ضربة» نادرة: نصفّر الصندوق في ثلث الجولات عشان تنفحص
+        const shop = outlook(run);
+        nextProject(run);
+        expect(outlook(run)).toEqual(shop); // اللي على الزر في الدكّان = اللي في الاختيار
+      }
+    }
+    expect(broke).toBeGreaterThan(50);
+    for (const risk of ['none', 'sell', 'risky', 'hit']) expect(seen[risk]).toBeGreaterThan(100);
+    expect(seen.short).toBeGreaterThan(0); // نادرة من يوم صارت الضربة تبيع أكثر، وكل حالاتها في الاختبار اللي فوق
   });
 
   test('أقل مبيعات يقولها صادقة: بها يعيش بالضبط، وبأقل منها بقرش يفلس', () => {

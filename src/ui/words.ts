@@ -26,10 +26,12 @@ export function placeHint(name: string): string {
   return `${isFemale(name) ? 'حطّها' : 'حطّه'} على مكتب فاضي`;
 }
 
-/** سطر لوحة الدورة عن اللي راحوا لها. */
-export function awayHint(names: readonly string[]): string {
+/** سطر لوحة الدورة عن اللي راحوا لها. قبل آخر لعبة ما نوعد بنجمة: ما تلحق تفيد (مثل trainHint). */
+export function awayHint(names: readonly string[], lastGame: boolean): string {
+  const verb = names.length > 1 ? 'يغيبون' : isFemale(names[0]) ? 'تغيب' : 'يغيب';
+  if (lastGame) return `${verb} عن آخر لعبة`;
   if (names.length > 1) return 'يغيبون مشروع، ويرجعون بنجمة';
-  return isFemale(names[0]) ? 'تغيب المشروع الجاي، وترجع بنجمة' : 'يغيب المشروع الجاي، ويرجع بنجمة';
+  return `${verb} المشروع الجاي، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
 }
 
 /**
@@ -39,8 +41,19 @@ export function awayHint(names: readonly string[]): string {
 export function needText({ risk, need, score }: Outlook): string | null {
   if (risk === 'none') return null;
   if (risk === 'short') return 'ما تكفي ضربة';
-  if (risk === 'hit') return score! > STUDIO.HIT_AVERAGE ? `لازم ضربة ${averageText(score!)}` : 'لازم ضربة';
+  if (risk === 'hit') return score! > STUDIO.HIT_AVERAGE ? `لازم تقييم ${averageText(score!)}` : 'لازم ضربة';
   return `لازم تبيع ${need}`;
+}
+
+/** الضربة وعددها: ضربة، ضربتين، 3 إلى 10 ضربات. الرقم نفسه مكتوب كبير جنبها. */
+export function hitsWord(hits: number): string {
+  return hits === 1 ? 'ضربة' : hits === 2 ? 'ضربتين' : 'ضربات';
+}
+
+/** نفسها جملة كاملة لقارئ الشاشة: «ضربتين من 8». */
+export function hitsLabel(hits: number, games: number): string {
+  const count = hits === 0 ? 'ولا ضربة' : hits <= 2 ? hitsWord(hits) : `${hits} ${hitsWord(hits)}`;
+  return `${count} من ${games}`;
 }
 
 const GRADE_TITLE = { legend: 'استوديو أسطوري!', success: 'استوديوك نجح!', survived: 'استوديوك صمد!' } as const;

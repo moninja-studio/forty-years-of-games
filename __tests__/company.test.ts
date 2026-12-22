@@ -1,6 +1,6 @@
-/** المرحلة 2ب، الشركة: المرشّحين والتوظيف، والتوسعة والإيجار، وعصر 1993، وبوتات الإدارة. */
+/** المرحلة 2ب، الشركة: المرشّحين والتوظيف، والتوسعة والإيجار، وعصر 1993. بوتات الإدارة في managers*.test.ts. */
 import { ERAS, HQS, RUN } from '../src/data/balance';
-import { bestGenre, goodManager, makeByHand, playRun, runHitRate, spendManager, type HandSpeed, type Manager } from '../src/engine/bots';
+import { makeByHand } from '../src/engine/bots';
 import { SKILLS, type Skill } from '../src/engine/project';
 import {
   billOf, checkExpand, chooseGenre, createRun, emptyDesks, eraOf, eraOfYear, eraSkills, expand, hire, hqOf, mixCounts, nextHq, nextProject, presentTeam, salariesOf,
@@ -241,64 +241,3 @@ describe('عصر 1993', () => {
     expect(Object.values(seen).map((s) => s.size)).toEqual([4, 4, 2, 4]);
   }, 20000);
 });
-
-// ----- معيار الفريق 2 -----
-
-/** يد الإنسان في الوثيقة، ويد أبطأ (للقياس، ومعاييرها نفسها). */
-const HANDS: [string, HandSpeed][] = [
-  ['0.8–1.6 ث', [0.8, 1.6]],
-  ['1–2 ث', [1, 2]],
-];
-const pct = (n: number) => `${(n * 100).toFixed(1)}٪`;
-const mean = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-
-const MANAGERS: [string, Manager | undefined][] = [
-  ['يدير زين', goodManager()],
-  ['ما يكبّر', undefined],
-  ['يصرف كل شي', spendManager],
-  ['يوظف برمجة بس', goodManager('code')],
-  ['يوظف رسم بس', goodManager('art')],
-  ['يوظف صوت بس', goodManager('sound')],
-];
-
-describe.each([
-  ['بذور المعيار 1–200', SEEDS],
-  ['بذور ثانية 20001–20400', range(20001, 20400)],
-])('المعيار 2 (2ب) على %s', (title, seeds) => {
-  test.each(HANDS)('سحبة كل %s', (handName, hand) => {
-    const lines: string[] = [];
-    const stats = Object.fromEntries(
-      MANAGERS.map(([name, manager]) => {
-        const runs = seeds.map((s) => playRun(s, bestGenre, { manager, hand }));
-        const share = [0, 4].map((from) => {
-          const games = runs.flatMap((r) => r.shelf.slice(from, from + 4));
-          return MUSIC.genres.map((g) => pct(games.filter((x) => x.genre === g.genre).length / games.length)).join(' ');
-        });
-        const s = { broke: runs.filter((r) => r.outcome === 'bankrupt').length / runs.length, late: runHitRate(runs, 4), cash: mean(runs.map((r) => r.cash)) };
-        lines.push(
-          `  ${name}: إفلاس ${pct(s.broke)}، ضربات العصر الثاني ${pct(s.late)}، الرصيد آخر الجولة ${s.cash.toFixed(0)}` +
-            `\n    سباق/مغامرة/ألغاز/إيقاع: البكسل ${share[0]}، 1993 ${share[1]}. أول لعبة سباق ${pct(runs.filter((r) => r.shelf[0].genre === 'racing').length / runs.length)}`,
-        );
-        return [name, s];
-      }),
-    );
-    console.log(`بوتات الإدارة، ${title}، سحبة كل ${handName}:\n${lines.join('\n')}`);
-
-    const good = stats['يدير زين'];
-    expect(1 - good.broke).toBeGreaterThanOrEqual(0.9);
-    expect(good.late).toBeGreaterThanOrEqual(0.5);
-    expect(stats['ما يكبّر'].late).toBeLessThanOrEqual(0.2);
-    expect(stats['يصرف كل شي'].broke).toBeGreaterThanOrEqual(0.2);
-    // الصوت مستثنى ومطبوع فوق: فريق البداية برمجة ورسم، فاللي يوظف صوت بس يطلع فريقه من ثلاث تخصصات، مو رهان على واحد
-    for (const only of ['يوظف برمجة بس', 'يوظف رسم بس']) expect(good.late - stats[only].late).toBeGreaterThanOrEqual(0.25);
-  }, 60000);
-});
-
-test('التدريب بدل الادخار يضيّع المحل: اللي يدرّب من أول دكّان ضرباته أقل من اللي يدّخر', () => {
-  const manage = goodManager();
-  const save = SEEDS.map((s) => playRun(s, bestGenre, { manager: manage }));
-  const early = SEEDS.map((s) => playRun(s, bestGenre, { manager: (run, rng) => (run.index === 0 ? train(run, 2) : manage(run, rng)) }));
-  const [a, b] = [runHitRate(save), runHitRate(early)];
-  console.log(`ادّخر للمحل أول: ضربات ${pct(a)}. درّب الرسّام بعد أول لعبة: ${pct(b)}`);
-  expect(a).toBeGreaterThan(b);
-}, 30000);

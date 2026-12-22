@@ -121,7 +121,8 @@ function CriticCard({ index, score, width, height: h, magazine, onFlip }: { inde
       <Animated.View
         style={[
           styles.card,
-          { width, height: h },
+          // اللمسة على الورقة نفسها مو على «؟»: القلبة تشيل «؟» وهو تحت الإصبع، فتضيع رفعة الإصبع واللمسة اللي بعدها
+          { width, height: h, pointerEvents: 'none' },
           open ? styles.cardOpen : styles.cardClosed,
           magazine && styles.magazine,
           magazine && !open && { backgroundColor: MAGAZINE[index % MAGAZINE.length] },
