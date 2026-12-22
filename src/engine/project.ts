@@ -208,6 +208,11 @@ function clampScore(n: number): number {
   return Math.max(STUDIO.SCORE_MIN, Math.min(STUDIO.SCORE_MAX, n));
 }
 
+/** مبيعات لعبة متوسط نقادها average. */
+export function salesFor(average: number, tasks: number, salesMult: number): number {
+  return Math.round(average * tasks * STUDIO.SALES_PER_TASK * salesMult);
+}
+
 function finish(p: Project): void {
   // اللي ما خلصت تنحسب صفر، والموظفين يوقفون.
   for (const emp of p.employees) {
@@ -228,7 +233,7 @@ function finish(p: Project): void {
     critics,
     average,
     hit: average >= STUDIO.HIT_AVERAGE,
-    sales: Math.round(average * p.tasks.length * STUDIO.SALES_PER_TASK * p.salesMult),
+    sales: salesFor(average, p.tasks.length, p.salesMult),
     onSkill: done.filter((t) => t.onSkill).length,
     offSkill: done.filter((t) => !t.onSkill).length,
     unfinished: p.tasks.length - done.length,

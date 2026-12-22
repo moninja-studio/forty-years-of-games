@@ -1,7 +1,10 @@
 import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { Outlook } from '../engine/run';
 import { LockIcon } from './icons';
+import { RISK_H, RiskTag } from './Risk';
 import { COLORS, FONTS, LINE, SHOP, hardShadow } from './theme';
+import { needText } from './words';
 
 export const BIG_BUTTON_H = 56;
 
@@ -17,16 +20,30 @@ function useFresh(onPress: () => void): () => void {
   };
 }
 
-/** الزر الأساسي في كل شاشة (واحد بس): أخضر الدكّان. width = جنبه زر ثاني، فالعرض محسوب. */
-export function BigButton({ label, onPress, testID, width }: { label: string; onPress(): void; testID: string; width?: number }) {
-  const press = useFresh(onPress);
+/** لافتة الخطر على حافة الزر السفلى: آخر شي تشوفه قبل ما تضغط. */
+function Warning({ look, testID }: { look: Outlook; testID: string }) {
   return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={press}>
+    <View style={styles.warning}>
+      <RiskTag look={look} testID={testID} />
+    </View>
+  );
+}
+
+/**
+ * الزر الأساسي في كل شاشة (واحد بس): أخضر الدكّان. width = جنبه زر ثاني، فالعرض محسوب.
+ * look = وش لازم اللعبة الجاية تسوي: لو فيه خطر يتعلق على الزر نفسه.
+ */
+export function BigButton({ label, onPress, testID, width, look }: { label: string; onPress(): void; testID: string; width?: number; look?: Outlook }) {
+  const press = useFresh(onPress);
+  const need = look && needText(look);
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={need ? `${label}. انتبه، ${need}` : label} onPress={press}>
       {({ pressed }) => (
-        <View style={[styles.button, width !== undefined && [styles.fixed, { width }], pressed && styles.pressed]}>
-          <Text style={[styles.text, width !== undefined && width < 210 && styles.textSmall]} numberOfLines={1}>
+        <View style={[styles.button, width !== undefined && [styles.fixed, { width }], !!need && styles.warned, pressed && styles.pressed]}>
+          <Text style={[styles.text, width !== undefined && width < 210 && styles.textSmall, !!need && styles.textWarned]} numberOfLines={1}>
             {label}
           </Text>
+          {need && <Warning look={look} testID="risk" />}
         </View>
       )}
     </Pressable>
@@ -34,25 +51,41 @@ export function BigButton({ label, onPress, testID, width }: { label: string; on
 }
 
 /**
- * «وسّع»: زر ثانوي (أبيض بحد حبر) بسعره وإيجاره. locked = الرصيد ما يكفي: متقطع وعليه قفل.
- * المقفول ينلمس برضو، عشان يقول كم ناقص.
+ * «وسّع»: زر ثانوي (أبيض بحد حبر) بسعره وإيجاره. locked = الرصيد ما يكفي: متقطع وعليه قفل، ويمتلي كل ما قرّبت من السعر.
+ * المقفول ينلمس برضو، عشان يقول كم ناقص. look = الحال بعد التوسعة: الخطر يبان قبل ما يدفع.
  */
-export function ExpandButton({ price, rent, desks, locked, width, onPress }: { price: number; rent: number; desks: number; locked: boolean; width: number; onPress(): void }) {
+export function ExpandButton({ price, rent, desks, cash, locked, look, width, onPress }: {
+  price: number;
+  rent: number;
+  desks: number;
+  cash: number;
+  locked: boolean;
+  look: Outlook;
+  width: number;
+  onPress(): void;
+}) {
   const press = useFresh(onPress);
+  const need = locked ? null : needText(look);
   return (
     <Pressable
       testID="expand"
       accessibilityRole="button"
-      accessibilityLabel={`وسّع لمحل فيه ${desks} مكاتب. السعر ${price}، والإيجار ${rent} كل لعبة${locked ? '. الرصيد ما يكفي' : ''}`}
+      accessibilityLabel={`وسّع لمحل فيه ${desks} مكاتب. السعر ${price}، والإيجار ${rent} كل لعبة${locked ? '. الرصيد ما يكفي' : need ? `. انتبه، بعدها ${need}` : ''}`}
       onPress={press}
     >
       {({ pressed }) => (
-        <View style={[styles.button, styles.fixed, styles.expand, { width }, locked && styles.locked, pressed && !locked && styles.pressed]}>
+        <View style={[styles.button, styles.fixed, styles.expand, { width }, locked && styles.locked, !!need && styles.warned, pressed && !locked && styles.pressed]}>
+          {locked && (
+            <View style={styles.savings}>
+              <View style={[styles.saved, { width: `${Math.round(Math.min(1, cash / price) * 100)}%` }]} />
+            </View>
+          )}
           <View style={styles.row}>
-            {locked && <LockIcon size={15} color={COLORS.inkSoft} />}
-            <Text style={[styles.expandText, locked && styles.lockedText]}>وسّع {price}</Text>
+            {locked && <LockIcon size={15} color={COLORS.ink} />}
+            <Text style={[styles.expandText, !!need && styles.expandWarned]}>وسّع {price}</Text>
           </View>
-          <Text style={[styles.rent, locked && styles.lockedText]}>وإيجار {rent}</Text>
+          <Text style={[styles.rent, locked && styles.lockedText, !!need && styles.rentWarned]}>وإيجار {rent}</Text>
+          {need && <Warning look={look} testID="expand-risk" />}
         </View>
       )}
     </Pressable>
@@ -78,7 +111,16 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   expandText: { fontFamily: FONTS.display, fontSize: 19, lineHeight: 25, color: COLORS.ink },
   rent: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 17, color: COLORS.inkSoft },
-  lockedText: { color: COLORS.inkSoft },
+  lockedText: { color: COLORS.ink },
+  // كم ادّخرت من السعر: يمتلي من اليمين
+  savings: { ...StyleSheet.absoluteFill, borderRadius: 26, overflow: 'hidden' },
+  saved: { height: '100%', backgroundColor: SHOP.tileDark },
+  // اللافتة نصها برا الزر، والكلام يطلع فوق شوي عشان ما تغطيه
+  warning: { position: 'absolute', left: -20, right: -20, bottom: -RISK_H * 0.45, alignItems: 'center', pointerEvents: 'none' },
+  warned: { paddingBottom: RISK_H * 0.5 },
+  textWarned: { lineHeight: 30 },
+  expandWarned: { fontSize: 18, lineHeight: 22 },
+  rentWarned: { fontSize: 12, lineHeight: 14 },
   pressed: { transform: [{ translateY: 3 }], boxShadow: hardShadow(1) },
   text: { fontFamily: FONTS.display, fontSize: 24, lineHeight: 36, color: COLORS.onBrand, paddingTop: 2 },
   textSmall: { fontSize: 21, lineHeight: 32 },

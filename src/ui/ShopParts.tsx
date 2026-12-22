@@ -1,16 +1,15 @@
 /**
- * قطع الدكّان المشتركة بين الشاشات: الجدار والأرضية، والتقويم، والصندوق (الرصيد)، والشبّاك.
+ * قطع الدكّان المشتركة بين الشاشات: الجدار والأرضية، والتقويم، والمصاريف، والصندوق (الرصيد)، والشبّاك.
  * كلها SVG وأشكال، وما تاخذ أي لمسة.
  */
 import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import type { Era } from '../data/balance';
-import { eraSkills } from '../engine/run';
-import { GenreIcon } from './icons';
+import type { Outlook } from '../engine/run';
+import { isFloppy } from './GameCover';
 import { signed, useCountTo } from './numbers';
-import { TaskSquare } from './TaskTile';
-import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { AlertIcon, CheckIcon, isGrave, Tape } from './Risk';
+import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 const SKIRTING = 8;
 
@@ -32,21 +31,90 @@ function floorPath(w: number, h: number): string {
   return d;
 }
 
+/** ألواح أرضية المحل: خطوط طويلة تبعد لورا، لوح فاتح ولوح غامق، ووصلاتها مو على خط واحد. */
+function planksPath(w: number, h: number): { dark: string; seams: string } {
+  const vy = -h * 1.5;
+  const step = 46;
+  const n = Math.ceil((w / 2 / step) * ((h - vy) / -vy)) + 1;
+  const x = (i: number, y: number) => (w / 2 + (i * step * (y - vy)) / (h - vy)).toFixed(1);
+  let dark = '';
+  let seams = '';
+  for (let i = -n; i < n; i++) {
+    if (i % 2 === 0) dark += `M${x(i, 0)} 0L${x(i + 1, 0)} 0L${x(i + 1, h)} ${h}L${x(i, h)} ${h}z`;
+    const y = h * [0.16, 0.62, 0.34, 0.82][((i % 4) + 4) % 4];
+    seams += `M${x(i, y)} ${y.toFixed(1)}L${x(i + 1, y)} ${y.toFixed(1)}`;
+  }
+  return { dark, seams };
+}
+
+/** أشكال ورق جدار 1993: مثلث، وموجة، ودوائر، وقوس. كل شكل في مربع 40×40 وله لون. */
+const MURAL = [
+  (x: number, y: number) => `M${x + 6} ${y + 30}L${x + 20} ${y + 6}L${x + 34} ${y + 30}z`,
+  (x: number, y: number) => `M${x + 2} ${y + 14}q5 -9 10 0t10 0t10 0v7q-5 9 -10 0t-10 0t-10 0z`,
+  (x: number, y: number) => `M${x + 8} ${y + 20}a12 12 0 1 1 24 0a12 12 0 1 1 -24 0zM${x + 14} ${y + 20}a6 6 0 1 0 12 0a6 6 0 1 0 -12 0z`,
+  (x: number, y: number) => `M${x + 4} ${y + 28}a16 16 0 0 1 32 0z`,
+  (x: number, y: number) => `M${x + 14} ${y + 6}h9v10h10v9h-10v10h-9v-10h-10v-9h10z`,
+];
+
+/** نص الجدار فاضي: هناك أسماء الألعاب والعداد، والأشكال على الجنبين بس. */
+const MURAL_CLEAR = 104;
+
+function muralPaths(w: number, h: number): string[] {
+  const out = SHOP.mural.map(() => '');
+  const [dx, dy] = [74, 62];
+  for (let r = 0; r * dy < h; r++)
+    for (let c = -1; c * dx < w; c++) {
+      const k = r * 3 + c * 2 + 20;
+      const x = c * dx + (r % 2 ? 37 : 0);
+      if (Math.abs(x + 20 - w / 2) < MURAL_CLEAR) continue;
+      out[k % out.length] += MURAL[(r * 2 + c + 10) % MURAL.length](x, r * dy + 4);
+    }
+  return out;
+}
+
 /**
- * جدار الدكّان (أو المحل) وأرضيته، ورا كل شاشة. القياس من تحت، فالمكاتب دايماً واقفة على الأرض
- * مهما كان طول الجوال. hq = رقم المقر: حافة المحل السفلى خشب مثل لافتته.
+ * جدار الدكّان (أو المحل) وأرضيته، ورا كل شاشة. القياس من تحت، فالمكاتب دايماً واقفة على الأرض مهما كان طول الجوال.
+ * المكان (hq): الدكّان بلاط وحافة خضراء، والمحل ألواح طويلة وتلبيس على الجدار وحافة خشب.
+ * والزمن (year): من 1993 الجدار عليه ورق بأشكال ملوّنة. الاثنين مستقلين: ممكن توصل 1999 وأنت في الدكّان.
  */
-export const Backdrop = memo(function Backdrop({ hq, floor, dado = 0 }: { hq: number; floor: number; dado?: number }) {
-  const { width } = useWindowDimensions();
+export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { hq: number; year: number; floor: number; dado?: number }) {
+  const { width, height } = useWindowDimensions();
+  const shop = hq > 0;
+  const wall = height - floor - dado;
+  const planks = shop ? planksPath(width, floor) : null;
+  let panels = '';
+  if (shop) for (let x = (width / 2) % 38; x < width; x += 38) panels += `M${x} 6V${dado}`;
   return (
     <View style={styles.backdrop}>
-      {dado > 0 && <View style={[styles.dado, { bottom: floor, height: dado }]} />}
-      <View style={[styles.floor, { height: floor }]}>
+      {isFloppy(year) && wall > 0 && (
+        <Svg width={width} height={wall} pointerEvents="none">
+          {muralPaths(width, wall).map((d, i) => (
+            <Path key={i} d={d} fill={SHOP.mural[i]} fillRule="evenodd" />
+          ))}
+        </Svg>
+      )}
+      {dado > 0 && (
+        <View style={[styles.dado, { bottom: floor, height: dado }, shop && styles.panelled]}>
+          {shop && (
+            <Svg width={width} height={dado} pointerEvents="none">
+              <Path d={panels} stroke={SHOP.plankDark} strokeWidth={2.5} />
+            </Svg>
+          )}
+        </View>
+      )}
+      <View style={[styles.floor, { height: floor }, shop && { backgroundColor: SHOP.plank }]}>
         <Svg width={width} height={floor} pointerEvents="none">
-          <Path d={floorPath(width, floor)} fill={SHOP.tileDark} />
+          {planks ? (
+            <>
+              <Path d={planks.dark} fill={SHOP.plankDark} />
+              <Path d={planks.seams} stroke={SHOP.shade} strokeWidth={2} />
+            </>
+          ) : (
+            <Path d={floorPath(width, floor)} fill={SHOP.tileDark} />
+          )}
         </Svg>
       </View>
-      <View style={[styles.skirting, { bottom: floor - LINE }, hq > 0 && styles.woodSkirting]} />
+      <View style={[styles.skirting, { bottom: floor - LINE }, shop && styles.woodSkirting]} />
     </View>
   );
 });
@@ -85,37 +153,52 @@ export function YearPage({ year, from = year, height, testID, label }: { year: n
   );
 }
 
+/** شريط التحذير على حافة خانة المصاريف. */
+const TAPE_W = 9;
+
 /**
- * المصاريف اللي تنخصم بعد كل لعبة (رواتب وإيجار). preview = كم تصير لو وظّفت اللي بيدك:
- * اللاعب يعرف الراتب الجديد قبل ما يفلت.
+ * المصاريف اللي تنخصم بعد كل لعبة (رواتب وإيجار). look = الحال لو سويت اللي بيدك (preview)، أو الحال الحين.
+ * خضراء بعلامة صح = الرصيد يغطيها. مثلث وشريط مخطط = الرصيد أقل منها، واللعبة الجاية لازم تغطي الفرق.
  */
-export function BillTag({ value, preview, height }: { value: number; preview: number | null; height: number }) {
+export function BillTag({ look, preview, height }: { look: Outlook; preview: boolean; height: number }) {
   const pop = useRef(new Animated.Value(1)).current;
   const first = useRef(true);
+  const danger = look.risk !== 'none';
+  const grave = isGrave(look);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
     pop.setValue(1.18);
-    Animated.spring(pop, { toValue: 1, speed: 20, bounciness: 12, useNativeDriver: USE_NATIVE_DRIVER }).start();
-  }, [value, pop]);
-  const next = preview !== null;
+    Animated.spring(pop, { toValue: 1, speed: 20, bounciness: grave ? 20 : 12, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [look.bill, look.risk, grave, pop]);
+  const fine = preview && !danger;
   return (
     <Animated.View
       testID="bill"
-      accessibilityLabel={next ? `المصاريف تصير ${preview} كل لعبة` : `المصاريف ${value} كل لعبة`}
-      style={[styles.bill, { height, transform: [{ scale: pop }] }, next && styles.billNext]}
+      accessibilityLabel={`المصاريف ${preview ? 'تصير ' : ''}${look.bill} كل لعبة${danger ? '، والرصيد ما يغطيها' : ''}`}
+      style={[styles.bill, { height, transform: [{ scale: pop }] }, fine && styles.billFine, danger && styles.billDanger]}
     >
-      <Text style={[styles.billLabel, next && styles.billLabelNext]}>{next ? 'المصاريف تصير' : 'المصاريف كل لعبة'}</Text>
-      <Text style={[styles.billValue, next && styles.billValueNext]}>{next ? preview : value}</Text>
+      {danger && (
+        <View style={styles.billTape}>
+          <Tape width={TAPE_W} height={height} />
+        </View>
+      )}
+      <Text style={[styles.billLabel, fine && styles.onGreen, danger && styles.inkText]}>{preview ? 'المصاريف تصير' : 'المصاريف'}</Text>
+      <View style={styles.billRow}>
+        {danger && <AlertIcon size={15} />}
+        {fine && <CheckIcon size={15} color={COLORS.onBrand} />}
+        <Text style={[styles.billValue, fine && styles.onGreen]}>{look.bill}</Text>
+        {!preview && <Text style={styles.billUnit}>كل لعبة</Text>}
+      </View>
     </Animated.View>
   );
 }
 
-/** الصندوق: شاشة حبر وعليها الرصيد. نفسه في الدكّان والحساب والنهاية. */
-export function CashBox({ value, height, testID, delta }: { value: number; height: number; testID: string; delta?: { id: number; amount: number } | null }) {
-  const shown = useCountTo(value, MOTION.spend);
+/** الصندوق: شاشة حبر وعليها الرصيد. نفسه في الدكّان والحساب. preview = كم يصير لو أفلتت اللي بيدك (دورة). */
+export function CashBox({ value, height, testID, delta, preview }: { value: number; height: number; testID: string; delta?: { id: number; amount: number } | null; preview?: number }) {
+  const shown = useCountTo(preview ?? value, MOTION.spend);
   const float = useRef(new Animated.Value(1)).current;
   const id = delta?.id;
   useEffect(() => {
@@ -125,8 +208,8 @@ export function CashBox({ value, height, testID, delta }: { value: number; heigh
   }, [id, float]);
   return (
     <View>
-      <View style={[styles.cash, { height }]}>
-        <Text style={styles.cashLabel}>الرصيد</Text>
+      <View style={[styles.cash, height < 40 && styles.cashTight, { height }]}>
+        <Text style={styles.cashLabel}>{preview === undefined ? 'الرصيد' : 'يصير'}</Text>
         <Text testID={testID} style={[styles.cashValue, { fontSize: height * 0.6, lineHeight: height * 0.86 }]}>
           {signed(shown)}
         </Text>
@@ -145,50 +228,6 @@ export function CashBox({ value, height, testID, delta }: { value: number; heigh
         </Animated.View>
       )}
     </View>
-  );
-}
-
-/** لافتة العصر الجديد: تنزل فوق الرف، وفيها الجديد (التخصص والنوع)، وتطلع لحالها. ما تاخذ لمسات. */
-export function EraBanner({ from, era, year, width }: { from: Era; era: Era; year: number; width: number }) {
-  const t = useRef(new Animated.Value(0)).current;
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    const go = (toValue: number, duration: number, easing: (n: number) => number) =>
-      Animated.timing(t, { toValue, duration, easing, useNativeDriver: USE_NATIVE_DRIVER });
-    const show = Animated.sequence([
-      Animated.delay(MOTION.eraDelay),
-      go(1, 420, Easing.out(Easing.back(1.4))),
-      Animated.delay(MOTION.eraStay),
-      go(0, 260, Easing.in(Easing.quad)),
-    ]);
-    show.start(({ finished }) => finished && setGone(true));
-    return () => show.stop();
-  }, [t]);
-  if (gone) return null;
-  const skills = eraSkills(era).filter((s) => !eraSkills(from).includes(s));
-  const genres = era.genres.map((g) => g.genre).filter((g) => !from.genres.some((x) => x.genre === g));
-  return (
-    <Animated.View
-      testID="era-banner"
-      style={[styles.era, { width, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [-260, 0] }) }] }]}
-    >
-      <Text style={styles.eraYear}>{year}</Text>
-      <Text style={styles.eraName}>{ERA_NAME[era.id]}</Text>
-      <View style={styles.eraNew}>
-        {skills.map((s) => (
-          <View key={s} style={styles.eraItem}>
-            <TaskSquare skill={s} size={30} />
-            <Text style={styles.eraText}>{SKILL_NAME[s].task}</Text>
-          </View>
-        ))}
-        {genres.map((g) => (
-          <View key={g} style={styles.eraItem}>
-            <GenreIcon genre={g} size={30} color={COLORS.card} hole={COLORS.ink} />
-            <Text style={styles.eraText}>{GENRE_NAME[g]}</Text>
-          </View>
-        ))}
-      </View>
-    </Animated.View>
   );
 }
 
@@ -232,6 +271,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ink,
   },
   woodSkirting: { backgroundColor: SHOP.wood },
+  panelled: { overflow: 'hidden', borderTopWidth: 6, borderTopColor: SHOP.plankDark },
   page: {
     borderRadius: 8,
     borderWidth: LINE,
@@ -257,6 +297,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
     boxShadow: hardShadow(3, SHOP.shade),
   },
+  cashTight: { minWidth: 108, paddingHorizontal: 9, gap: 6 },
   cashLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, color: COLORS.track },
   cashValue: { fontFamily: FONTS.display, color: COLORS.card },
   // تحت الصندوق، فوق حافة الرف
@@ -274,37 +315,24 @@ const styles = StyleSheet.create({
   deltaText: { fontFamily: FONTS.display, fontSize: 22, lineHeight: 30, color: COLORS.ink },
   bill: {
     minWidth: 92,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
     borderWidth: LINE,
     borderColor: COLORS.ink,
     backgroundColor: COLORS.card,
+    overflow: 'hidden',
   },
-  billNext: { backgroundColor: COLORS.brand },
+  billFine: { backgroundColor: COLORS.brand },
+  billDanger: { paddingRight: 8 + TAPE_W },
+  billTape: { position: 'absolute', top: 0, bottom: 0, right: 0, borderLeftWidth: 2, borderLeftColor: COLORS.ink },
+  inkText: { color: COLORS.ink },
+  billRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   billLabel: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 14, color: COLORS.inkSoft },
-  billLabelNext: { color: COLORS.onBrand },
   billValue: { fontFamily: FONTS.display, fontSize: 17, lineHeight: 17, color: COLORS.ink },
-  billValueNext: { color: COLORS.onBrand },
-  era: {
-    position: 'absolute',
-    top: 0,
-    zIndex: 3, // فوق الخزانة
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: LINE,
-    borderColor: COLORS.card,
-    backgroundColor: COLORS.ink,
-    boxShadow: hardShadow(6, SHOP.shade),
-    pointerEvents: 'none',
-  },
-  eraYear: { fontFamily: FONTS.display, fontSize: 44, lineHeight: 52, color: COLORS.card },
-  eraName: { fontFamily: FONTS.display, fontSize: 22, lineHeight: 32, color: COLORS.card },
-  eraNew: { flexDirection: 'row', gap: 22, marginTop: 6 },
-  eraItem: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  eraText: { fontFamily: FONTS.text, fontSize: 16, lineHeight: 24, color: COLORS.card },
+  billUnit: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 16, color: COLORS.inkSoft },
+  onGreen: { color: COLORS.onBrand },
   window: {
     alignItems: 'center',
     paddingTop: 5 - LINE,

@@ -649,6 +649,16 @@ const BEAT_VIEWS: Record<BeatView, (t: Tone) => ReactNode> = {
   ),
 };
 
+/** الغلاف يقص من فوق ومن تحت (يبان y من 17 إلى 83 تقريباً)، فالخلفيات العالية تنزل وتصغر شوي عشان تنشاف كاملة. */
+const BEAT_FIT: Partial<Record<BeatView, string>> = {
+  rain: 'translate(4 13) scale(0.92)',
+  wave: 'translate(0 9)',
+  moon: 'translate(3 14) scale(0.92)',
+  clouds: 'translate(3 14) scale(0.92)',
+  alley: 'translate(0 5)',
+  planets: 'translate(5 12) scale(0.88)',
+};
+
 /** نوتة وحدة: راسها عند (x,y). */
 const NOTE = (x: number, y: number) => `M${x} ${y}V${y - 17}l8 3.5v5`;
 
@@ -720,7 +730,9 @@ function BeatScene({ view, extra, flip, tone: t }: { view: BeatView; extra: Beat
   return (
     <>
       <Rect width={100} height={100} fill={t.sky} />
-      <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>{BEAT_VIEWS[view](t)}</G>
+      <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>
+        <G transform={BEAT_FIT[view]}>{BEAT_VIEWS[view](t)}</G>
+      </G>
       <Rect y={80} width={100} height={22} fill={t.deep} />
       {BEAT_EXTRAS[extra](t)}
       {/* الطبلة: الشكل الثابت للنوع، وفوقها العصيان */}

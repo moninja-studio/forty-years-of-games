@@ -34,6 +34,7 @@ export function StudioGame() {
   /** حافة المكاتب في الدكّان: منها تنزل لمكانها في الاختيار. */
   const [desksFrom, setDesksFrom] = useState<number | null>(null);
   const hintNeeded = useRef(true); // اليد المتحركة في أول لعبة بس
+  const hireHintNeeded = useRef(true); // ومثلها لين أول توظيف
 
   // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
   const windowH = useWindowDimensions().height;
@@ -52,6 +53,10 @@ export function StudioGame() {
 
   const onFirstAssign = useCallback(() => {
     hintNeeded.current = false;
+  }, []);
+
+  const onFirstHire = useCallback(() => {
+    hireHintNeeded.current = false;
   }, []);
 
   const [finished, setFinished] = useState<Making | null>(null);
@@ -131,7 +136,7 @@ export function StudioGame() {
           />
         </View>
       )}
-      {screen === 'shop' && <ShopScreen run={run} screenH={screenH} flyFrom={flyFrom} onNext={onNextProject} />}
+      {screen === 'shop' && <ShopScreen run={run} screenH={screenH} flyFrom={flyFrom} showHint={hireHintNeeded.current} onFirstHire={onFirstHire} onNext={onNextProject} />}
       {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}
     </View>
   );

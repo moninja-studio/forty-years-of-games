@@ -141,6 +141,12 @@ export const RUN = {
   CANDIDATE_STARS_MIN: 1,
   CANDIDATE_STARS_MAX: 2,
 
+  /**
+   * للعرض بس (ما يغيّر الحساب): إذا اللعبة الجاية لازم تجيب متوسط أعلى من هذا عشان ما يفلس الاستوديو، التحذير يقوى.
+   * مقاس على 600 جولة: «يدير زين» ما احتاج فوق 5 ولا مرة. و«يصرف كل شي» لما يحتاج فوق 5 يفلس 16٪ من المرات.
+   */
+  RISKY_SCORE: 5,
+
   /** بوتات الجولة: كل سحبة بين الحدين عشوائياً (سرعة الإنسان). */
   BOT_DRAG_SECONDS_MIN: 0.8,
   BOT_DRAG_SECONDS_MAX: 1.6,
@@ -162,6 +168,17 @@ export const HQS: readonly Hq[] = [
   { desks: 3, rent: 0, price: 0 },
   { desks: 5, rent: 30, price: 250 },
 ];
+
+/**
+ * عنوان النهاية لمن وصل 1999، حسب ضرباته (hits = أقل عدد). الفوز نفسه ما تغيّر: يوصل بدون إفلاس.
+ * مقاس على 600 جولة بيد الإنسان: «ما يكبّر» تحت 5 ضربات في 88٪ من جولاته (ورصيده ضعف رصيد «يدير زين»)،
+ * و«يدير زين» 7 أو أكثر في 84٪.
+ */
+export const GRADES = [
+  { id: 'legend', hits: 7 },
+  { id: 'success', hits: 5 },
+  { id: 'survived', hits: 0 },
+] as const;
 
 export interface GenreMix {
   genre: Genre;

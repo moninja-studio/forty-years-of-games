@@ -1,0 +1,249 @@
+/**
+ * اللحظتين الكبار في الدكّان: عصر جديد ينزل، والمحل ينفتح. الاثنين فوق الرف، يطلعون لحالهم، وما ياخذون لمسات:
+ * اللاعب يقدر يسحب ويضغط وهم قدّامه.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { Era } from '../data/balance';
+import { eraSkills } from '../engine/run';
+import { Confetti } from './Confetti';
+import { feel } from './feel';
+import { FloppyBody } from './GameBox';
+import { GenreIcon } from './icons';
+import { TaskSquare } from './TaskTile';
+import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
+
+const linear = Easing.linear;
+
+/** ينزل من فوق، ويقعد stay، ويطلع. onLand لحظة ما يوصل. */
+function useDrop(delay: number, stay: number, onLand: () => void) {
+  const t = useRef(new Animated.Value(0)).current;
+  const burst = useRef(new Animated.Value(0)).current;
+  const [gone, setGone] = useState(false);
+  const land = useRef(onLand);
+  useEffect(() => {
+    const go = (toValue: number, duration: number, easing: (n: number) => number) => Animated.timing(t, { toValue, duration, easing, useNativeDriver: USE_NATIVE_DRIVER });
+    const rest = Animated.sequence([Animated.delay(stay), go(0, 260, Easing.in(Easing.quad))]);
+    const fall = Animated.sequence([Animated.delay(delay), go(1, 460, Easing.out(Easing.back(1.5)))]);
+    const boom = setTimeout(() => {
+      land.current();
+      Animated.timing(burst, { toValue: 1, duration: 1500, easing: linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
+    }, delay + 230);
+    fall.start(({ finished }) => finished && rest.start((end) => end.finished && setGone(true)));
+    return () => {
+      clearTimeout(boom);
+      fall.stop();
+      rest.stop();
+    };
+    // مرة وحدة
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { t, burst, gone };
+}
+
+/** قصاصات من جهتين. */
+function Party({ burst, width, top }: { burst: Animated.Value; width: number; top: number }) {
+  return (
+    <>
+      {[0.12, 0.88].map((x) => (
+        <View key={x} style={{ position: 'absolute', left: width * x, top }}>
+          <Confetti t={burst} spread={1.7} fall={260} />
+        </View>
+      ))}
+    </>
+  );
+}
+
+/** الجديد في العصر ينبض على إيقاع: واحد، اثنين. */
+function Beat({ order, children }: { order: number; children: ReactNode }) {
+  const v = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    const beat = Animated.sequence([
+      Animated.delay(order * 280),
+      Animated.timing(v, { toValue: 1.16, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(v, { toValue: 1, duration: 190, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.delay(280 * (1 - order)),
+    ]);
+    const loop = Animated.loop(beat);
+    loop.start();
+    return () => loop.stop();
+  }, [order, v]);
+  return <Animated.View style={[styles.item, { transform: [{ scale: v }] }]}>{children}</Animated.View>;
+}
+
+/** ألوان العصر الجديد: خطوط على راس ملصق الفلوبي. */
+const STRIPES = [COVER_TONES.racing[0].ground, COVER_TONES.adventure[0].far, COVER_TONES.puzzle[0].ground, COVER_TONES.rhythm[0].ground];
+
+/**
+ * العصر الجديد ينزل على شكل لعبته: فلوبي كبير على ملصقه السنة واسم العصر، والجديد فيه (التخصص والنوع).
+ * room = ارتفاع الرف: الفلوبي يغطيه وما يزيد عنه.
+ */
+export function EraBanner({ from, era, year, width, room, onLand }: { from: Era; era: Era; year: number; width: number; room: number; onLand(): void }) {
+  const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, () => {
+    feel.hit();
+    onLand();
+  });
+  if (gone) return null;
+  const h = Math.round(Math.min(room, 262));
+  const w = Math.round(Math.min(width - 12, h * 1.2));
+  const plate = Math.round(h * 0.14);
+  const roomy = h > 225;
+  const skills = eraSkills(era).filter((s) => !eraSkills(from).includes(s));
+  const genres = era.genres.map((g) => g.genre).filter((g) => !from.genres.some((x) => x.genre === g));
+  const icon = roomy ? 34 : 28;
+  return (
+    <View testID="era-banner" style={[styles.over, { width, height: room }]}>
+      <Animated.View
+        style={{
+          width: w,
+          height: h,
+          transform: [
+            { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [-h - 170, 0] }) },
+            { rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['-9deg', '-1.5deg'] }) },
+          ],
+        }}
+      >
+        <View style={styles.floppyShade} />
+        <FloppyBody w={w} h={h} plate={plate} />
+        <View style={[styles.label, { marginTop: plate + 8 }]}>
+          <View style={styles.stripes}>
+            {STRIPES.map((color) => (
+              <View key={color} style={[styles.stripe, { backgroundColor: color }]} />
+            ))}
+          </View>
+          <Text style={[styles.eraYear, roomy && styles.eraYearBig]}>{year}</Text>
+          <Text style={[styles.eraName, roomy && styles.eraNameBig]} numberOfLines={1}>
+            {ERA_NAME[era.id]}
+          </Text>
+          <View style={styles.items}>
+            {skills.map((s) => (
+              <Beat key={s} order={0}>
+                <TaskSquare skill={s} size={icon} />
+                <Text style={styles.itemText}>{SKILL_NAME[s].task}</Text>
+              </Beat>
+            ))}
+            {genres.map((g) => (
+              <Beat key={g} order={1}>
+                <GenreIcon genre={g} size={icon} color={COLORS.ink} hole={COLORS.card} />
+                <Text style={styles.itemText}>{GENRE_NAME[g]}</Text>
+              </Beat>
+            ))}
+          </View>
+        </View>
+      </Animated.View>
+      <Party burst={burst} width={width} top={h * 0.4} />
+    </View>
+  );
+}
+
+/** مكتب صغير على اللافتة: عندك (أبيض)، أو جديد (متقطع وعليه زائد، ينزل بعد شوي). */
+function DeskMark({ fresh, order, size }: { fresh: boolean; order: number; size: number }) {
+  const pop = useRef(new Animated.Value(fresh ? 0 : 1)).current;
+  useEffect(() => {
+    if (!fresh) return;
+    const a = Animated.sequence([Animated.delay(620 + order * 170), Animated.spring(pop, { toValue: 1, speed: 14, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER })]);
+    a.start();
+    return () => a.stop();
+  }, [fresh, order, pop]);
+  return (
+    <Animated.View style={[styles.mark, { width: size, height: size * 1.2, transform: [{ scale: pop }] }, fresh && styles.markFresh]}>
+      {fresh ? <Text style={[styles.plus, { fontSize: size * 0.8, lineHeight: size }]}>+</Text> : <View style={[styles.markDot, { width: size * 0.5, height: size * 0.5, borderRadius: size }]} />}
+    </Animated.View>
+  );
+}
+
+/** «المحل لك!»: لافتة خشب معلّقة تنزل فوق الرف، وعليها مكاتبك: اللي كان عندك واللي زاد. */
+export function MoveInSign({ before, after, width, room, onLand }: { before: number; after: number; width: number; room: number; onLand(): void }) {
+  const { t, burst, gone } = useDrop(260, MOTION.dealStay, () => {
+    feel.hit();
+    onLand();
+  });
+  if (gone) return null;
+  const roomy = room > 225;
+  const h = Math.min(room - 26, roomy ? 190 : 150);
+  return (
+    <View testID="move-in" style={[styles.over, { width, height: room }]}>
+      <Animated.View
+        style={{
+          alignItems: 'center',
+          transformOrigin: 'top',
+          transform: [
+            { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [-room - 130, 0] }) },
+            { rotate: t.interpolate({ inputRange: [0, 0.6, 1], outputRange: ['5deg', '-3deg', '0deg'] }) },
+          ],
+        }}
+      >
+        <View style={styles.ropes}>
+          <View style={styles.rope} />
+          <View style={styles.rope} />
+        </View>
+        <View style={[styles.board, { width: width * 0.84, height: h }]}>
+          <View style={styles.boardFrame}>
+            <Text style={[styles.boardTitle, roomy && styles.boardTitleBig]}>المحل لك!</Text>
+            <View style={styles.marks}>
+              {Array.from({ length: after }, (_, i) => (
+                <DeskMark key={i} fresh={i >= before} order={i - before} size={roomy ? 36 : 30} />
+              ))}
+            </View>
+          </View>
+        </View>
+      </Animated.View>
+      <Party burst={burst} width={width} top={h * 0.5} />
+    </View>
+  );
+}
+
+/** المكان الجديد ينكشف من النص: جدارين ينفتحون لبرا. children = خلفية المحل كاملة. t من 0 إلى 1. */
+export function OpeningWalls({ t, children }: { t: Animated.Value; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  return (
+    <Animated.View
+      style={[
+        styles.walls,
+        {
+          width: t.interpolate({ inputRange: [0, 1], outputRange: [0, width + 16] }),
+          marginLeft: t.interpolate({ inputRange: [0, 1], outputRange: [0, -(width + 16) / 2] }),
+        },
+      ]}
+    >
+      <View style={[styles.wallsInner, { width, marginLeft: -width / 2 }]}>{children}</View>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  over: { position: 'absolute', top: 0, left: 0, zIndex: 3, alignItems: 'center', pointerEvents: 'none', direction: 'rtl' },
+  floppyShade: { position: 'absolute', left: 6, right: -2, top: 16, bottom: -8, borderRadius: 14, backgroundColor: SHOP.shade },
+  label: { flex: 1, marginHorizontal: 12, marginBottom: 12, alignItems: 'center', justifyContent: 'space-evenly', borderRadius: 7, backgroundColor: COLORS.card, overflow: 'hidden' },
+  stripes: { alignSelf: 'stretch', flexDirection: 'row', height: 11, marginBottom: 2 },
+  stripe: { flex: 1 },
+  eraYear: { fontFamily: FONTS.display, fontSize: 54, lineHeight: 58, color: COLORS.ink },
+  eraYearBig: { fontSize: 72, lineHeight: 78 },
+  eraName: { fontFamily: FONTS.display, fontSize: 20, lineHeight: 27, color: COLORS.ink },
+  eraNameBig: { fontSize: 24, lineHeight: 33 },
+  items: { flexDirection: 'row', gap: 20, marginBottom: 7 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  itemText: { fontFamily: FONTS.text, fontSize: 16, lineHeight: 24, color: COLORS.ink },
+
+  ropes: { flexDirection: 'row', gap: 150, height: 12 },
+  rope: { width: LINE, height: 16, backgroundColor: COLORS.ink },
+  board: {
+    padding: 6,
+    borderRadius: 12,
+    borderWidth: LINE,
+    borderColor: COLORS.ink,
+    backgroundColor: SHOP.wood,
+    boxShadow: hardShadow(6),
+  },
+  boardFrame: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly', borderRadius: 7, borderWidth: 2, borderColor: COLORS.card },
+  boardTitle: { fontFamily: FONTS.display, fontSize: 38, lineHeight: 48, color: COLORS.card },
+  boardTitleBig: { fontSize: 50, lineHeight: 62 },
+  marks: { flexDirection: 'row', gap: 8 },
+  mark: { alignItems: 'center', justifyContent: 'center', borderRadius: 7, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.card },
+  markFresh: { borderColor: COLORS.card, borderStyle: 'dashed', backgroundColor: 'transparent' },
+  markDot: { backgroundColor: COLORS.brand, borderWidth: 2, borderColor: COLORS.ink },
+  plus: { fontFamily: FONTS.display, color: COLORS.card },
+
+  walls: { position: 'absolute', top: 0, bottom: 0, left: '50%', overflow: 'hidden', borderLeftWidth: 6, borderRightWidth: 6, borderColor: COLORS.ink, pointerEvents: 'none' },
+  wallsInner: { position: 'absolute', top: 0, bottom: 0, left: '50%' },
+});

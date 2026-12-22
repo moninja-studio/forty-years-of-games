@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { eraOf, eraSkills, projectsLeft, seatsOf, yearOf, type Cover, type Genre, type Run } from '../engine/run';
+import { eraOf, eraSkills, outlook, projectsLeft, seatsOf, yearOf, type Cover, type Genre, type Run } from '../engine/run';
 import { AwayDesk, Desk, EmptyDesk, HEAD_PEEK, workDeskHeight } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover } from './GameCover';
 import { ShopTop } from './icons';
 import { pipLayout, Pips, type PipLayout } from './Pips';
+import { RiskTag } from './Risk';
 import { Backdrop, YearPage } from './ShopParts';
 import { deskGap, deskWidth, DESKS_BOTTOM, stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -31,15 +32,17 @@ interface Props {
 const PLANK_H = 12;
 /** 4 أغلفة على جوال قصير (1993): الاسم ينزل على الخشبة، عشان القطع تبقى كبيرة وتنعد بالعين. */
 const COMPACT_ROW = 90;
-const COMPACT_PLANK_H = 20;
+const COMPACT_PLANK_H = 23;
 const HEADROOM = 7;
 const SIDE = 10;
 const COVER_MAX = 112;
 
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
-function CoverRow({ cover, year, width, height, pulse, onPick }: {
+function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
   cover: Cover;
   year: number;
+  /** رقم المقر: خشبة الدكّان خضراء، وخشبة المحل خشب. */
+  hq: number;
   width: number;
   height: number;
   pulse: Record<Skill, Animated.Value>;
@@ -67,7 +70,7 @@ function CoverRow({ cover, year, width, height, pulse, onPick }: {
           <Pips tasks={cover.tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
         </View>
       </View>
-      <View style={[styles.plank, { height: plankH }]}>
+      <View style={[styles.plank, { height: plankH }, hq > 0 && { backgroundColor: SHOP.wood }]}>
         {compact && <Text style={styles.plankText}>{GENRE_NAME[cover.genre]}</Text>}
       </View>
       {cover.locked && (
@@ -113,6 +116,7 @@ export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
   const deskW = deskWidth(W, pad, seats.length);
   const deskH = workDeskHeight(deskW);
   const first = run.index === 0;
+  const look = outlook(run);
   const tight = screenH < 600;
   const headerH = tight ? 38 : 50;
   const top = AWNING_H + (tight ? 6 : 14);
@@ -150,22 +154,29 @@ export function ChooseScreen({ run, screenH, desksFrom, onPick }: Props) {
 
   return (
     <View style={styles.root} testID="choose">
-      <Backdrop hq={run.hq} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      <Backdrop hq={run.hq} year={yearOf(run.index)} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
       <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: top }]}>
         <View style={[styles.header, { height: headerH }]}>
           <YearPage testID="year" year={yearOf(run.index)} height={headerH} />
           <View style={styles.titles}>
             <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : projectsLeft(run) === 0 ? 'اختر آخر لعبة' : 'اختر اللعبة الجاية'}</Text>
-            <Text style={styles.sub} numberOfLines={1}>
-              المربعات مهامها، وفريقك تحت
-            </Text>
+            {look.risk === 'none' ? (
+              <Text style={styles.sub} numberOfLines={1}>
+                المربعات مهامها، وفريقك تحت
+              </Text>
+            ) : (
+              // الخطر يمشي معك من الدكّان: تختار وأنت تدري وش لازم تبيع
+              <View style={styles.risk}>
+                <RiskTag look={look} testID="choose-risk" />
+              </View>
+            )}
           </View>
         </View>
 
         <Animated.View style={[styles.middle, { transform: [{ translateY: rise }] }]}>
           {run.covers.map((c) => (
-            <CoverRow key={c.genre} cover={c} year={yearOf(run.index)} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
+            <CoverRow key={c.genre} cover={c} year={yearOf(run.index)} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
           ))}
         </Animated.View>
 
@@ -193,6 +204,7 @@ const styles = StyleSheet.create({
   ask: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 31, color: COLORS.ink },
   askSmall: { fontSize: 20, lineHeight: 24 },
   sub: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
+  risk: { flexDirection: 'row' },
   middle: { flex: 1, justifyContent: 'center', paddingBottom: HEAD_PEEK },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingHorizontal: SIDE },
   beside: { flex: 1, alignItems: 'flex-start' },
@@ -206,7 +218,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.brand,
     boxShadow: hardShadow(3, SHOP.shade),
   },
-  plankText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 15, color: COLORS.onBrand },
+  // الخط يطلع فوق نص سطره: ننزّله شوي عشان ما يلزق في حافة الرف
+  plankText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, marginVertical: -3, top: 1.5, color: COLORS.onBrand },
   pressed: { transform: [{ translateY: 3 }] },
   lockWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   lock: {

@@ -379,7 +379,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
 
   return (
     <View ref={rootRef} style={styles.root} onLayout={measureRoot}>
-      <Backdrop hq={hq} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      <Backdrop hq={hq} year={year} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
       <ShopTop hq={hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad }]}>
         <Animated.View ref={topRef} style={[styles.top, { opacity: enter }]}>
@@ -401,7 +401,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           {/* طاولة الشغل: بعرض الدكّان كله، والمهام عليها */}
           <View style={styles.bench}>
             <Animated.View style={[styles.table, { opacity: enter }]}>
-              <View style={styles.tableEdge} />
+              <View style={[styles.tableEdge, hq > 0 && { backgroundColor: SHOP.wood }]} />
             </Animated.View>
             <View style={[styles.taskGrid, { width: tile * TASK_COLS + gap * (TASK_COLS - 1), gap }]}>
               {p.tasks.map((t: Task) =>
@@ -456,7 +456,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           <FlyingTask key={f.taskId} flight={f} held={heldSize(circle)} />
         ))}
         {pour && <PouringCover pour={pour} pick={pick} year={year} />}
-        {hint && <DragHint from={hint.from} to={hint.to} skill={hint.skill} tile={tile} />}
+        {hint && <DragHint from={hint.from} to={hint.to} w={tile * 0.8} h={tile * 0.8} ghost={<TaskSquare skill={hint.skill} size={tile * 0.8} />} />}
         {drag && (
           <Animated.View
             style={[styles.ghost, { left: drag.x, top: drag.y, transform: [...pan.getTranslateTransform(), { scale: 1.1 }] }]}

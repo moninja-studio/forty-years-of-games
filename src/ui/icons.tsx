@@ -3,7 +3,7 @@
  * البرمجة «</>» زوايا متناظرة، والرسم فرشاة مايلة، والصوت نوتة.
  */
 import { memo } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Polygon, Rect } from 'react-native-svg';
 import type { Skill } from '../engine/project';
 import type { Genre } from '../engine/run';
@@ -184,18 +184,29 @@ function ShopSign() {
   );
 }
 
-/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل. hq = رقم المقر. */
-export function ShopTop({ hq }: { hq: number }) {
+/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل. hq = رقم المقر. drop (0..1) = توّه وسّع: المظلة تنشال واللافتة تنزل مكانها. */
+export function ShopTop({ hq, drop }: { hq: number; drop?: Animated.Value | null }) {
   const { width } = useWindowDimensions();
+  const slide = (outputRange: number[]) => drop && { transform: [{ translateY: drop.interpolate({ inputRange: [0, 0.35, 1], outputRange }) }] };
   return (
     <View testID={`hq-${hq}`} style={styles.top}>
-      {hq === 0 ? <Awning width={width} height={AWNING_H} /> : <ShopSign />}
+      {(hq === 0 || drop) && (
+        <Animated.View style={[styles.fill, slide([0, -AWNING_H - 12, -AWNING_H - 12])]}>
+          <Awning width={width} height={AWNING_H} />
+        </Animated.View>
+      )}
+      {hq > 0 && (
+        <Animated.View style={[styles.fill, slide([-AWNING_H - 12, -AWNING_H - 12, 0])]}>
+          <ShopSign />
+        </Animated.View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, height: AWNING_H, pointerEvents: 'none' },
+  fill: { ...StyleSheet.absoluteFill },
   sign: {
     flex: 1,
     alignItems: 'center',

@@ -1,17 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { hitsOf, yearOf, type Run } from '../engine/run';
+import { STUDIO } from '../data/balance';
+import { gradeOf, hitsOf, yearOf, type Grade, type Run } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { personLabel } from './Desk';
 import { feel } from './feel';
 import { ShopTop, Stars } from './icons';
+import { signed } from './numbers';
 import { Figure, figureHeight, type Mood } from './People';
 import { Shelf, shelfLayout, Sidewalk } from './Shelf';
-import { Backdrop, CashBox } from './ShopParts';
+import { Backdrop } from './ShopParts';
 import { stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { goalText, gradeTitle } from './words';
 
 interface Props {
   run: Run;
@@ -34,8 +37,9 @@ function layoutOf(W: number, H: number, pad: number) {
     figure,
     crew: figureHeight(figure) + NAME_H,
     hop: tight ? 6 : 14,
-    title: tight ? 60 : 84,
-    stats: tight ? 40 : 46,
+    title: tight ? 56 : 84,
+    /** لوحة الضربات: هذا أقل ارتفاع لها، والزايد في الشاشة كله لها. */
+    hits: tight ? 60 : small ? 84 : 112,
     top: AWNING_H + (tight ? 2 : 6),
     bottom: tight ? 10 : 18,
     gap: tight ? 7 : 14,
@@ -62,91 +66,155 @@ function Crew({ run, size, mood, hops, hop = 0 }: { run: Run; size: number; mood
   );
 }
 
-function Stats({ run, height, dark = false }: { run: Run; height: number; dark?: boolean }) {
+/**
+ * الضربات هي النتيجة: رقم كبير وجنبه وش يوصّلك للعنوان اللي فوق. والرصيد سطر صغير: اللي وفّر وما كبّر رصيده أكبر، ومو هذا المقصود.
+ * shown = العداد وهو يزيد مع كل لعبة، وsettled = خلص العد (قبلها الهدف ما يبان، عشان ما يحرق النتيجة). dark = ليل الإفلاس.
+ */
+function Hits({ run, shown, settled = true, height, width, goal, pop, dark = false }: { run: Run; shown: number; settled?: boolean; height: number; width: number; goal?: string; pop?: Animated.Value; dark?: boolean }) {
+  const games = run.shelf.length;
+  const digit = Math.round(Math.min(height * 0.98, 150));
+  const low = height < 80;
   return (
-    <View style={styles.stats}>
-      <View style={styles.hits}>
-        <Text style={[styles.hitsLabel, dark && styles.softOnNight]}>ضرباتك</Text>
-        <Text testID="hits" style={[styles.hitsValue, { lineHeight: height }, dark && styles.onNight]}>
-          {hitsOf(run)} من {run.shelf.length}
+    <View testID="hits" accessibilityLabel={`${hitsOf(run)} ضربات من ${games}. الرصيد ${run.cash}`} style={[styles.hits, { height, width }, dark && styles.hitsDark]}>
+      <Animated.Text
+        style={[
+          styles.hitsValue,
+          // الأرقام في خط العناوين تطلع فوق نص سطرها، فننزّلها لنص اللوحة
+          { fontSize: digit, lineHeight: Math.round(digit * 1.1), marginTop: Math.round(digit * 0.17), minWidth: digit * 0.56, transform: [{ scale: pop ? pop.interpolate({ inputRange: [0, 1], outputRange: [1.3, 1] }) : 1 }] },
+          dark && styles.onNight,
+        ]}
+      >
+        {shown}
+      </Animated.Text>
+      <View style={styles.hitsSide}>
+        <Text style={[styles.hitsLabel, low ? styles.hitsLabelLow : height > 130 && styles.hitsLabelBig, dark && styles.onNight]}>
+          {shown === 1 ? 'ضربة' : 'ضربات'} من {games}
         </Text>
+        <View style={styles.hitsFoot}>
+          {goal && <Text style={[styles.goal, low && styles.goalLow, !settled && styles.hidden]}>{goal}</Text>}
+          <Text testID="final-cash" style={[styles.cash, low && styles.cashLow, dark && styles.onNight]}>
+            الرصيد {signed(run.cash)}
+          </Text>
+        </View>
       </View>
-      <CashBox testID="final-cash" value={run.cash} height={height} />
     </View>
   );
 }
 
-/** كمّلت الجولة: لافتة على الجدار، ورفّك كبير بالنص، وفريقك يحتفل تحته. */
+/** الاحتفال على قد العنوان: كم دفعة قصاصات، ومن وين (نسبة من العرض)، وهل الفريق يظل ينط. */
+const PARTY: Record<Grade, { bursts: readonly number[]; loop: boolean }> = {
+  legend: { bursts: [0.5, 0.1, 0.9], loop: true },
+  success: { bursts: [0.5], loop: false },
+  survived: { bursts: [], loop: false },
+};
+
+/** كمّلت الجولة: الرف يعد ضرباتك لعبة لعبة، وبعدها تنزل لافتة العنوان، والاحتفال على قده. */
 function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const L = layoutOf(W, screenH, pad);
-  const shelf = shelfLayout(L.inner, screenH - L.top - L.title - L.crew - L.stats - BIG_BUTTON_H - L.bottom - 4 * L.gap);
+  const hits = hitsOf(run);
+  const grade = gradeOf(hits);
+  const party = PARTY[grade];
+  const spare = screenH - L.top - L.title - L.crew - BIG_BUTTON_H - L.bottom - 4 * L.gap;
+  const shelf = shelfLayout(L.inner, spare - L.hits);
+  const hitsH = Math.max(L.hits, Math.min(156, spare - shelf.height - L.gap));
   const banner = useRef(new Animated.Value(0)).current;
-  const burst = useRef(new Animated.Value(0)).current;
+  const bursts = useRef(party.bursts.map(() => new Animated.Value(0))).current;
   const cheer = useRef(run.shelf.map(() => new Animated.Value(0))).current;
+  const pop = useRef(new Animated.Value(1)).current;
+  const [shown, setShown] = useState(0);
+  const [verdict, setVerdict] = useState(false);
 
-  // آخر غلاف يستقر، وبعده اللافتة تنزل والقصاصات تطلع من وراها، والأغلفة والفريق ينطون وحدة ورا الثانية
+  // آخر غلاف يستقر، والأغلفة تنط وحدة ورا الثانية، وكل ضربة تزيد العداد. وبعد آخر وحدة ينزل العنوان
   useEffect(() => {
-    const landed = flyFrom ? MOTION.shelve + 80 : 200;
-    const hang = Animated.sequence([
-      Animated.delay(landed),
-      Animated.spring(banner, { toValue: 1, speed: 14, bounciness: 10, useNativeDriver: USE_NATIVE_DRIVER }),
-    ]);
-    hang.start();
-    const party = Animated.sequence([
-      Animated.delay(landed + 160),
-      Animated.stagger(
-        120,
-        cheer.map((v) => Animated.timing(v, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER })),
-      ),
-    ]);
-    party.start();
-    const t = setTimeout(() => {
-      feel.hit();
-      Animated.timing(burst, { toValue: 1, duration: 1500, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-    }, landed + 160);
+    const start = (flyFrom ? MOTION.shelve + 80 : 200) + 120;
+    const jump = (v: Animated.Value) => Animated.timing(v, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
+    const running: Animated.CompositeAnimation[] = [];
+    const go = (a: Animated.CompositeAnimation) => {
+      running.push(a);
+      a.start();
+    };
+    go(Animated.sequence([Animated.delay(start), Animated.stagger(MOTION.tally, cheer.map(jump))]));
+    const timers = run.shelf.flatMap((game, i) =>
+      game.average < STUDIO.HIT_AVERAGE
+        ? []
+        : [
+            setTimeout(() => {
+              setShown((n) => n + 1);
+              feel.land();
+              pop.setValue(0);
+              go(Animated.spring(pop, { toValue: 1, speed: 24, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }));
+            }, start + 180 + i * MOTION.tally),
+          ],
+    );
+    const end = start + 260 + run.shelf.length * MOTION.tally;
+    timers.push(
+      setTimeout(() => {
+        setVerdict(true);
+        if (grade === 'survived') feel.match();
+        else feel.hit();
+        go(Animated.spring(banner, { toValue: 1, speed: 14, bounciness: grade === 'survived' ? 4 : 12, useNativeDriver: USE_NATIVE_DRIVER }));
+        bursts.forEach((b, i) => go(Animated.sequence([Animated.delay(120 + i * 260), Animated.timing(b, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER })])));
+        if (party.loop)
+          go(
+            Animated.loop(
+              Animated.sequence([
+                Animated.parallel(cheer.map((v) => Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: USE_NATIVE_DRIVER }))),
+                Animated.stagger(110, cheer.map(jump)),
+                Animated.delay(700),
+              ]),
+            ),
+          );
+      }, end),
+    );
     return () => {
-      hang.stop();
-      party.stop();
-      clearTimeout(t);
+      timers.forEach(clearTimeout);
+      running.forEach((a) => a.stop());
     };
     // مرة وحدة
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // الأرضية تبدأ من نص الدوائر: الأسماء والنجوم على البلاط، والحافة الخضراء ما تمر من فوقها
-  const floor = L.bottom + BIG_BUTTON_H + L.stats + L.gap * 2 + NAME_H + Math.round(L.figure * 0.45);
+  // الأرضية تبدأ من نص الدوائر: الأسماء والنجوم على الأرض، والحافة ما تمر من فوقها
+  const floor = L.bottom + BIG_BUTTON_H + L.gap + NAME_H + Math.round(L.figure * 0.45);
+  const plain = grade === 'survived';
   return (
     <View style={styles.root} testID="finished">
-      <Backdrop hq={run.hq} floor={floor} dado={L.figure + 34} />
+      <Backdrop hq={run.hq} year={yearOf(run.index)} floor={floor} dado={L.figure + 34} />
       <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: L.top, paddingBottom: L.bottom }]}>
-        <Animated.View style={[styles.bannerWrap, { height: L.title, transform: [{ translateY: banner.interpolate({ inputRange: [0, 1], outputRange: [-L.title - 30, 0] }) }] }]}>
+        <Animated.View style={[styles.bannerWrap, { height: L.title, transform: [{ translateY: banner.interpolate({ inputRange: [0, 1], outputRange: [-L.title - 60, 0] }) }] }]}>
           <View style={styles.ropes}>
             <View style={styles.rope} />
             <View style={styles.rope} />
           </View>
-          <View style={styles.banner}>
-            <Text style={[styles.title, L.tight && styles.titleSmall]}>استوديوك نجح!</Text>
-            <Text style={[styles.years, L.tight && styles.yearsSmall]}>
+          <View testID={`grade-${grade}`} style={[styles.banner, plain && styles.bannerPlain]}>
+            <View style={styles.titleRow}>
+              {grade === 'legend' && <Stars stars={1} max={1} size={L.tight ? 20 : 28} color={COLORS.onBrand} />}
+              <Text style={[styles.title, L.tight && styles.titleSmall, plain && styles.inkText]}>{gradeTitle(hits)}</Text>
+              {grade === 'legend' && <Stars stars={1} max={1} size={L.tight ? 20 : 28} color={COLORS.onBrand} />}
+            </View>
+            <Text style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>
               من {yearOf(0)} إلى {yearOf(run.index)}
             </Text>
           </View>
         </Animated.View>
+        <View style={styles.center}>
+          <Hits run={run} shown={verdict ? hits : shown} settled={verdict} width={Math.min(L.inner, 400)} height={hitsH} goal={goalText(hits, run.shelf.length)} pop={pop} />
+        </View>
         <View style={styles.hero}>
-          <Shelf games={run.shelf} width={L.inner} layout={shelf} flyFrom={flyFrom} cheer={cheer} />
+          <Shelf games={run.shelf} width={L.inner} layout={shelf} hq={run.hq} flyFrom={flyFrom} cheer={cheer} />
         </View>
-        <View style={{ gap: L.gap }}>
-          <Crew run={run} size={L.figure} mood="happy" hops={cheer} hop={L.hop} />
-          <Stats run={run} height={L.stats} />
-          <View style={styles.center}>
-            <BigButton testID="new-run" label="جولة جديدة" onPress={onNewRun} />
+        <Crew run={run} size={L.figure} mood="happy" hops={cheer} hop={L.hop} />
+        <View style={styles.center}>
+          <BigButton testID="new-run" label="جولة جديدة" onPress={onNewRun} />
+        </View>
+        {bursts.map((b, i) => (
+          <View key={i} style={[styles.burst, { left: `${party.bursts[i] * 100}%`, top: L.top + L.title * 0.6 + (i ? 60 : 0) }]}>
+            <Confetti t={b} spread={i ? 1.7 : 2.4} fall={Math.round(screenH * 0.45)} />
           </View>
-        </View>
-        <View style={[styles.burst, { top: L.top + L.title * 0.6 }]}>
-          <Confetti t={burst} spread={2.4} fall={Math.round(screenH * 0.45)} />
-        </View>
+        ))}
       </View>
     </View>
   );
@@ -175,8 +243,9 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const L = layoutOf(W, screenH, pad);
-  const below = L.crew + L.stats + BIG_BUTTON_H + L.bottom + L.gap * 4;
-  const shutterH = Math.round((screenH - AWNING_H - below) * 0.46);
+  const hitsH = L.hits - 8;
+  const below = L.crew + hitsH + BIG_BUTTON_H + L.bottom + L.gap * 4;
+  const shutterH = Math.round((screenH - AWNING_H - below) * (L.tight ? 0.36 : 0.44));
   // الأغلفة تتراكب مع أسفل الشبّاك: مسنودة عليه
   const games = shelfLayout(L.inner - 20, screenH - AWNING_H - shutterH - below, Math.max(run.shelf.length, 2));
   const drop = useRef(new Animated.Value(0)).current;
@@ -224,7 +293,9 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
           <Sidewalk games={run.shelf} width={L.inner} layout={games} flyFrom={flyFrom} />
         </View>
         <Crew run={run} size={L.figure} mood="sad" />
-        <Stats run={run} height={L.stats} dark />
+        <View style={styles.center}>
+          <Hits run={run} shown={hitsOf(run)} width={Math.min(L.inner, 300)} height={hitsH} dark />
+        </View>
         <View style={styles.center}>
           <BigButton testID="new-run" label="جولة جديدة" onPress={onNewRun} />
         </View>
@@ -257,22 +328,43 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.brand,
     boxShadow: hardShadow(4),
   },
+  bannerPlain: { backgroundColor: COLORS.card },
+  inkText: { color: COLORS.ink },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontFamily: FONTS.display, fontSize: 32, lineHeight: 42, color: COLORS.onBrand },
   titleSmall: { fontSize: 23, lineHeight: 28 },
   years: { marginTop: -4, marginBottom: 4, fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.onBrand },
-  yearsSmall: { marginTop: -4, marginBottom: 2, fontSize: 13, lineHeight: 17 },
+  yearsSmall: { marginTop: -4, marginBottom: 1, fontSize: 13, lineHeight: 15 },
   burst: { position: 'absolute', left: '50%', zIndex: 3, pointerEvents: 'none' },
 
   crew: { flexDirection: 'row', justifyContent: 'space-evenly' },
   crewMember: { flex: 1, maxWidth: 96, alignItems: 'center', gap: 2 },
   crewName: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.ink },
 
-  stats: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22 },
-  hits: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  hitsLabel: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink },
-  hitsValue: { fontFamily: FONTS.display, fontSize: 28, color: COLORS.ink },
+  hits: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    borderRadius: 14,
+    borderWidth: LINE,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.card,
+    boxShadow: hardShadow(4),
+  },
+  hitsDark: { borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none' },
+  hitsValue: { fontFamily: FONTS.display, color: COLORS.brand, textAlign: 'center' },
+  hitsSide: { alignItems: 'flex-start', gap: 2 },
+  hitsLabel: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 34, color: COLORS.ink },
+  hitsLabelLow: { fontSize: 20, lineHeight: 25 },
+  hitsLabelBig: { fontSize: 32, lineHeight: 44 },
+  hitsFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 9 },
+  goal: { paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden', fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.card, backgroundColor: COLORS.ink },
+  goalLow: { fontSize: 13, lineHeight: 19 },
+  cash: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.inkSoft },
+  cashLow: { fontSize: 13, lineHeight: 19 },
   onNight: { color: COLORS.card },
-  softOnNight: { color: COLORS.bg },
+  hidden: { opacity: 0 },
 
   night: { backgroundColor: SHOP.night },
   street: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: SHOP.pavement },

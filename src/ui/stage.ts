@@ -13,9 +13,9 @@ export const TASK_COLS = 5;
 export const deskGap = (desks: number) => (desks > 3 ? 5 : 10);
 /** بين لوحة الدورة والشبّاك (أو الباب). */
 export const WALL_GAP = 10;
-/** برواز الباب، وعرضه الأدنى: مرشّحين اثنين كل واحد هدف لمس كامل. */
+/** برواز الباب، وعرضه: مرشّحين اثنين، وكل واحد وجه وتخصص ونجوم وراتب ينقرون (وهدف لمسه 48 أو أكثر). */
 export const DOOR_FRAME = 3;
-const DOOR_MIN = 2 * (MIN_TOUCH + DOOR_FRAME + LINE);
+const DOOR_W = { tight: 2 * (MIN_TOUCH + 7 + DOOR_FRAME + LINE), roomy: 146 };
 
 /**
  * قياسات شاشة الصناعة (وضع الاختيار واللعب لازم يتطابقون عشان المكاتب ما تنط)،
@@ -91,8 +91,8 @@ export function shopLayout(W: number, H: number, pad: number, desks: number, des
     gap,
     bottom,
     desk,
-    /** اللوحة ثلثين الجدار تقريباً، والباقي للشبّاك، أو الباب إذا فيه مكتب فاضي. */
-    boardW: Math.min(Math.round(wall * 0.65), wall - DOOR_MIN),
+    /** الشبّاك (أو الباب إذا فيه مكتب فاضي) عرضه ثابت، والباقي للوحة: ما تنط لما ينفتح الباب أو يتقفل. */
+    boardW: wall - (tight ? DOOR_W.tight : DOOR_W.roomy),
     shelfMax: H - top - header - board - peek - desk - button - bottom - 4 * gap,
   };
 }

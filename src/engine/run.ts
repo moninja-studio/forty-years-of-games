@@ -7,10 +7,10 @@
  *
  * العشوائية كلها من حالة الجولة ببذرة: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف.
  */
-import { ERAS, HQS, RUN, STUDIO, type Era, type GenreMix, type Hq } from '../data/balance';
+import { ERAS, GRADES, HQS, RUN, STUDIO, type Era, type GenreMix, type Hq } from '../data/balance';
 import { GAME_NAMES } from '../data/gameNames';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
-import { createProject, SKILLS, type Project, type Skill } from './project';
+import { createProject, salesFor, SKILLS, type Project, type Skill } from './project';
 import { pick, randInt, seedToState, shuffle, type RngHolder } from './rng';
 
 export type Genre = 'racing' | 'adventure' | 'puzzle' | 'rhythm';
@@ -266,6 +266,37 @@ export function billOf(run: Run): number {
 }
 
 /**
+ * وش لازم اللعبة الجاية تسوي عشان ما يفلس الاستوديو (المبيعات تدخل قبل ما تنخصم المصاريف):
+ * none = أي مبيعات تكفي، sell = لازم تبيع need، risky = لازم تبيع كثير، hit = ما يكفي إلا ضربة، short = ولا أعلى درجة تكفي.
+ */
+export type Risk = 'none' | 'sell' | 'risky' | 'hit' | 'short';
+
+export interface Outlook {
+  cash: number;
+  bill: number;
+  /** أقل مبيعات تمنع الإفلاس. صفر = الرصيد يغطي المصاريف. */
+  need: number;
+  /** أقل متوسط نقاد يجيب need، أو null إذا ولا أعلى درجة تكفي. */
+  score: number | null;
+  risk: Risk;
+}
+
+/** نظرة على حساب اللعبة الجاية. change = لو صرفت الحين أو زادت المصاريف: يعرف الخطر قبل ما يقرر. ما تغيّر شي. */
+export function outlook(run: Run, change: { cash?: number; bill?: number } = {}): Outlook {
+  const cash = run.cash + (change.cash ?? 0);
+  const bill = billOf(run) + (change.bill ?? 0);
+  const need = Math.max(0, bill - cash);
+  const era = eraOf(run.phase === 'shop' ? run.index + 1 : run.index);
+  const top = STUDIO.CRITICS * STUDIO.SCORE_MAX;
+  let sum = STUDIO.CRITICS * STUDIO.SCORE_MIN; // متوسط النقاد = مجموعهم على عددهم
+  while (sum <= top && salesFor(sum / STUDIO.CRITICS, era.taskCount, era.salesMult) < need) sum++;
+  if (sum > top) return { cash, bill, need, score: null, risk: 'short' };
+  const score = sum / STUDIO.CRITICS;
+  const risk: Risk = score <= STUDIO.SCORE_MIN ? 'none' : score >= STUDIO.HIT_AVERAGE ? 'hit' : score > RUN.RISKY_SCORE ? 'risky' : 'sell';
+  return { cash, bill, need, score, risk };
+}
+
+/**
  * مرشّحين عند الباب إذا فيه مكتب فاضي. تخصصاتهم من عصر اللعبة الجاية (في دكّان 1993 يجي الصوت)،
  * وكل واحد تخصص غير الثاني، وإلا الاختيار بينهم ما يفرق. والتخصص اللي ما عندك له أحد يجي أول:
  * بدونها ثلث الجولات ما يجيها الصوت في وقته، وضربات العصر الثاني تصير حظ الباب مو قرار اللاعب.
@@ -383,4 +414,16 @@ export function nextProject(run: Run): boolean {
 
 export function hitsOf(run: Run): number {
   return run.shelf.filter((g) => g.hit).length;
+}
+
+export type Grade = (typeof GRADES)[number]['id'];
+
+/** عنوان نهاية اللي وصل 1999، من عدد ضرباته. */
+export function gradeOf(hits: number): Grade {
+  return GRADES.find((g) => hits >= g.hits)!.id;
+}
+
+/** كم ضربة يحتاج العنوان اللي فوق، أو null إذا هو الأعلى. */
+export function nextGradeHits(hits: number): number | null {
+  return GRADES.filter((g) => g.hits > hits).pop()?.hits ?? null;
 }

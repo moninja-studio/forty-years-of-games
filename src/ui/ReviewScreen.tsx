@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
 import type { Genre, Seat, Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
-import { coverHeight, GameCover } from './GameCover';
+import { coverHeight, GameCover, isFloppy } from './GameCover';
 import { ShopTop } from './icons';
 import { countNumber, signed } from './numbers';
 import { Head } from './People';
+import { AlertIcon, CheckIcon } from './Risk';
 import { HitStamp, stampSpot } from './Shelf';
 import { Backdrop } from './ShopParts';
 import type { Rect } from './stage';
-import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 interface Props {
   project: Project;
@@ -36,8 +38,23 @@ interface Props {
 /** خطوات الشاشة بعد قلب الأوراق: المبيعات تنزل، وبعدها المصاريف (رواتب وإيجار) تنخصم، وبعدها الزر. */
 type Step = 'cards' | 'sales' | 'bill' | 'done';
 
-/** ورقة ناقد (جريدة في 1985): مقلوبة تتمايل «المسني»، تلمسها فتنقلب وتبان درجته من 10. */
-function CriticCard({ index, score, width, height: h, onFlip }: { index: number; score: number; width: number; height: number; onFlip(i: number): void }) {
+/** غلاف كل مجلة بلون: ألوان الأغلفة، ولا وحدة منها لون تخصص. */
+const MAGAZINE = [COVER_TONES.racing[0].far, COVER_TONES.adventure[0].ground, COVER_TONES.puzzle[1].sky];
+
+/** باركود المجلة. */
+function Barcode({ h }: { h: number }) {
+  return (
+    <Svg width={26} height={h} viewBox="0 0 26 12" preserveAspectRatio="none" pointerEvents="none">
+      <Path d="M1 0v12M4.5 0v12M7 0v12M11 0v12M13.5 0v12M18 0v12M20.5 0v12M24.5 0v12" stroke={COLORS.ink} strokeWidth={1.7} />
+    </Svg>
+  );
+}
+
+/**
+ * ورقة ناقد: مقلوبة تتمايل «المسني»، تلمسها فتنقلب وتبان درجته من 10.
+ * الناقد يتغير مع الزمن: جريدة في 1985، ومن 1993 مجلة ملوّنة لها كعب وعنوان وباركود.
+ */
+function CriticCard({ index, score, width, height: h, magazine, onFlip }: { index: number; score: number; width: number; height: number; magazine: boolean; onFlip(i: number): void }) {
   const [open, setOpen] = useState(false);
   const flip = useRef(new Animated.Value(1)).current;
   const lift = useRef(new Animated.Value(0)).current;
@@ -106,25 +123,49 @@ function CriticCard({ index, score, width, height: h, onFlip }: { index: number;
           styles.card,
           { width, height: h },
           open ? styles.cardOpen : styles.cardClosed,
+          magazine && styles.magazine,
+          magazine && !open && { backgroundColor: MAGAZINE[index % MAGAZINE.length] },
           { transform: [{ translateY: lift }, { rotate }, { scaleX: flip }, { scale: pop }] },
         ]}
       >
         {open ? (
           <>
-            {/* رأس الجريدة: أخضر إذا الدرجة عالية */}
-            <View style={[styles.masthead, { height: h * 0.16, backgroundColor: good ? COLORS.brand : COLORS.ink }]}>
-              <View style={[styles.mastLine, { width: width * 0.42 }]} />
+            {/* راس الجريدة أو المجلة: أخضر إذا الدرجة عالية */}
+            <View style={[styles.masthead, { height: h * (magazine ? 0.22 : 0.16), backgroundColor: good ? COLORS.brand : COLORS.ink }]}>
+              {magazine ? <View style={[styles.mastBlock, { width: width * 0.56, height: h * 0.09 }]} /> : <View style={[styles.mastLine, { width: width * 0.42 }]} />}
             </View>
             <View style={styles.cardBody}>
-              <Text style={[styles.score, { fontSize: Math.round(width * 0.58), lineHeight: Math.round(width * 0.78) }]}>{score}</Text>
-              <Text style={styles.outOf}>من {STUDIO.SCORE_MAX}</Text>
+              <Text style={[styles.score, { fontSize: Math.round(width * 0.58), lineHeight: Math.round(width * (magazine ? 0.68 : 0.78)) }]}>{score}</Text>
+              {magazine ? (
+                <View style={styles.magFoot}>
+                  <Text style={[styles.outOf, styles.outOfMag]}>من {STUDIO.SCORE_MAX}</Text>
+                  <Barcode h={12} />
+                </View>
+              ) : (
+                <Text style={styles.outOf}>من {STUDIO.SCORE_MAX}</Text>
+              )}
             </View>
           </>
+        ) : magazine ? (
+          <View style={styles.magCover}>
+            <View style={[styles.magTitle, { height: h * 0.15 }]}>
+              <View style={[styles.mastBlock, styles.magInk, { width: width * 0.5, height: h * 0.055 }]} />
+            </View>
+            <View style={[styles.magBurst, { width: width * 0.62, height: width * 0.62, borderRadius: width }]}>
+              <Text style={[styles.magMark, { fontSize: Math.round(width * 0.44), lineHeight: Math.round(width * 0.6) }]}>؟</Text>
+            </View>
+            <View style={[styles.magLines, { width: width * 0.6 }]}>
+              <View style={styles.magLine} />
+              <View style={[styles.magLine, { width: '64%' }]} />
+            </View>
+          </View>
         ) : (
           <View style={styles.back}>
             <Text style={[styles.backMark, { fontSize: Math.round(width * 0.5), lineHeight: Math.round(width * 0.7) }]}>؟</Text>
           </View>
         )}
+        {/* كعب المجلة على اليمين (عربي) */}
+        {magazine && <View style={[styles.spine, open && styles.spineOpen]} />}
       </Animated.View>
     </View>
   );
@@ -200,6 +241,8 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const cash = settlement.cashBefore + sales - bill;
   const fullBill = settlement.salaries + settlement.rent;
   const people = seats.filter((s) => s !== null);
+  /** كان لازم تبيع هذا عشان تغطي المصاريف (null = الرصيد كان يغطيها): على خانة المبيعات، وتصير صح لما تتعدّاه. */
+  const target = fullBill > settlement.cashBefore ? fullBill - settlement.cashBefore : null;
 
   useEffect(() => {
     if (allOpen) setStep('sales');
@@ -311,7 +354,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const cellX = (fromRight: number) => (inner / 3) * (2.5 - fromRight);
   return (
     <View style={styles.root} testID="review" onStartShouldSetResponder={() => counting} onResponderGrant={skip}>
-      <Backdrop hq={hq} floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
+      <Backdrop hq={hq} year={year} floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
       <ShopTop hq={hq} />
       <Animated.View
         style={[
@@ -356,7 +399,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
         <View style={styles.cards}>
           {review.critics.map((c, i) => (
-            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} onFlip={onFlip} />
+            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} magazine={isFloppy(year)} onFlip={onFlip} />
           ))}
         </View>
 
@@ -369,6 +412,12 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
                 {signed(sales, true)}
               </Text>
             </View>
+            {target !== null && (
+              <View testID="sales-target" style={[styles.target, sales >= target && styles.targetMet]}>
+                {sales >= target ? <CheckIcon size={13} color={COLORS.onBrand} /> : <AlertIcon size={13} />}
+                <Text style={[styles.targetText, sales >= target && styles.targetTextMet]}>لازم {target}</Text>
+              </View>
+            )}
           </View>
           <View style={[styles.cell, { opacity: paid ? 1 : 0 }]}>
             {/* الفريق يستلم: كل واحد ينط لما توصله عملته */}
@@ -436,7 +485,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
             { opacity: button, transform: [{ translateY: button.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
           ]}
         >
-          {over && <BigButton testID="next" label={last ? 'النهاية' : 'للدكّان'} onPress={next} />}
+          {over && <BigButton testID="next" label={last ? 'النهاية' : hq > 0 ? 'للمحل' : 'للدكّان'} onPress={next} />}
         </Animated.View>
       </Animated.View>
     </View>
@@ -474,6 +523,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   backMark: { fontFamily: FONTS.display, color: COLORS.onBrand },
+  // المجلة: زوايا مربعة، وكعب، وغلاف ملوّن
+  magazine: { borderRadius: 5 },
+  spine: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 7, borderLeftWidth: 2, borderLeftColor: COLORS.ink, backgroundColor: 'rgba(255, 255, 255, 0.35)' },
+  spineOpen: { backgroundColor: COLORS.slot },
+  magCover: { flex: 1, alignItems: 'center', justifyContent: 'space-between', paddingRight: 7, paddingBottom: 7 },
+  magTitle: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.card, borderBottomWidth: 2, borderBottomColor: COLORS.ink },
+  magInk: { backgroundColor: COLORS.ink },
+  magBurst: { alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.card },
+  magMark: { fontFamily: FONTS.display, color: COLORS.ink },
+  magLines: { gap: 3 },
+  magLine: { height: 3, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.8)' },
+  magFoot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  outOfMag: { marginTop: 0, fontSize: 13, lineHeight: 17 },
+  mastBlock: { borderRadius: 2, backgroundColor: COLORS.card },
   masthead: { alignItems: 'center', justifyContent: 'center' },
   mastLine: { height: 3, borderRadius: 2, backgroundColor: COLORS.card },
   cardBody: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 6 },
@@ -485,6 +548,23 @@ const styles = StyleSheet.create({
   paper: { backgroundColor: COLORS.card },
   cellLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
   cellValue: { fontFamily: FONTS.display, fontSize: 29, lineHeight: 37, color: COLORS.ink },
+  // على حافة الخانة: وش كان لازم تبيع
+  target: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: -13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: COLORS.ink,
+    backgroundColor: COLORS.card,
+  },
+  targetMet: { backgroundColor: COLORS.brand },
+  targetText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18, color: COLORS.ink },
+  targetTextMet: { color: COLORS.onBrand },
   payees: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
   register: { backgroundColor: COLORS.ink, boxShadow: hardShadow(3, SHOP.shade) },
   registerLabel: { color: COLORS.track },

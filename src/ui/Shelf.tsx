@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { eraOf, eraSkills, RUN_PROJECTS, yearOf, type ShelfGame } from '../engine/run';
 import { feel } from './feel';
-import { COVER_ASPECT, coverHeight, gameLabel, GameCover } from './GameCover';
+import { COVER_ASPECT, coverHeight, gameLabel, GameCover, isFloppy } from './GameCover';
 import { averageText } from './numbers';
 import type { Rect } from './stage';
 import { TaskSquare } from './TaskTile';
-import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, FONTS, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 const GAP = 7;
 const POST = 9;
@@ -125,8 +126,42 @@ interface Props {
   cheer?: readonly Animated.Value[];
 }
 
-/** تخصصات لعبة جاية ما كانت في أول لعبة: على مكانها الفاضي من البداية، عشان تعرف إن 1993 يبي صوت وتجهز له. */
-const newSkills = (index: number) => eraSkills(eraOf(index)).filter((s) => !eraSkills(eraOf(0)).includes(s));
+interface ShelfProps extends Props {
+  /** رقم المقر: رف الدكّان مدهون أخضر، ورف المحل خشب. */
+  hq: number;
+}
+
+/** أول لعبة في عصر تخصصه جديد: على مكانها الفاضي من البداية «♪ صوت»، عشان تعرف إن 1993 يبي صوت وتجهز له. */
+const newSkills = (index: number) => {
+  const era = eraOf(index);
+  const before = index > 0 ? eraOf(index - 1) : era;
+  return era === before ? [] : eraSkills(era).filter((s) => !eraSkills(before).includes(s));
+};
+
+/** مكان لعبة ما انصنعت: خط متقطع بشكل اللعبة في عصرها (كارتردج، أو فلوبي بزاويته المقصوصة). */
+function EmptySlot({ index, cover }: { index: number; cover: number }) {
+  const w = Math.round(cover * 0.92);
+  const h = Math.round(coverHeight(cover) * 0.95);
+  const skills = newSkills(index);
+  const floppy = isFloppy(yearOf(index));
+  const cut = w * 0.17;
+  const r = 5;
+  const outline = floppy ? `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - cut}L${w - 2} ${2 + cut}V${h}` : `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - r}q${r} 0 ${r} ${r}V${h}`;
+  return (
+    <View style={{ width: w, height: h, alignItems: 'center', justifyContent: 'center', paddingTop: skills.length ? h * 0.1 : 0 }}>
+      <Svg width={w} height={h} style={styles.outline} pointerEvents="none">
+        <Path d={outline} stroke={COLORS.inkSoft} strokeWidth={2} strokeDasharray="6 5" fill="none" />
+        {floppy && <Path d={`M${w * 0.28} 3v${h * 0.13}h${w * 0.42}v${-h * 0.13}`} stroke={COLORS.inkSoft} strokeWidth={2} strokeDasharray="4 4" fill="none" />}
+      </Svg>
+      {skills.map((s) => (
+        <View key={s} testID={`needs-${s}`} style={styles.needs}>
+          <TaskSquare skill={s} size={Math.round(cover * 0.46)} />
+          <Text style={styles.needsText}>{SKILL_NAME[s].task}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** لحظة استقرار الغلاف: الخشبة تنزل تحته وترجع، وبعدها تطلع درجته. */
 function useLanding(count: number, flying: boolean, onLand?: () => void) {
@@ -158,24 +193,25 @@ function ScoreTag({ game, pop }: { game: ShelfGame; pop?: Animated.Value }) {
 }
 
 /**
- * رف الدكّان: خزانة خضراء على الجدار، فيها مكان لكل لعبة في الجولة وسنتها على الخشبة، تمتلي لعبة لعبة.
+ * رف الدكّان: خزانة خضراء على الجدار (خشب في المحل)، فيها مكان لكل لعبة في الجولة وسنتها على الخشبة، تمتلي لعبة لعبة.
  * للفخر بس: ما له أثر في الأرقام.
  */
-export function Shelf({ games, width, layout, flyFrom, onLand, cheer }: Props) {
+export function Shelf({ games, width, layout, hq, flyFrom, onLand, cheer }: ShelfProps) {
   const { cols, rows, cover } = layout;
   const { tag, dip, land, last } = useLanding(games.length, !!flyFrom, onLand);
   const slotW = (width - 2 * (POST + LINE)) / cols;
   const roomy = slotW >= 120;
+  const paint = hq > 0 && styles.wood;
   return (
     <View testID="shelf" style={[styles.cabinet, { width, height: layout.height }]}>
-      <View style={styles.beam} />
+      <View style={[styles.beam, paint]} />
       {Array.from({ length: rows }, (_, r) => {
         const slots = Array.from({ length: cols }, (_, c) => r * cols + c);
         const landingRow = last >= r * cols && last < (r + 1) * cols;
         return (
           // الصف اللي يستقبل الغلاف الطاير فوق الباقي
           <View key={r} style={{ zIndex: landingRow ? 2 : 1 }}>
-            <View style={styles.inner}>
+            <View style={[styles.inner, paint]}>
               <View style={[styles.row, { height: coverHeight(cover) + headroom(cover) }]}>
                 {slots.map((i) => {
                   const game = games[i];
@@ -186,20 +222,14 @@ export function Shelf({ games, width, layout, flyFrom, onLand, cheer }: Props) {
                           <ShelfItem game={game} size={cover} flyFrom={i === last ? flyFrom : null} onLand={land} cheer={cheer?.[i]} />
                         </View>
                       ) : (
-                        i < RUN_PROJECTS && (
-                          <View style={[styles.empty, { width: cover * 0.9, height: coverHeight(cover) * 0.94 }]}>
-                            {newSkills(i).map((s) => (
-                              <TaskSquare key={s} skill={s} size={Math.round(cover * 0.4)} />
-                            ))}
-                          </View>
-                        )
+                        i < RUN_PROJECTS && <EmptySlot index={i} cover={cover} />
                       )}
                     </View>
                   );
                 })}
               </View>
             </View>
-            <Animated.View style={[styles.plank, { transform: [{ translateY: landingRow ? dip : 0 }] }]}>
+            <Animated.View style={[styles.plank, paint, { transform: [{ translateY: landingRow ? dip : 0 }] }]}>
               {slots.map((i) => (
                 <View key={i} style={[styles.under, { width: slotW }]}>
                   {i < RUN_PROJECTS && (!games[i] || roomy) && <Text style={styles.year}>{yearOf(i)}</Text>}
@@ -265,19 +295,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.brand,
     zIndex: 1,
   },
+  wood: { backgroundColor: SHOP.wood },
   row: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
   slot: { alignItems: 'center', justifyContent: 'flex-end' },
-  empty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-    borderWidth: 2,
-    borderBottomWidth: 0,
-    borderStyle: 'dashed',
-    borderColor: COLORS.inkSoft,
-    opacity: 0.45,
-  },
+  outline: { position: 'absolute', opacity: 0.55, bottom: 0 },
+  needs: { alignItems: 'center', gap: 2 },
+  needsText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 16, color: COLORS.ink },
   plank: {
     height: PLANK_H,
     flexDirection: 'row',

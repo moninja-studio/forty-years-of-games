@@ -20,6 +20,13 @@ const LINEWORK = { stroke: INK, strokeWidth: 2.6, strokeLinejoin: 'round', strok
 function Behind({ female, style, scarf }: { female: boolean; style: number; scarf: string }) {
   if (female) {
     if (style < 3) return <Path d="M24 3C10 3 6 14 7 26C7 36 5 42 3 47H45C43 42 41 36 41 26C42 14 38 3 24 3z" fill={scarf} {...LINEWORK} />;
+    if (style === 4)
+      return (
+        <>
+          <Circle cx={24} cy={6} r={5.4} fill={INK} />
+          <Path d="M24 6C12 6 8 14 8.5 24C8.5 30 9 34 10 37H18V30H30V37H38C39 34 39.5 30 39.5 24C40 14 36 6 24 6z" fill={INK} {...LINEWORK} />
+        </>
+      );
     return <Path d="M24 5C11 5 8 14 9 26C9 34 8 38 6 41H17V36H31V41H42C40 38 39 34 39 26C40 14 37 5 24 5z" fill={INK} {...LINEWORK} />;
   }
   if (style < 2) return <Path d="M24 4C11 4 7 13 8 24L4 45H15L18 34H30L33 45H44L40 24C41 13 37 4 24 4z" fill={COLORS.card} {...LINEWORK} />;
@@ -30,6 +37,7 @@ function Behind({ female, style, scarf }: { female: boolean; style: number; scar
 function OnTop({ female, style, scarf }: { female: boolean; style: number; scarf: string }) {
   if (female) {
     if (style < 3) return <Path d="M12 24C12 13 17 10 24 10S36 13 36 24C34 16 30 14 24 14S14 16 12 24z" fill={scarf} {...LINEWORK} />;
+    if (style === 4) return <Path d="M11.5 23C11 13 17 9 24 9S37 13 36.5 23Q24 17.5 11.5 23z" fill={INK} {...LINEWORK} />;
     return <Path d="M12 25C11 13 17 8 24 8S37 13 36 25C33 21 31 17 28 14C24 19 17 20 12 25z" fill={INK} {...LINEWORK} />;
   }
   if (style < 2)
