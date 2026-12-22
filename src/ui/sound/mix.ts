@@ -22,6 +22,8 @@ export const PRIORITY: Record<SoundEvent, 1 | 2 | 3> = {
 export const MUSIC_LEVEL = { shop: 0.8, choose: 0.8, make: 0.8, review: 0.4, urgent: 0.4, after: 0.5 } as const;
 /** الموسيقى تنخفض تحت هذي الأصوات. */
 const DUCKS: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['hit', 'sign']);
+/** أصوات شاشة النهاية الطويلة: «جولة جديدة» تقطعها، وما يصفّق السوق فوق 1985. */
+const FINALE: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['win-legend', 'win-success', 'win-survived', 'shutter']);
 
 export interface Scene {
   screen: 'choose' | 'make' | 'review' | 'shop' | 'over';
@@ -155,6 +157,13 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
     twist = { ...twist, ...next };
     applyMusic(delay);
   };
+  const cut = (which: (event: SoundEvent) => boolean) => {
+    live = live.filter((v) => {
+      if (!which(v.event)) return true;
+      if (v.end > now()) v.voice.stop();
+      return false;
+    });
+  };
   if (muted) out.awake(false);
 
   return {
@@ -183,14 +192,12 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
 
     /** يقطع صوت طويل (عداد المبيعات لما اللاعب يختصره). */
     stop(event: SoundEvent): void {
-      live = live.filter((v) => {
-        if (v.event === event) v.voice.stop();
-        return v.event !== event;
-      });
+      cut((e) => e === event);
     },
 
     scene(next: Scene): void {
       if (next.first && next.screen === 'choose') picker.rewind();
+      if (scene?.screen === 'over' && next.screen !== 'over') cut((e) => FINALE.has(e));
       scene = next;
       twist = {};
       applyMusic();
@@ -207,8 +214,7 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
       muted = on;
       store.save(on);
       if (on) {
-        live.forEach((v) => v.voice.stop());
-        live = [];
+        cut(() => true);
         applyMusic();
         out.awake(false);
       } else {

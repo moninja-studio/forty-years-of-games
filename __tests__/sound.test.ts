@@ -142,6 +142,7 @@ describe('الموسيقى', () => {
     r.mixer.play('win-legend');
     expect(r.take()).toEqual(['win-legend', `music music-full ${SOUNDS['win-legend'].seconds}`]);
     r.wait(1000);
+    r.wait(4000); // اللحن خلص
     r.mixer.scene(scene('choose', false, true));
     r.mixer.play('match');
     expect(r.take()).toEqual(['music null 0', `match-${TUNE[0] + 1}`]);
@@ -167,6 +168,17 @@ describe('الكتم والخلفية', () => {
     expect(r.take()).toEqual(['awake true', 'music music-full 0']);
     expect(r.box['sound-muted']).toBe('0');
     expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it('«جولة جديدة» تقطع لحن النهاية، والأصوات الثانية تكمّل', () => {
+    const r = rig();
+    r.mixer.scene(scene('over', true));
+    r.mixer.play('match', 1);
+    r.mixer.play('win-legend');
+    r.mixer.play('pick');
+    r.take();
+    r.mixer.scene(scene('choose', false, true));
+    expect(r.take()).toEqual(['stop win-legend', 'music null 0']);
   });
 
   it('يبدأ مكتوم إذا كان محفوظ', () => {

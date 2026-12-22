@@ -47,6 +47,8 @@ export function createOut(): Out {
   let touched = false;
   let wanted = true;
   let resumedAt = -Infinity;
+  /** طلبنا النوم. سفاري يغيّر state بعدها بشوي، فما نعتمد عليها لحالها. */
+  let asleep = false;
   let sleepTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** الموسيقى المطلوبة، واللي شغّالة. origin = وقت أول ضربة في الحلقة: كل حلقة تحسب مكانها منه. */
@@ -107,10 +109,16 @@ export function createOut(): Out {
       levelNode.connect(duckNode).connect(limiter);
       syncMusic();
     }
-    if (ctx.state !== 'running') {
+    if (asleep || ctx.state !== 'running') {
+      asleep = false;
       resumedAt = Date.now();
       ctx.resume().catch(() => {});
     }
+  };
+  const sleep = () => {
+    if (!ctx) return;
+    asleep = true;
+    ctx.suspend().catch(() => {});
   };
 
   const guard = <A extends unknown[], R>(fn: (...args: A) => R, fallback: R) => (...args: A): R => {
@@ -155,6 +163,8 @@ export function createOut(): Out {
       source.buffer = buffer;
       source.connect(gain).connect(master);
       source.start();
+      // ينتظر الصوت يصحى. لو ما صحى (مكالمة مثلاً) ينشال، وإلا كل اللي انلعب وقتها ينفجر مع بعض لما يرجع
+      if (ctx.state !== 'running') setTimeout(guard(() => void (ctx!.state !== 'running' && source.stop()), undefined), RESUME_GRACE_MS);
       return {
         stop: guard(() => {
           gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.015);
@@ -185,9 +195,9 @@ export function createOut(): Out {
       wanted = state;
       clearTimeout(sleepTimer);
       if (state) resume();
-      else if (document.visibilityState === 'hidden') void ctx?.suspend().catch(() => {});
+      else if (document.visibilityState === 'hidden') sleep();
       // مكتوم: نخلي الأصوات تذوب، وبعدها ينام
-      else sleepTimer = setTimeout(() => void ctx?.suspend().catch(() => {}), 600);
+      else sleepTimer = setTimeout(sleep, 600);
     }, undefined),
   };
 }
