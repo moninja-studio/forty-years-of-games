@@ -4,6 +4,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import type { Task } from '../engine/project';
 import type { Genre } from '../engine/run';
 import { feel } from './feel';
+import type { GameForm } from './GameCover';
 import { GenreIcon } from './icons';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
@@ -19,8 +20,8 @@ interface BoxProps {
   size: number;
   /** أيقونة النوع على رأس الشريط. */
   genre: Genre;
-  /** من 1993 اللعبة فلوبي بدل الكارتردج. */
-  floppy: boolean;
+  /** شكل اللعبة في عصرها. */
+  form: GameForm;
   /** يسجّل خانة الشريط عشان المهمة الطايرة تعرف وين تنزل. */
   onSlotView?(index: number, view: HostInstance | null): void;
   /** يتغير مع كل مهمة توصل: الشريط ينط نطة صغيرة. */
@@ -92,12 +93,24 @@ export function FloppyBody({ w, h, plate }: { w: number; h: number; plate: numbe
   );
 }
 
+/** علبة القرص: غطا بزوايا حادة، ومفصّل بارز على اليمين (كعبها، عربي). مؤقت: شكلها النهائي للفنان. */
+export function DiscCase({ w, h }: { w: number; h: number }) {
+  const hinge = Math.max(3, w * 0.05);
+  return (
+    <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Rect width={w} height={h} rx={Math.max(2, w * 0.03)} fill={COLORS.ink} />
+      <Path d={`M${w - hinge / 2 - 1} ${h * 0.03}V${h * 0.2}M${w - hinge / 2 - 1} ${h * 0.8}V${h * 0.97}`} stroke={COLORS.track} strokeWidth={hinge * 0.6} />
+    </Svg>
+  );
+}
+
 /**
- * صندوق اللعبة بشكل عصرها (كارتردج 1985، أو فلوبي 1993): جسم حبر، وأيقونة النوع فوق، وملصق أبيض
+ * صندوق اللعبة بشكل عصرها (كارتردج 1985، أو فلوبي 1993، أو علبة قرص 2001): جسم حبر، وأيقونة النوع فوق، وملصق أبيض
  * يمتلي من تحت لفوق مع كل مهمة توصل.
  * المتقنة تعبّي خانتها كاملة، واللي من غير التخصص تعبّي نصها (نص نقطة).
  */
-function BoxBase({ done, total, size, genre, floppy, onSlotView, bump = 0 }: BoxProps) {
+function BoxBase({ done, total, size, genre, form, onSlotView, bump = 0 }: BoxProps) {
+  const floppy = form === 'floppy';
   const cols = colsFor(total);
   const rows = Math.ceil(total / cols);
   const side = Math.round(size * 0.075);
@@ -137,9 +150,10 @@ function BoxBase({ done, total, size, genre, floppy, onSlotView, bump = 0 }: Box
   return (
     <Animated.View
       testID="game-box"
-      style={[styles.body, floppy && styles.floppy, { width: size, height: size, borderRadius: size * 0.07, transform: [{ scale: bumpV }] }]}
+      style={[styles.body, form !== 'cartridge' && styles.floppy, { width: size, height: size, borderRadius: size * 0.07, transform: [{ scale: bumpV }] }]}
     >
       {floppy && <FloppyBody w={size} h={size} plate={top * 0.92} />}
+      {form === 'disc' && <DiscCase w={size} h={size} />}
       <View style={[styles.head, { height: top }]}>
         <GenreIcon genre={genre} size={top * 0.86} color={floppy ? COLORS.ink : COLORS.card} hole={floppy ? COLORS.track : COLORS.ink} />
       </View>

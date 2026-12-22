@@ -3,16 +3,16 @@ import { Animated, Easing, StyleSheet, View, useWindowDimensions, type HostInsta
 import { isFree, type Skill, type Task } from '../engine/project';
 import type { Seat } from '../engine/run';
 import type { Pick } from './ChooseScreen';
-import { AwayDesk, DESK_PAD_TOP, Desk, EmptyDesk, HEAD_PEEK, heldSize, workDeskHeight } from './Desk';
+import { AwayDesk, Desk, deskPadTop, EmptyDesk, heldSize, workDeskHeight } from './Desk';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
 import { rectAt } from './finger';
 import { GameBoxWithTime } from './GameBox';
-import { GameCover, isFloppy } from './GameCover';
+import { GameCover, gameForm } from './GameCover';
 import { ShopTop } from './icons';
 import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
-import { deskGap, deskParts, deskWidth, DESKS_BOTTOM, MAKE, ringFor, stageLayout, TASK_COLS, type Rect } from './stage';
+import { deskGrid, deskParts, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, MAKE, ringFor, stageLayout, TASK_COLS, type Rect } from './stage';
 import { TaskSquare, TaskTile } from './TaskTile';
 import { COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
@@ -62,8 +62,8 @@ interface Props {
 
 const DROP_SLOP = 8;
 const TABLE_EDGE = 11;
-/** تحت الطاولة: حافتها، ورووس الموظفين. */
-const UNDER_TABLE = HEAD_PEEK + TABLE_EDGE - 4;
+/** حافة الطاولة تنزل ورا الروس شوي. */
+const EDGE_OVERLAP = 4;
 /** لو القياسات تأخرت، الوقت يبدأ على أي حال بعد هذا (ملّي ثانية). */
 const POUR_TIMEOUT = MOTION.pour + 600;
 
@@ -73,10 +73,14 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
   const { width, height } = useWindowDimensions();
   const stage = stageLayout(width, height);
   const { W, pad, gap, tile } = stage;
-  const deskW = deskWidth(W, pad, seats.length);
-  const deskH = workDeskHeight(deskW);
-  const { ring: deskRing, circle } = deskParts(deskW);
-  const ringSize = ringFor(stage, screenH, p.tasks.length, DESKS_BOTTOM + deskH + UNDER_TABLE);
+  const grid = deskGrid(W, pad, seats.length, screenH);
+  const { width: deskW, compact, peek } = grid;
+  const deskH = workDeskHeight(deskW, compact);
+  const { ring: deskRing, circle } = deskParts(deskW, compact);
+  const padTop = deskPadTop(compact);
+  /** تحت الطاولة: حافتها، وروس الصف الأول. */
+  const underTable = compact ? TABLE_EDGE + 4 : peek + TABLE_EDGE - EDGE_OVERLAP;
+  const ringSize = ringFor(stage, screenH, p.tasks.length, DESKS_BOTTOM + gridHeight(grid, deskH) + underTable);
   const boxSize = Math.round(ringSize * 0.6);
 
   // ترتيب وصول المهام للصندوق
@@ -262,8 +266,8 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
 
   // راس الموظف فوق المكتب جزء منه: الإفلات عليه يُحسب
   const deskAt = useCallback(
-    (x: number, y: number) => rectAt(deskRects.current.map((r) => r && { ...r, y: r.y - HEAD_PEEK, h: r.h + HEAD_PEEK }), x, y, DROP_SLOP),
-    [],
+    (x: number, y: number) => rectAt(deskRects.current.map((r) => r && { ...r, y: r.y - peek, h: r.h + peek }), x, y, DROP_SLOP),
+    [peek],
   );
 
   const onMove = useCallback(
@@ -333,7 +337,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       }
       slot.measureInWindow((x, y, w, h) => {
         const o = rootPos.current;
-        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + DESK_PAD_TOP + deskRing / 2 - o.y };
+        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + padTop + deskRing / 2 - o.y };
         // من غير التخصص تعبّي نص الخانة (تحت)
         const to = task.onSkill ? { x: x - o.x, y: y - o.y, w, h } : { x: x - o.x, y: y - o.y + h / 2, w, h: h / 2 };
         const f: Flight = { taskId: task.id, skill: task.skill, from, to, t: new Animated.Value(0) };
@@ -378,7 +382,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
     return {
       skill: task.skill,
       from: { x: a.x + a.w / 2 - o.x, y: a.y + a.h / 2 - o.y },
-      to: { x: b.x + b.w / 2 - o.x, y: b.y + DESK_PAD_TOP + deskRing / 2 - o.y },
+      to: { x: b.x + b.w / 2 - o.x, y: b.y + padTop + deskRing / 2 - o.y },
     };
     // layoutRev: نعيد الحساب بعد القياسات
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -395,7 +399,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           <GameBoxWithTime
             runner={runner}
             genre={pick.genre}
-            floppy={isFloppy(year)}
+            form={gameForm(year)}
             ringSize={ringSize}
             size={boxSize}
             done={shownDone}
@@ -406,7 +410,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           />
         </Animated.View>
 
-        <View style={styles.middle}>
+        <View style={[styles.middle, { paddingBottom: underTable }]}>
           {/* طاولة الشغل: بعرض الدكّان كله، والمهام عليها */}
           <View style={styles.bench}>
             <Animated.View style={[styles.table, { opacity: enter }]}>
@@ -435,27 +439,32 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           </View>
         </View>
 
-        <View style={[styles.desks, { gap: deskGap(seats.length) }]}>
-          {seats.map((seat, desk) => {
-            if (!seat) return <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} />;
-            if (seat.employeeId === null) return <AwayDesk key={seat.id} person={seat} width={deskW} />;
-            const e = p.employees[seat.employeeId];
-            return (
-              <Desk
-                key={seat.id}
-                runner={runner}
-                employee={e}
-                workingOn={e.taskId === null ? null : p.tasks[e.taskId].skill}
-                width={deskW}
-                shake={shakes[e.id]}
-                pop={pops[e.id]}
-                ripple={ripples[e.id]}
-                dragSkill={dragSkill}
-                hovered={hover === e.id}
-                onView={onDeskView}
-              />
-            );
-          })}
+        <View style={{ gap: grid.rowGap + peek }}>
+          {inRows(grid, seats).map((row, r) => (
+            <View key={r} style={[styles.desks, { gap: grid.gap }]}>
+              {row.map(({ item: seat, desk }) => {
+                if (!seat) return <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} compact={compact} />;
+                if (seat.employeeId === null) return <AwayDesk key={seat.id} person={seat} width={deskW} compact={compact} />;
+                const e = p.employees[seat.employeeId];
+                return (
+                  <Desk
+                    key={seat.id}
+                    runner={runner}
+                    employee={e}
+                    workingOn={e.taskId === null ? null : p.tasks[e.taskId].skill}
+                    width={deskW}
+                    compact={compact}
+                    shake={shakes[e.id]}
+                    pop={pops[e.id]}
+                    ripple={ripples[e.id]}
+                    dragSkill={dragSkill}
+                    hovered={hover === e.id}
+                    onView={onDeskView}
+                  />
+                );
+              })}
+            </View>
+          ))}
         </View>
       </View>
 
@@ -558,7 +567,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
   column: { flex: 1, paddingTop: MAKE.top, paddingBottom: DESKS_BOTTOM },
   top: { alignItems: 'center', justifyContent: 'center', paddingVertical: MAKE.ringPad },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: UNDER_TABLE },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bench: { paddingVertical: MAKE.tablePad },
   table: {
     position: 'absolute',
@@ -583,7 +592,7 @@ const styles = StyleSheet.create({
     boxShadow: hardShadow(4, SHOP.shade),
   },
   taskGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
-  desks: { flexDirection: 'row', justifyContent: 'space-between' },
+  desks: { flexDirection: 'row', justifyContent: 'center' },
   overlay: { direction: 'ltr', pointerEvents: 'none' },
   ghost: { position: 'absolute' },
   flying: {

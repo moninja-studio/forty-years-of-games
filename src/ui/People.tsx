@@ -111,7 +111,7 @@ export function Figure({ name, skill, size, mood, lifted }: { name: string; skil
 /** ارتفاع Figure بنفس الحجم. */
 export const figureHeight = (size: number) => Math.round(size * 0.72) - Math.round(size * 0.18) + size;
 
-/** غرض على المكتب ورا الموظف: شاشة للمبرمج، وكاس فرش للرسّام، وسماعة لمصمم الصوت. أشكال عامة بدون أي جهاز حقيقي. */
+/** غرض على المكتب ورا الموظف: شاشة للمبرمج، وكاس فرش للرسّام، وسماعة لمصمم الصوت، وكتب للكاتب. أشكال عامة بدون أي جهاز حقيقي. */
 export const DeskProp = memo(function DeskProp({ skill, size }: { skill: Skill; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32" pointerEvents="none">
@@ -129,6 +129,12 @@ export const DeskProp = memo(function DeskProp({ skill, size }: { skill: Skill; 
           <Circle cx={16} cy={20.5} r={6.4} fill={INK} />
           <Circle cx={16} cy={20.5} r={2.2} fill={COLORS.track} />
           <Circle cx={16} cy={8.5} r={2.8} fill={INK} />
+        </>
+      )}
+      {skill === 'story' && (
+        <>
+          <Path d="M4 24H28V30H4zM6 17H26V24H6z" fill={COLORS.card} {...LINEWORK} />
+          <Path d="M16 6L24 14M12 15L22 3l3 3L15 16z" fill={INK} {...LINEWORK} />
         </>
       )}
       {skill === 'art' && (

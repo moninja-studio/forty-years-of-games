@@ -1,10 +1,10 @@
 import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { STUDIO } from '../data/balance';
+import { STUDIO, type Era } from '../data/balance';
 import { SKILLS, type Task } from '../engine/project';
 import { eraOfYear, type Cover, type Genre, type ShelfGame } from '../engine/run';
 import { CoverScene } from './CoverScene';
-import { FloppyBody, Slot } from './GameBox';
+import { DiscCase, FloppyBody, Slot } from './GameBox';
 import { GenreIcon } from './icons';
 import { averageText } from './numbers';
 import { COLORS, FONTS, GENRE_NAME, SHOP, SKILL_NAME, hardShadow } from './theme';
@@ -22,21 +22,24 @@ interface CoverProps {
   size: number;
   /** اسم اللعبة: ينكتب على الملصق، وينرسم فوقه. بدونه = غلاف النوع (الاختيار). */
   name?: string;
-  /** سنة اللعبة: شكل الغلاف حسب عصرها (كارتردج، ومن 1993 فلوبي). */
+  /** سنة اللعبة: شكل الغلاف حسب عصرها (gameForm). */
   year: number;
   /** في التقييم: شغل اللعبة، خانة لكل مهمة (كاملة، أو نص، أو فاضية). */
   work?: { done: readonly Task[]; total: number };
 }
 
-/** ألعاب هذي السنة على فلوبي؟ (قبلها كارتردج) */
-export const isFloppy = (year: number) => eraOfYear(year).id === 'music';
+/** شكل اللعبة في عصرها: كارتردج، ومن 1993 فلوبي، ومن 2001 علبة قرص. */
+export type GameForm = 'cartridge' | 'floppy' | 'disc';
+const FORM: Record<Era['id'], GameForm> = { pixel: 'cartridge', music: 'floppy', depth: 'disc' };
+export const gameForm = (year: number): GameForm => FORM[eraOfYear(year).id];
 
 /**
- * غلاف اللعبة واقف بشكل عصره: كارتردج 1985 (جسم حبر بمحززات)، أو فلوبي 1993 (زاوية مقصوصة وغطا معدن).
+ * غلاف اللعبة واقف بشكل عصره: كارتردج 1985 (جسم حبر بمحززات)، أو فلوبي 1993 (زاوية مقصوصة وغطا معدن)، أو علبة قرص 2001 (مفصّل على الجنب).
  * وعليه رسمة، وتحتها الاسم. نفسه في الاختيار والتقييم والرف والنهاية، والمقاس واحد لكل الأشكال.
  */
 export const GameCover = memo(function GameCover({ genre, size, name, year, work }: CoverProps) {
-  const floppy = isFloppy(year);
+  const form = gameForm(year);
+  const floppy = form === 'floppy';
   const side = Math.max(3, Math.round(size * 0.055));
   const head = Math.round(size * (floppy ? 0.17 : 0.12));
   const ridge = Math.max(2, size * 0.035);
@@ -52,13 +55,14 @@ export const GameCover = memo(function GameCover({ genre, size, name, year, work
     <View
       style={[
         styles.body,
-        floppy && styles.floppy,
+        form !== 'cartridge' && styles.floppy,
         { width: size, height: coverHeight(size), borderRadius: Math.max(6, size * 0.08), paddingHorizontal: side, paddingBottom: side },
       ]}
     >
       {floppy && <FloppyBody w={size} h={coverHeight(size)} plate={head * 0.8} />}
+      {form === 'disc' && <DiscCase w={size} h={coverHeight(size)} />}
       <View style={[styles.ridges, { height: head, gap: ridge * 1.4 }]}>
-        {!floppy &&
+        {form === 'cartridge' &&
           [0, 1, 2, 3, 4].map((k) => (
             <View key={k} style={{ width: ridge, height: head * 0.5, borderRadius: ridge, backgroundColor: COLORS.inkSoft }} />
           ))}

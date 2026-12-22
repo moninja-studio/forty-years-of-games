@@ -2,6 +2,7 @@
 import { ERAS, RUN, STUDIO } from '../src/data/balance';
 import { GAME_NAMES } from '../src/data/gameNames';
 import { bestGenre, goodManager, HUMAN_HAND, makeByHand, playRun, randomGenre, runHitRate, type GenrePolicy } from '../src/engine/bots';
+import { pick } from '../src/engine/rng';
 import { advance, assign, secondsToTicks, SKILLS, step } from '../src/engine/project';
 import {
   checkTrain, chooseGenre, createRun, eraOf, expand, hire, hitsOf, mixCounts, nextProject, presentTeam, projectsLeft, RUN_PROJECTS, salariesOf, seatsOf,
@@ -11,6 +12,8 @@ import {
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const PIXEL = ERAS[0];
+/** أول مشروع في 2001. */
+const DEPTH = 8;
 
 /** يخلّص المشروع الحالي بدون ولا سحبة (أسوأ لعبة ممكنة) ويحاسب. */
 function idle(run: Run, genre?: Genre): void {
@@ -38,13 +41,14 @@ describe('بداية الجولة', () => {
     expect(run.shelf).toEqual([]);
     expect(run.hq).toBe(0);
     expect(run.candidates).toEqual([]);
-    expect(RUN_PROJECTS).toBe(8);
+    expect(RUN_PROJECTS).toBe(12);
   });
 });
 
 describe('المعيار 2: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف', () => {
   test('إعادة الجولة كاملة من سجل الاختيارات والسحبات والتوسعة والتوظيف والتدريب', () => {
     let hired = 0;
+    let floors = 0;
     for (const seed of [1, 7, 42, 99, 1234]) {
       const choices: Genre[] = [];
       const logs: { tick: number; taskId: number; employeeId: number }[][] = [];
@@ -94,8 +98,11 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
       });
       expect(again.outcome).toBe('finished');
       expect(JSON.stringify(again)).toBe(JSON.stringify(played));
+      floors += again.hq === 2 ? 1 : 0;
     }
-    expect(hired).toBe(5 * 2);
+    // المحل باثنين في كل جولة، والدور في بعضها
+    expect(hired).toBeGreaterThan(5 * 2);
+    expect(floors).toBeGreaterThan(0);
   });
 
   test('بذرة ثانية تطلع جولة ثانية', () => {
@@ -132,7 +139,7 @@ describe('الأغلفة: الخلطة والقفل', () => {
         if (new Set(run.covers.map((c) => recipe(c.tasks))).size < run.covers.length) same++;
         idle(run);
         if (run.outcome) break;
-        run.cash = 100; // ما نبي إفلاس: نبي نشوف الأغلفة في كل المشاريع، ومنها أربعة أنواع في 1993
+        run.cash = 100; // ما نبي إفلاس: نبي نشوف الأغلفة في كل المشاريع، ومنها أربعة أنواع في 1993 وخمسة في 2001
         nextProject(run);
       }
     }
@@ -141,7 +148,7 @@ describe('الأغلفة: الخلطة والقفل', () => {
   });
 
   test('التقريب يجمع دايماً لعدد المهام', () => {
-    for (const total of [7, 10, 13, 14]) {
+    for (const total of [7, 10, 13, 14, 15]) {
       for (const mix of [{ code: 70, art: 30 }, { code: 50, art: 50 }, { code: 35, art: 65 }]) {
         expect([...mixCounts(mix, total).values()].reduce((a, b) => a + b, 0)).toBe(total);
       }
@@ -171,6 +178,26 @@ describe('الأغلفة: الخلطة والقفل', () => {
     expect(chooseGenre(run, 'racing')).toBe('ok');
   });
 
+  test('من 2001 آخر نوعين مقفلين: دايماً ثلاثة مفتوحة، والاثنين هم آخر لعبتين على الرف', () => {
+    for (const s of SEEDS.slice(0, 40)) {
+      const run = createRun(s);
+      const rng = { rngState: s };
+      for (;;) {
+        const locked = run.covers.filter((c) => c.locked).map((c) => c.genre);
+        const recent = run.shelf.slice(run.index < DEPTH ? -1 : -2).map((g) => g.genre);
+        expect(new Set(locked)).toEqual(new Set(recent));
+        if (run.index >= DEPTH) {
+          expect(locked).toHaveLength(2);
+          for (const g of locked) expect(chooseGenre(run, g)).toBe('locked');
+        }
+        idle(run, pick(rng, run.covers.filter((c) => !c.locked)).genre);
+        if (run.outcome === 'finished') break;
+        Object.assign(run, { cash: 100, outcome: null, phase: 'shop' });
+        nextProject(run);
+      }
+    }
+  });
+
   test('ما ينختار نوع ثاني وسط الصناعة', () => {
     const run = createRun(3);
     chooseGenre(run, 'racing');
@@ -183,7 +210,7 @@ describe('الحساب', () => {
   test('الرصيد = اللي قبله + المبيعات − الرواتب (30 × النجوم)، وينتقل للمشروع الجاي', () => {
     const run = createRun(5);
     for (;;) {
-      expect(eraOf(run.index).salesMult).toBe(run.index < 4 ? 1 : 1.2);
+      expect(eraOf(run.index).salesMult).toBe(run.index < 4 ? 1 : run.index < 8 ? 1.2 : 1.5);
       const cashBefore = run.cash;
       const stars = run.team.reduce((n, m) => n + m.stars, 0);
       play(run);
@@ -211,7 +238,7 @@ describe('الحساب', () => {
 });
 
 describe('الربط: اللي ينتقل واللي يبدأ من جديد', () => {
-  test('الرصيد والموظفين ونجومهم والرف والسنة وآخر نوع تنتقل، والمهام والوقت تبدأ من جديد', () => {
+  test('الرصيد والموظفين ونجومهم والرف والسنة تنتقل، والمهام والوقت تبدأ من جديد', () => {
     for (const seed of SEEDS.slice(0, 40)) {
       const run = createRun(seed);
       const people = run.team.map((m) => [m.id, m.name, m.skill]);
@@ -223,21 +250,20 @@ describe('الربط: اللي ينتقل واللي يبدأ من جديد', ()
         const { genre, name, project } = run.current!;
         const review = project.review!;
         expect(run.shelf[i]).toEqual({ genre, name, year: 1985 + 2 * i, average: review.average, hit: review.hit });
-        expect(run.lastGenre).toBe(genre);
         // نفس الأشخاص على نفس المكاتب، والمشروع نفسه يشتغل بهم
         expect(run.team.map((m) => [m.id, m.name, m.skill])).toEqual(people);
         expect(project.employees.map((e) => [e.name, e.skill])).toEqual(people.map((x) => x.slice(1)));
         if (run.outcome) break;
-        const kept = JSON.stringify([run.cash, run.team, run.shelf, run.lastGenre]);
+        const kept = JSON.stringify([run.cash, run.team, run.shelf]);
         nextProject(run);
-        expect(JSON.stringify([run.cash, run.team, run.shelf, run.lastGenre])).toBe(kept);
+        expect(JSON.stringify([run.cash, run.team, run.shelf])).toBe(kept);
         // الطاولة من جديد
         expect(run.current).toBeNull();
         const copy: Run = JSON.parse(JSON.stringify(run));
         chooseGenre(copy, copy.covers.find((c) => !c.locked)!.genre);
         const next = copy.current!.project;
         expect(next.tick).toBe(0);
-        expect(next.totalTicks).toBe(secondsToTicks(ERAS[run.index < 4 ? 0 : 1].seconds));
+        expect(next.totalTicks).toBe(secondsToTicks(eraOf(run.index).seconds));
         expect(next.log).toEqual([]);
         expect(next.tasks.every((t) => t.status === 'waiting')).toBe(true);
         expect(next.employees.every((e) => e.taskId === null)).toBe(true);
@@ -345,11 +371,11 @@ describe('الأسماء والرف', () => {
 });
 
 describe('النهاية', () => {
-  test('8 مشاريع بدون إفلاس (1985–1999) = فوز، وما فيه مشروع تاسع', () => {
+  test('12 مشروع بدون إفلاس (1985–2007) = فوز، وما فيه مشروع بعدها', () => {
     const run = playRun(4, bestGenre);
     expect(run.outcome).toBe('finished');
     expect(run.phase).toBe('over');
-    expect(run.shelf.map((g) => g.year)).toEqual([1985, 1987, 1989, 1991, 1993, 1995, 1997, 1999]);
+    expect(run.shelf.map((g) => g.year)).toEqual([1985, 1987, 1989, 1991, 1993, 1995, 1997, 1999, 2001, 2003, 2005, 2007]);
     expect(hitsOf(run)).toBe(run.shelf.filter((g) => g.average >= STUDIO.HIT_AVERAGE).length);
     expect(nextProject(run)).toBe(false);
     expect(train(run, 0)).toBe('invalid');

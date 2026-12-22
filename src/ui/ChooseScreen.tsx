@@ -2,14 +2,14 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
 import { eraOf, eraSkills, outlook, projectsLeft, seatsOf, yearOf, type Cover, type Genre, type Run } from '../engine/run';
-import { AwayDesk, Desk, EmptyDesk, HEAD_PEEK, workDeskHeight } from './Desk';
+import { AwayDesk, Desk, EmptyDesk, workDeskHeight } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover } from './GameCover';
 import { ShopTop } from './icons';
 import { pipLayout, Pips, type PipLayout } from './Pips';
 import { RiskTag } from './Risk';
 import { Backdrop, YearPage } from './ShopParts';
-import { deskGap, deskWidth, DESKS_BOTTOM, stageLayout, type Rect } from './stage';
+import { deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
@@ -38,6 +38,10 @@ const COMPACT_PLANK_H = 23;
 const HEADROOM = 7;
 const SIDE = 10;
 const COVER_MAX = 112;
+/** المقفل شريط رفيع إذا الأرفف كلها كاملة ما تترك للواحد هذا الارتفاع: المكان للي يقدر يختاره. */
+const STRIP_BELOW = 88;
+const STRIP_H = 26;
+const STRIP_GAP = 4;
 
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
 function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
@@ -107,6 +111,17 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
   );
 }
 
+/** مقفل في شاشة قصيرة: سطر واحد، وما ينلمس. */
+function LockedStrip({ cover, width }: { cover: Cover; width: number }) {
+  return (
+    <View testID={`cover-${cover.genre}`} accessibilityLabel={coverLabel(cover)} aria-disabled style={[styles.strip, { width }]}>
+      <Text style={styles.stripText} numberOfLines={1}>
+        {GENRE_NAME[cover.genre]}: توّك سويتها
+      </Text>
+    </View>
+  );
+}
+
 /**
  * وضع الاختيار: أرفف عرض، على كل واحد غلاف نوع وقدّامه مهامه، وفريقك تحت على نفس مكاتبه.
  * القطع ودوائر الموظفين من نفس اللون ينبضون مع بعض: «الأزرق هذا لذولي».
@@ -115,20 +130,24 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const seats = seatsOf(run);
-  const deskW = deskWidth(W, pad, seats.length);
-  const deskH = workDeskHeight(deskW);
+  const grid = deskGrid(W, pad, seats.length, screenH);
+  const { width: deskW, compact, peek } = grid;
+  const deskH = workDeskHeight(deskW, compact);
   const first = run.index === 0;
   const look = outlook(run);
   const tight = screenH < 600;
   const headerH = tight ? 38 : 50;
   const top = AWNING_H + (tight ? 6 : 14);
-  const desksTop = screenH - DESKS_BOTTOM - deskH;
+  const desksTop = screenH - DESKS_BOTTOM - gridHeight(grid, deskH);
   const inner = W - 2 * pad;
-  const room = desksTop - HEAD_PEEK - top - headerH - (tight ? 10 : 34);
-  const rowH = Math.floor(Math.min(room / run.covers.length, coverHeight(COVER_MAX) + PLANK_H + HEADROOM));
+  const room = desksTop - peek - top - headerH - (tight ? 10 : 34);
+  const locked = run.covers.filter((c) => c.locked).length;
+  // قفلين (من 2001): إذا ما فيه مكان لخمسة أرفف، المقفلين شريطين والمفتوحة تكبر
+  const strips = locked > 1 && room / run.covers.length < STRIP_BELOW;
+  const rowH = Math.floor(Math.min(strips ? (room - locked * (STRIP_H + STRIP_GAP)) / (run.covers.length - locked) : room / run.covers.length, coverHeight(COVER_MAX) + PLANK_H + HEADROOM));
 
   // ----- اللون ينبض على الأغلفة وعند موظفينه بنفس اللحظة. أول لعبة: يتكرر لين تختار -----
-  const pulse = useRef<Record<Skill, Animated.Value>>({ code: new Animated.Value(1), art: new Animated.Value(1), sound: new Animated.Value(1) }).current;
+  const pulse = useRef<Record<Skill, Animated.Value>>({ code: new Animated.Value(1), art: new Animated.Value(1), sound: new Animated.Value(1), story: new Animated.Value(1) }).current;
   useEffect(() => {
     const beat = (skill: Skill) =>
       Animated.sequence([
@@ -180,22 +199,28 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
           </View>
         </View>
 
-        <Animated.View style={[styles.middle, { transform: [{ translateY: rise }] }]}>
-          {run.covers.map((c) => (
+        <Animated.View style={[styles.middle, { paddingBottom: peek, transform: [{ translateY: rise }] }]}>
+          {run.covers.map((c) => strips && c.locked ? (
+            <LockedStrip key={c.genre} cover={c} width={inner} />
+          ) : (
             <CoverRow key={c.genre} cover={c} year={yearOf(run.index)} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
           ))}
         </Animated.View>
 
-        <Animated.View style={[styles.desks, { gap: deskGap(seats.length), transform: [{ translateY: desksShift }] }]}>
-          {seats.map((m, desk) =>
-            !m ? (
-              <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} />
-            ) : m.training ? (
-              <AwayDesk key={m.id} person={m} width={deskW} />
-            ) : (
-              <Desk key={m.id} runner={null} employee={m} width={deskW} pop={pulse[m.skill]} />
-            ),
-          )}
+        <Animated.View style={{ gap: grid.rowGap + peek, transform: [{ translateY: desksShift }] }}>
+          {inRows(grid, seats).map((row, r) => (
+            <View key={r} style={[styles.desks, { gap: grid.gap }]}>
+              {row.map(({ item: m, desk }) =>
+                !m ? (
+                  <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} compact={compact} />
+                ) : m.training ? (
+                  <AwayDesk key={m.id} person={m} width={deskW} compact={compact} />
+                ) : (
+                  <Desk key={m.id} runner={null} employee={m} width={deskW} compact={compact} pop={pulse[m.skill]} />
+                ),
+              )}
+            </View>
+          ))}
         </Animated.View>
       </View>
     </View>
@@ -213,7 +238,7 @@ const styles = StyleSheet.create({
   note: { color: COLORS.ink },
   noteSmall: { fontSize: 13 },
   risk: { flexDirection: 'row' },
-  middle: { flex: 1, justifyContent: 'center', paddingBottom: HEAD_PEEK },
+  middle: { flex: 1, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingHorizontal: SIDE },
   beside: { flex: 1, alignItems: 'flex-start' },
   genre: { fontFamily: FONTS.display, color: COLORS.ink },
@@ -240,5 +265,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-5deg' }],
   },
   lockText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink },
-  desks: { flexDirection: 'row', justifyContent: 'space-between' },
+  desks: { flexDirection: 'row', justifyContent: 'center' },
+  strip: { height: STRIP_H, marginVertical: STRIP_GAP / 2, justifyContent: 'center', paddingHorizontal: SIDE, borderRadius: 6, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.inkSoft, backgroundColor: SHOP.tile },
+  stripText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
 });

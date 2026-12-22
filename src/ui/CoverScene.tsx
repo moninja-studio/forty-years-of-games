@@ -4,6 +4,7 @@
  *   مغامرة = معلم واحد كبير بالنص (قلعة، سفينة، نخلة) فوق أرض.
  *   ألغاز  = شكل هندسي على مربعات، بدون أفق.
  *   إيقاع  = طبلة كبيرة تحت بالنص، والمكان وراها.
+ *   أدوار  = البطل من ورا بعباءته بالنص، يطالع المكان، وغرضه جنبه. (رسمة مؤقتة لين الفنان)
  * وش ينرسم بالضبط يحدده coverSpec.ts من اسم اللعبة.
  *
  * مربع الرسم 100×100، والمهم كله بين 14 و86 لأن الغلاف يقص الأطراف حسب مقاسه.
@@ -13,6 +14,7 @@ import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-nati
 import type { Genre } from '../engine/run';
 import {
   coverSpec, type BeatExtra, type BeatView, type CoverSpec, type PuzzleExtra, type PuzzleView, type QuestExtra, type QuestView, type RaceExtra, type RaceView,
+  type RoleExtra, type RoleView,
 } from './coverSpec';
 import { COVER_TONES, FONTS, PALETTE, type CoverTone } from './theme';
 
@@ -745,11 +747,114 @@ function BeatScene({ view, extra, flip, tone: t }: { view: BeatView; extra: Beat
   );
 }
 
+// ----- أدوار -----
+
+const ROLE_VIEWS: Record<RoleView, (t: Tone) => ReactNode> = {
+  fog: (t) => (
+    <>
+      <Path d="M-5 70L22 30L46 58L70 26L105 70z" fill={t.far} />
+      <Path d="M-5 42H60M34 52H105M-5 62H48" {...PEN} stroke={t.light} strokeWidth={6} />
+    </>
+  ),
+  hills: (t) => <Path d="M-5 70V52Q14 28 34 46Q52 22 74 42Q90 32 105 48V70z" fill={t.far} {...EDGE} />,
+  palms: (t) => (
+    <>
+      <Palm x={18} y={72} h={44} tone={t} />
+      <Palm x={84} y={72} h={50} tone={t} />
+    </>
+  ),
+  sunset: (t) => (
+    <>
+      <Circle cx={50} cy={50} r={26} fill={t.pop} {...EDGE} />
+      <Path d="M6 40H18M82 40H94M12 22L20 28M88 22L80 28" {...PEN} stroke={t.light} strokeWidth={3} />
+    </>
+  ),
+  springs: (t) => (
+    <>
+      <Path d="M8 72V24H36V72zM66 72V30H94V72z" fill={t.far} {...EDGE} />
+      <Path d="M16 26V70M24 26V70M74 32V70M84 32V70" {...PEN} stroke={t.light} strokeWidth={3.4} />
+    </>
+  ),
+  haze: (t) => (
+    <>
+      <Path d={`M6 38${CLOUD}`} fill={t.pop} {...EDGE} />
+      <Path d={`M54 52${CLOUD}`} fill={t.light} {...EDGE} />
+    </>
+  ),
+  valleys: (t) => <Path d="M-5 72V14H18L26 34L40 72zM105 72V20H84L76 38L60 72z" fill={t.far} {...EDGE} />,
+  gems: (t) => (
+    <>
+      <Path d="M14 70L8 44L20 24L32 44L28 70zM72 70L68 48L82 20L94 46L88 70z" fill={t.far} {...EDGE} />
+      <Path d="M8 44H32M20 24V70M68 48L94 46M82 20L80 70" {...PEN} stroke={t.light} strokeWidth={2} />
+    </>
+  ),
+};
+
+/** غرض البطل. */
+const ROLE_EXTRAS: Record<RoleExtra, (t: Tone) => ReactNode> = {
+  knight: (t) => (
+    <>
+      <Path d="M80 88V46" {...EDGE} strokeWidth={5} />
+      <Path d="M80 40V80" {...PEN} stroke={t.light} strokeWidth={2.4} />
+      <Path d="M71 74H89" {...EDGE} strokeWidth={5} />
+    </>
+  ),
+  tale: (t) => <Path d="M66 70Q74 64 81 70Q88 64 96 70V88Q88 82 81 88Q74 82 66 88zM81 70V88" fill={t.pop} {...EDGE} />,
+  heir: (t) => (
+    <>
+      <Circle cx={82} cy={66} r={7} fill="none" stroke={INK} strokeWidth={6} />
+      <Path d="M82 74V90M82 83H90" {...EDGE} strokeWidth={5} />
+      <Circle cx={82} cy={66} r={7} fill="none" stroke={t.pop} strokeWidth={2} />
+    </>
+  ),
+  crown: (t) => <Path d="M64 86L61 64L71 73L80 60L89 73L99 64L96 86z" fill={t.pop} {...EDGE} />,
+  path: (t) => <Path d="M81 90V60M68 58H90L97 65L90 72H68z" fill={t.pop} {...EDGE} />,
+  scroll: (t) => (
+    <>
+      <Path d="M69 64H93V88H69z" fill={t.pop} {...EDGE} />
+      <Path d="M65 64H97M65 88H97" {...EDGE} strokeWidth={5} />
+      <Path d="M75 72H88M75 79H84" {...PEN} stroke={INK} strokeWidth={2.4} />
+    </>
+  ),
+  sage: (t) => (
+    <>
+      <Path d="M80 92V50" {...EDGE} strokeWidth={4.5} />
+      <Circle cx={80} cy={46} r={7.5} fill={t.pop} {...EDGE} />
+    </>
+  ),
+  friends: (t) => (
+    <>
+      {[17, 83].map((x) => (
+        <G key={x}>
+          <Path d={`M${x - 11} 100L${x - 6} 78H${x + 6}L${x + 11} 100z`} fill={t.far} {...EDGE} />
+          <Circle cx={x} cy={71} r={7} fill={t.pop} {...EDGE} />
+        </G>
+      ))}
+    </>
+  ),
+};
+
+function RoleScene({ view, extra, flip, tone: t }: { view: RoleView; extra: RoleExtra; flip: boolean; tone: Tone }) {
+  return (
+    <>
+      <Rect width={100} height={100} fill={t.sky} />
+      <G transform={flip ? 'translate(100 0) scale(-1 1)' : undefined}>{ROLE_VIEWS[view](t)}</G>
+      <Path d="M-5 102V72Q50 62 105 72V102z" fill={t.ground} {...EDGE} />
+      {ROLE_EXTRAS[extra](t)}
+      <Path d="M30 104Q34 66 43 60H57Q66 66 70 104z" fill={t.deep} {...EDGE} strokeWidth={3} />
+      <Path d="M50 62V100" {...PEN} stroke={t.far} strokeWidth={2.4} />
+      <Circle cx={50} cy={49} r={11.5} fill={t.light} {...EDGE} strokeWidth={3} />
+      <Path d="M38.5 47H61.5" {...PEN} stroke={INK} strokeWidth={3} />
+    </>
+  );
+}
+
 function Scene({ spec }: { spec: CoverSpec }) {
   const tone = COVER_TONES[spec.genre][spec.tone];
   if (spec.genre === 'racing') return <RaceScene {...spec} tone={tone} />;
   if (spec.genre === 'adventure') return <QuestScene {...spec} tone={tone} />;
   if (spec.genre === 'rhythm') return <BeatScene {...spec} tone={tone} />;
+  if (spec.genre === 'rpg') return <RoleScene {...spec} tone={tone} />;
   return <PuzzleScene {...spec} tone={tone} />;
 }
 

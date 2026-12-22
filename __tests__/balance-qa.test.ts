@@ -63,7 +63,7 @@ test('بوتات QA: ولا طريقة أبسط تتفوق على الذكي (0.
 // ----- المرحلة 2أ: هل اختيار النوع قرار فعلاً؟ (أول 4 مشاريع بفريق البداية) -----
 
 /** الجواب المحفوظ بدون ما يطالع المربعات: سباق، وإذا مقفل نفس النوع الثاني دايماً. */
-const memorized = (second: Genre): GenrePolicy => (run) => (run.lastGenre === 'racing' ? second : 'racing');
+const memorized = (second: Genre): GenrePolicy => (run) => (run.shelf.at(-1)?.genre === 'racing' ? second : 'racing');
 
 describe('QA 2أ: اختيار النوع على بذور غير بذور المعيار (10001–10400)', () => {
   const seeds = SEEDS.concat(SEEDS.map((s) => s + 200)).map((s) => s + 10000);

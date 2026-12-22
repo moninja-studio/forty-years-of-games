@@ -9,8 +9,15 @@ import type { Grade } from '../engine/run';
 import { sound } from './sound';
 import type { Scene } from './sound/mix';
 
+/**
+ * المتصفح يمنع الاهتزاز قبل أول لمسة، ويكتبها خطأ في الكونسول (شاشة النهاية تنفتح من المحفوظ بدون لمسة).
+ * الصوت عنده نفس الحارس في out.web.ts. في التطبيق الأصلي ما فيه userActivation، فيهتز على طول.
+ */
+const touched = () => (globalThis.navigator as { userActivation?: { hasBeenActive: boolean } } | undefined)?.userActivation?.hasBeenActive ?? true;
+
 function safe(run: () => Promise<void>): void {
   try {
+    if (!touched()) return;
     run().catch(() => {});
   } catch {
     // غير متاح على هذا الجهاز

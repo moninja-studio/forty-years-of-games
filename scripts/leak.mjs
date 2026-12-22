@@ -16,6 +16,8 @@ const rounds = Number(count);
 const MAX_DETACHED = 50;
 const MAX_LISTENERS = 5;
 const MAX_HEAP_MB = 1.5;
+/** معيار 3أ رقم 9: عناصر الصفحة بعد آخر جولة ما تزيد عن أول جولة بأكثر من 5٪. */
+const MAX_ATTACHED_GROWTH = 0.05;
 
 const require = createRequire(`${execSync('npm root -g').toString().trim()}/`);
 const { chromium } = require('playwright');
@@ -144,6 +146,7 @@ await browser.close();
 const [first, last] = [ends[0], ends[ends.length - 1]];
 const bad = [
   ...[...all, ...ends].filter((m) => m.detached > MAX_DETACHED).map((m) => `${m.at}: ${m.detached} عنصر منفصل`),
+  last.attached > first.attached * (1 + MAX_ATTACHED_GROWTH) && `عناصر الصفحة زادت من ${first.attached} إلى ${last.attached}`,
   last.listeners - first.listeners > MAX_LISTENERS && `المستمعين زادوا ${last.listeners - first.listeners}`,
   last.heapMB - first.heapMB > MAX_HEAP_MB && `الذاكرة زادت ${(last.heapMB - first.heapMB).toFixed(2)} م.ب`,
   ...errors.map((e) => `كونسول: ${e}`),

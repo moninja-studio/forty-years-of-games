@@ -7,7 +7,7 @@ import type { Genre, Seat, Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
-import { coverHeight, GameCover, isFloppy } from './GameCover';
+import { coverHeight, GameCover, gameForm } from './GameCover';
 import { ShopTop } from './icons';
 import { countNumber, signed } from './numbers';
 import { Head } from './People';
@@ -15,7 +15,7 @@ import { AlertIcon, CheckIcon } from './Risk';
 import { HitStamp, stampSpot } from './Shelf';
 import { Backdrop } from './ShopParts';
 import type { Rect } from './stage';
-import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 interface Props {
   project: Project;
@@ -406,7 +406,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
         <View style={styles.cards}>
           {review.critics.map((c, i) => (
-            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} magazine={isFloppy(year)} onFlip={onFlip} />
+            <CriticCard key={i} index={i} score={c} width={cardW} height={cardH} magazine={gameForm(year) !== 'cartridge'} onFlip={onFlip} />
           ))}
         </View>
 
@@ -492,7 +492,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
             { opacity: button, transform: [{ translateY: button.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
           ]}
         >
-          {over && <BigButton testID="next" label={last ? 'النهاية' : hq > 0 ? 'للمحل' : 'للدكّان'} onPress={next} />}
+          {over && <BigButton testID="next" label={last ? 'النهاية' : `لل${HQ_NAME[hq]}`} onPress={next} />}
         </Animated.View>
       </Animated.View>
     </View>

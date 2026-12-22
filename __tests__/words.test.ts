@@ -1,6 +1,7 @@
 /** نصوص تتغير حسب الشخص: المذكر والمؤنث والجمع. */
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
-import { awayHint, hitsLabel, hitsWord, isFemale, placeHint, salaryHint, trainHint } from '../src/ui/words';
+import { HQS } from '../src/data/balance';
+import { awayHint, earlyHq, hitsLabel, hitsWord, isFemale, lastDeskText, placeHint, salaryHint, trainHint } from '../src/ui/words';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
@@ -26,6 +27,21 @@ describe('المرشّح بيدك: راتبه ومكانه', () => {
   test('بصيغة المذكر والمؤنث', () => {
     expect([salaryHint('خالد', 60), placeHint('خالد')]).toEqual(['راتبه 60 كل لعبة', 'حطّه على مكتب فاضي']);
     expect([salaryHint('نورة', 30), placeHint('نورة')]).toEqual(['راتبها 30 كل لعبة', 'حطّها على مكتب فاضي']);
+  });
+});
+
+describe('نصوص 3أ من الوثيقة بالحرف', () => {
+  test('تحذير آخر مكتب', () => {
+    expect([
+      lastDeskText({ skill: 'sound', year: 1993 }),
+      lastDeskText({ skill: 'story', year: 2001 }),
+      lastDeskText({ skill: 'sound', year: null }),
+      lastDeskText({ skill: 'story', year: null }),
+    ]).toEqual(['آخر مكتب، والصوت جاي في 1993', 'آخر مكتب، والقصة جاية في 2001', 'آخر مكتب، وما عندك صوت', 'آخر مكتب، وما عندك قصة']);
+  });
+
+  test('زر التوسعة قبل وقته', () => {
+    expect(earlyHq(HQS[2]).join(': ')).toBe('دور في عمارة: يفتح في 2001');
   });
 });
 

@@ -15,6 +15,8 @@ export type PuzzleView = 'piece' | 'maze' | 'cubes' | 'key' | 'box' | 'rings' | 
 export type PuzzleExtra = 'mirror' | 'dots' | 'digits' | 'shadow' | 'stars' | 'clocks' | 'letters' | 'glass' | 'none';
 export type BeatView = 'rain' | 'wave' | 'moon' | 'train' | 'clouds' | 'birds' | 'alley' | 'planets';
 export type BeatExtra = 'note' | 'melody' | 'bars' | 'echo' | 'drums' | 'strings' | 'taps' | 'hum';
+export type RoleView = 'fog' | 'hills' | 'palms' | 'sunset' | 'springs' | 'haze' | 'valleys' | 'gems';
+export type RoleExtra = 'knight' | 'tale' | 'heir' | 'crown' | 'path' | 'scroll' | 'sage' | 'friends';
 
 interface Look {
   /** درجة اللون داخل عائلة النوع. */
@@ -31,6 +33,7 @@ export type CoverSpec = Look &
     | { genre: 'adventure'; view: QuestView; extra: QuestExtra }
     | { genre: 'puzzle'; view: PuzzleView; extra: PuzzleExtra }
     | { genre: 'rhythm'; view: BeatView; extra: BeatExtra }
+    | { genre: 'rpg'; view: RoleView; extra: RoleExtra }
   );
 
 export const RACE_VIEW: Record<string, RaceView> = {
@@ -66,6 +69,15 @@ export const BEAT_EXTRA: Record<string, BeatExtra> = {
   طبول: 'drums', أوتار: 'strings', نقرات: 'taps', دندنة: 'hum',
 };
 
+export const ROLE_VIEW: Record<string, RoleView> = {
+  الضباب: 'fog', التلال: 'hills', النخيل: 'palms', الغروب: 'sunset',
+  الينابيع: 'springs', الغمام: 'haze', الوديان: 'valleys', الفيروز: 'gems',
+};
+export const ROLE_EXTRA: Record<string, RoleExtra> = {
+  فارس: 'knight', حكاية: 'tale', وريث: 'heir', تاج: 'crown',
+  درب: 'path', وصية: 'scroll', حكيم: 'sage', رفاق: 'friends',
+};
+
 /** FNV-1a: رقم ثابت من نص. */
 export function hashText(text: string): number {
   let h = 0x811c9dc5;
@@ -80,6 +92,7 @@ const BLANK: Record<Genre, CoverSpec> = {
   adventure: { genre: 'adventure', view: 'castle', extra: 'trail', tone: 0, flip: false, shift: 1, number: 85 },
   puzzle: { genre: 'puzzle', view: 'piece', extra: 'none', tone: 0, flip: false, shift: 0, number: 85 },
   rhythm: { genre: 'rhythm', view: 'clouds', extra: 'melody', tone: 0, flip: false, shift: 0, number: 85 },
+  rpg: { genre: 'rpg', view: 'hills', extra: 'knight', tone: 0, flip: false, shift: 0, number: 85 },
 };
 
 export function coverSpec(genre: Genre, name?: string, year = 0): CoverSpec {
@@ -100,5 +113,6 @@ export function coverSpec(genre: Genre, name?: string, year = 0): CoverSpec {
   }
   if (genre === 'adventure') return { ...look, genre, view: QUEST_VIEW[second] ?? 'castle', extra: QUEST_EXTRA[first] ?? 'trail' };
   if (genre === 'rhythm') return { ...look, genre, view: BEAT_VIEW[second] ?? 'clouds', extra: BEAT_EXTRA[first] ?? 'melody' };
+  if (genre === 'rpg') return { ...look, genre, view: ROLE_VIEW[second] ?? 'hills', extra: ROLE_EXTRA[first] ?? 'knight' };
   return { ...look, genre, view: PUZZLE_VIEW[first] ?? 'piece', extra: PUZZLE_EXTRA[second] ?? 'none' };
 }

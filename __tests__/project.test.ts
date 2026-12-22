@@ -152,9 +152,21 @@ describe('القاعدة 2: السرعة حسب التخصص والنجوم', ()
   });
 
   test('taskTicks تطابق اللي يصير فعلاً، والنجوم تنحصر بين 1 و3', () => {
-    expect(taskTicks({ skill: 'art', stars: 1 }, 'art')).toBe(measure(1, 'art', 'art'));
-    expect(taskTicks({ skill: 'art', stars: 9 }, 'art')).toBe(taskTicks({ skill: 'art', stars: 3 }, 'art'));
-    expect(taskTicks({ skill: 'art', stars: 0 }, 'art')).toBe(taskTicks({ skill: 'art', stars: 1 }, 'art'));
+    expect(taskTicks({ skill: 'art', stars: 1 }, 'art', 1)).toBe(measure(1, 'art', 'art'));
+    expect(taskTicks({ skill: 'art', stars: 9 }, 'art', 1)).toBe(taskTicks({ skill: 'art', stars: 3 }, 'art', 1));
+    expect(taskTicks({ skill: 'art', stars: 0 }, 'art', 1)).toBe(taskTicks({ skill: 'art', stars: 1 }, 'art', 1));
+  });
+
+  test('طول المهمة (من 2001) يضرب الوقت كله: من التخصص ومن غيره', () => {
+    for (const [stars, own, off] of [[1, 6, 18], [2, 3.75, 11.25], [3, 3, 9]] as const) {
+      expect(taskTicks({ skill: 'art', stars }, 'art', 1.5)).toBe(secondsToTicks(own));
+      expect(taskTicks({ skill: 'art', stars }, 'code', 1.5)).toBe(secondsToTicks(off));
+    }
+    const p = createProject(1, { tasks: ['code'], team: [{ skill: 'code', stars: 1 }], taskLength: 1.5 });
+    assign(p, 0, 0);
+    let n = 0;
+    while (p.tasks[0].status !== 'done') n++, step(p);
+    expect(n).toBe(taskTicks({ skill: 'code', stars: 1 }, 'code', 1.5));
   });
 });
 

@@ -26,6 +26,8 @@ export const PALETTE = {
   sunflower: '#FFC93A',
   /** طماطمي: الصوت، من 1993 (بين الاثنين، L* ≈ 62). */
   tomato: '#F2703C',
+  /** القصة، من 2001. مؤقت: لونها للفنان (ART.md)، والتمييز على أيقونة الكتاب. */
+  story: '#9352D0',
   white: '#FFFFFF',
 } as const;
 
@@ -61,6 +63,8 @@ export const SHOP = {
   plankDark: '#AFCABD',
   /** ورق جدار 1993: أشكال ملوّنة فاتحة جداً، عشان الكلام فوقها ينقرا (نص ثانوي 5.1:1 أو أكثر). */
   mural: ['#F2D6DE', '#C6E3DF', '#DDD2EE', '#DCE6BC'],
+  /** شبابيك العمارة. */
+  glass: '#D3E6EC',
   /** ليل الإفلاس: الجدار من برا، والرصيف أفتح منه عشان الأغلفة والشعر (حبر) يبانون عليه. */
   night: '#23443C',
   pavement: '#436057',
@@ -106,6 +110,12 @@ export const COVER_TONES: Record<Genre, readonly [CoverTone, CoverTone, CoverTon
     { sky: '#33401A', far: '#5E7030', ground: '#7F9440', deep: '#1E2610', light: '#C5D48E', pop: '#F4F8E2' },
     { sky: '#F4F8E2', far: '#C5D48E', ground: '#8FA64E', deep: '#4A5A24', light: '#FFFFFF', pop: '#A9BD6B' },
   ],
+  // مؤقت: عائلة الأدوار (رمادي مزرق) للفنان
+  rpg: [
+    { sky: '#C9D6E0', far: '#93A9BA', ground: '#5E788C', deep: '#2C4152', light: '#F0F5F8', pop: '#FFFFFF' },
+    { sky: '#2C4152', far: '#46617A', ground: '#1D2D3A', deep: '#16222C', light: '#B9CBD8', pop: '#F0F5F8' },
+    { sky: '#F0F5F8', far: '#B9CBD8', ground: '#7D96A8', deep: '#3B5366', light: '#FFFFFF', pop: '#93A9BA' },
+  ],
 };
 
 /** وجوه الموظفين: بشرة، وحجاب. الشعر حبر والغترة بيضاء. */
@@ -118,6 +128,7 @@ export const SKILL_COLOR: Record<Skill, string> = {
   code: PALETTE.cobalt,
   art: PALETTE.sunflower,
   sound: PALETTE.tomato,
+  story: PALETTE.story,
 };
 
 /** خلفية مكتب الموظف المناسب وقت السحب (نسخة فاتحة من لون التخصص). */
@@ -125,6 +136,7 @@ export const SKILL_TINT: Record<Skill, string> = {
   code: '#DCE3FB',
   art: '#FFEEC0',
   sound: '#FCDCCB',
+  story: '#EADCF8',
 };
 
 /** لون الأيقونة فوق لون التخصص: أبيض على الكوبالت (7.3:1)، وحبر على الأصفر (9.2:1) والطماطمي (4.8:1). */
@@ -132,12 +144,14 @@ export const SKILL_INK: Record<Skill, string> = {
   code: PALETTE.white,
   art: PALETTE.ink,
   sound: PALETTE.ink,
+  story: PALETTE.white,
 };
 
 export const SKILL_NAME: Record<Skill, { task: string; person: string; personF: string }> = {
   code: { task: 'برمجة', person: 'مبرمج', personF: 'مبرمجة' },
   art: { task: 'رسم', person: 'رسّام', personF: 'رسّامة' },
   sound: { task: 'صوت', person: 'مصمم صوت', personF: 'مصممة صوت' },
+  story: { task: 'قصة', person: 'كاتب', personF: 'كاتبة' },
 };
 
 export const GENRE_NAME: Record<Genre, string> = {
@@ -145,11 +159,16 @@ export const GENRE_NAME: Record<Genre, string> = {
   adventure: 'مغامرة',
   puzzle: 'ألغاز',
   rhythm: 'إيقاع',
+  rpg: 'أدوار',
 };
+
+/** المقرّات بترتيب HQS: «للمحل»، «الدور لك!». */
+export const HQ_NAME = ['دكّان', 'محل', 'دور'] as const;
 
 export const ERA_NAME: Record<Era['id'], string> = {
   pixel: 'عصر البكسل',
   music: 'عصر الألوان والموسيقى',
+  depth: 'عصر الأبعاد',
 };
 
 /**

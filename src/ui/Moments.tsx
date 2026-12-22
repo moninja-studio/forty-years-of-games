@@ -8,7 +8,8 @@ import type { Era } from '../data/balance';
 import { eraSkills } from '../engine/run';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
-import { FloppyBody } from './GameBox';
+import { DiscCase, FloppyBody } from './GameBox';
+import { gameForm } from './GameCover';
 import { GenreIcon } from './icons';
 import { TaskSquare } from './TaskTile';
 import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -71,12 +72,14 @@ function Beat({ order, children }: { order: number; children: ReactNode }) {
   return <Animated.View style={[styles.item, { transform: [{ scale: v }] }]}>{children}</Animated.View>;
 }
 
-/** ألوان العصر الجديد: خطوط على راس ملصق الفلوبي. */
-const STRIPES = [COVER_TONES.racing[0].ground, COVER_TONES.adventure[0].far, COVER_TONES.puzzle[0].ground, COVER_TONES.rhythm[0].ground];
+/** ألوان أنواع العصر الجديد: خطوط على راس الملصق. */
+const STRIPE = { racing: COVER_TONES.racing[0].ground, adventure: COVER_TONES.adventure[0].far, puzzle: COVER_TONES.puzzle[0].ground, rhythm: COVER_TONES.rhythm[0].ground, rpg: COVER_TONES.rpg[0].far };
+/** أقل ارتفاع يكفي كلامها. الرف على 320 ممكن يكون أقصر، فتنزل على اللوحة تحته شوي. */
+const BANNER_MIN = 172;
 
 /**
- * العصر الجديد ينزل على شكل لعبته: فلوبي كبير على ملصقه السنة واسم العصر، والجديد فيه (التخصص والنوع).
- * room = ارتفاع الرف: الفلوبي يغطيه وما يزيد عنه.
+ * العصر الجديد ينزل على شكل لعبته (فلوبي، أو علبة قرص): على ملصقها السنة واسم العصر، والجديد فيه (التخصص والنوع والمهام الأطول).
+ * room = ارتفاع الرف: يغطيه، وما يزيد عنه إلا إذا كان أقصر من BANNER_MIN.
  */
 export function EraBanner({ from, era, year, width, room, onLand }: { from: Era; era: Era; year: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, () => {
@@ -84,13 +87,16 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
     onLand();
   });
   if (gone) return null;
-  const h = Math.round(Math.min(room, 262));
-  const w = Math.round(Math.min(width - 12, h * 1.2));
+  const h = Math.round(Math.max(BANNER_MIN, Math.min(room, 262)));
+  const low = h < 205;
+  const bigger = era.taskLength > from.taskLength;
+  const w = Math.round(Math.min(width - 12, h * (low ? 1.6 : bigger ? 1.35 : 1.2)));
   const plate = Math.round(h * 0.14);
   const roomy = h > 225;
   const skills = eraSkills(era).filter((s) => !eraSkills(from).includes(s));
   const genres = era.genres.map((g) => g.genre).filter((g) => !from.genres.some((x) => x.genre === g));
-  const icon = roomy ? 34 : 28;
+  const floppy = gameForm(year) === 'floppy';
+  const icon = bigger ? 26 : roomy ? 34 : 28;
   return (
     <View testID="era-banner" style={[styles.over, { width, height: room }]}>
       {/* ورا الفلوبي: «صوت» و«إيقاع» أهم كلمتين، وما لازم قصاصة تمر فوقهم */}
@@ -106,18 +112,18 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
         }}
       >
         <View style={styles.floppyShade} />
-        <FloppyBody w={w} h={h} plate={plate} />
-        <View style={[styles.label, { marginTop: plate + 8 }]}>
+        {floppy ? <FloppyBody w={w} h={h} plate={plate} /> : <DiscCase w={w} h={h} />}
+        <View style={[styles.label, { marginTop: floppy ? plate + 8 : 12 }]}>
           <View style={styles.stripes}>
-            {STRIPES.map((color) => (
-              <View key={color} style={[styles.stripe, { backgroundColor: color }]} />
+            {era.genres.map(({ genre }) => (
+              <View key={genre} style={[styles.stripe, { backgroundColor: STRIPE[genre] }]} />
             ))}
           </View>
-          <Text style={[styles.eraYear, roomy && styles.eraYearBig]}>{year}</Text>
+          <Text style={[styles.eraYear, roomy && styles.eraYearBig, low && styles.eraYearLow]}>{year}</Text>
           <Text style={[styles.eraName, roomy && styles.eraNameBig]} numberOfLines={1}>
             {ERA_NAME[era.id]}
           </Text>
-          <View style={styles.items}>
+          <View style={[styles.items, bigger && styles.itemsMany]}>
             {skills.map((s) => (
               <Beat key={s} order={0}>
                 <TaskSquare skill={s} size={icon} />
@@ -130,6 +136,7 @@ export function EraBanner({ from, era, year, width, room, onLand }: { from: Era;
                 <Text style={styles.itemText}>{GENRE_NAME[g]}</Text>
               </Beat>
             ))}
+            {bigger && <Text style={styles.itemText}>مهام أكبر</Text>}
           </View>
         </View>
       </Animated.View>
@@ -153,8 +160,8 @@ function DeskMark({ fresh, order, size }: { fresh: boolean; order: number; size:
   );
 }
 
-/** «المحل لك!»: لافتة خشب معلّقة تنزل فوق الرف، وعليها مكاتبك: اللي كان عندك واللي زاد. */
-export function MoveInSign({ before, after, width, room, onLand }: { before: number; after: number; width: number; room: number; onLand(): void }) {
+/** «المحل لك!» أو «الدور لك!»: لافتة خشب معلّقة تنزل فوق الرف، وعليها مكاتبك: اللي كان عندك واللي زاد. */
+export function MoveInSign({ name, before, after, width, room, onLand }: { name: string; before: number; after: number; width: number; room: number; onLand(): void }) {
   const { t, burst, gone } = useDrop(260, MOTION.dealStay, () => {
     feel.sign();
     onLand();
@@ -180,10 +187,10 @@ export function MoveInSign({ before, after, width, room, onLand }: { before: num
         </View>
         <View style={[styles.board, { width: width * 0.84, height: h }]}>
           <View style={styles.boardFrame}>
-            <Text style={[styles.boardTitle, roomy && styles.boardTitleBig]}>المحل لك!</Text>
-            <View style={styles.marks}>
+            <Text style={[styles.boardTitle, roomy && styles.boardTitleBig]}>ال{name} لك!</Text>
+            <View style={[styles.marks, after > 5 && styles.marksTight]}>
               {Array.from({ length: after }, (_, i) => (
-                <DeskMark key={i} fresh={i >= before} order={i - before} size={roomy ? 36 : 30} />
+                <DeskMark key={i} fresh={i >= before} order={i - before} size={after > 5 ? 26 : roomy ? 36 : 30} />
               ))}
             </View>
           </View>
@@ -220,9 +227,11 @@ const styles = StyleSheet.create({
   stripe: { flex: 1 },
   eraYear: { fontFamily: FONTS.display, fontSize: 54, lineHeight: 58, color: COLORS.ink },
   eraYearBig: { fontSize: 72, lineHeight: 78 },
+  eraYearLow: { fontSize: 40, lineHeight: 42 },
   eraName: { fontFamily: FONTS.display, fontSize: 20, lineHeight: 27, color: COLORS.ink },
   eraNameBig: { fontSize: 24, lineHeight: 33 },
   items: { flexDirection: 'row', gap: 20, marginBottom: 7 },
+  itemsMany: { gap: 11, alignItems: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   itemText: { fontFamily: FONTS.text, fontSize: 16, lineHeight: 24, color: COLORS.ink },
 
@@ -240,6 +249,7 @@ const styles = StyleSheet.create({
   boardTitle: { fontFamily: FONTS.display, fontSize: 38, lineHeight: 48, color: COLORS.card },
   boardTitleBig: { fontSize: 50, lineHeight: 62 },
   marks: { flexDirection: 'row', gap: 8 },
+  marksTight: { gap: 5 },
   mark: { alignItems: 'center', justifyContent: 'center', borderRadius: 7, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.card },
   markFresh: { borderColor: COLORS.card, borderStyle: 'dashed', backgroundColor: 'transparent' },
   markDot: { backgroundColor: COLORS.brand, borderWidth: 2, borderColor: COLORS.ink },

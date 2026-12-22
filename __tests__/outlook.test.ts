@@ -10,7 +10,7 @@ import {
 import { averageText } from '../src/ui/numbers';
 import { goalText, gradeTitle, needText } from '../src/ui/words';
 
-const [PIXEL, MUSIC] = ERAS;
+const [PIXEL, MUSIC, DEPTH] = ERAS;
 
 /** في الدكّان بعد المشروع رقم index، والرصيد cash. */
 function shopAfter(index: number, cash: number, seed = 4): Run {
@@ -83,13 +83,13 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(outlook(run)).toEqual(afterTrain);
   });
 
-  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، في العصرين', () => {
+  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، في العصور الثلاثة', () => {
     const averages = Array.from({ length: STUDIO.CRITICS * (STUDIO.SCORE_MAX - STUDIO.SCORE_MIN) + 1 }, (_, i) => (STUDIO.CRITICS * STUDIO.SCORE_MIN + i) / STUDIO.CRITICS);
     const texts = new Set<string>();
-    for (const [index, era] of [[0, PIXEL], [3, MUSIC]] as const) {
+    for (const [index, era] of [[0, PIXEL], [3, MUSIC], [7, DEPTH]] as const) {
       const run = shopAfter(index, 0);
       const bill = billOf(run);
-      for (let need = -30; need <= 400; need++) {
+      for (let need = -30; need <= 640; need++) {
         const look = outlook(run, { cash: bill - need });
         const text = needText(look);
         const lives = (average: number) => look.cash + salesFor(average, era.taskCount, era.salesMult) - bill >= 0;
@@ -173,16 +173,16 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
 describe('عنوان النهاية يتبع الضربات', () => {
   test('كل عدد ضربات له عنوان، وما ينزل لما تزيد', () => {
     const titles = Array.from({ length: RUN_PROJECTS + 1 }, (_, hits) => gradeOf(hits));
-    expect(titles).toEqual(['survived', 'survived', 'survived', 'survived', 'survived', 'success', 'success', 'legend', 'legend']);
+    expect(titles).toEqual([...Array(7).fill('survived'), ...Array(3).fill('success'), ...Array(3).fill('legend')]);
     expect(GRADES.map((g) => g.hits)).toEqual([...GRADES.map((g) => g.hits)].sort((a, b) => b - a));
     expect(GRADES[GRADES.length - 1].hits).toBe(0);
   });
 
   test('الكلام على الشاشة: العنوان، واللي يوصّلك للي فوقه', () => {
-    expect([3, 5, 7, 8].map(gradeTitle)).toEqual(['استوديوك صمد!', 'استوديوك نجح!', 'استوديو أسطوري!', 'استوديو أسطوري!']);
-    expect([0, 4, 5, 6, 7, 8].map((h) => goalText(h, RUN_PROJECTS))).toEqual([
-      'بـ5 ينجح', 'بـ5 ينجح', 'بـ7 يصير أسطوري', 'بـ7 يصير أسطوري', 'بـ8 تصير كاملة', 'كل ألعابك ضربات!',
+    expect([6, 7, 10, 12].map(gradeTitle)).toEqual(['استوديوك صمد!', 'استوديوك نجح!', 'استوديو أسطوري!', 'استوديو أسطوري!']);
+    expect([0, 6, 7, 9, 10, 12].map((h) => goalText(h, RUN_PROJECTS))).toEqual([
+      'بـ7 ينجح', 'بـ7 ينجح', 'بـ10 يصير أسطوري', 'بـ10 يصير أسطوري', 'بـ12 تصير كاملة', 'كل ألعابك ضربات!',
     ]);
-    expect([nextGradeHits(0), nextGradeHits(5), nextGradeHits(7)]).toEqual([5, 7, null]);
+    expect([nextGradeHits(0), nextGradeHits(7), nextGradeHits(10)]).toEqual([7, 10, null]);
   });
 });

@@ -37,7 +37,7 @@ export function StartScreen({ run, screenH, onContinue, onNewRun }: Props) {
   const year = yearOf(run.phase === 'shop' ? run.index + 1 : run.index);
   const actions = 2 * BIG_BUTTON_H + LINE_H + 2 * gap;
   const top = AWNING_H + 56; // تحت زر الكتم
-  const shelf = shelfLayout(W - 2 * pad, screenH - top - crewH - actions - bottom - 2 * gap);
+  const shelf = shelfLayout(W - 2 * pad, screenH - top - crewH - actions - bottom - 2 * gap, run.index);
   const floor = bottom + actions + gap + Math.round(crewH * 0.3);
   return (
     <View style={styles.root} testID="start">

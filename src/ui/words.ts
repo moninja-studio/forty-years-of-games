@@ -1,7 +1,8 @@
 /** نصوص تتغير حسب الشخص (مذكر، مؤنث، جمع). منطق نقي بدون React Native عشان ينختبر في Jest. */
 import { STUDIO } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
-import { gradeOf, nextGradeHits, type Outlook } from '../engine/run';
+import type { Hq } from '../data/balance';
+import { gradeOf, nextGradeHits, type LastDeskWarning, type Outlook } from '../engine/run';
 import { averageText } from './numbers';
 
 export function isFemale(name: string): boolean {
@@ -20,6 +21,23 @@ export function trainHint(lastGame: boolean): string {
 export function salaryHint(name: string, salary: number): string {
   return `${isFemale(name) ? 'راتبها' : 'راتبه'} ${salary} كل لعبة`;
 }
+
+/** «الصوت جاي»، «القصة جاية»: ما يطلع التحذير إلا عن تخصص دخل بعد البداية، والباقي احتياط. */
+const LATE_SKILL = {
+  code: { known: 'البرمجة جاية', bare: 'برمجة' },
+  art: { known: 'الرسم جاي', bare: 'رسم' },
+  sound: { known: 'الصوت جاي', bare: 'صوت' },
+  story: { known: 'القصة جاية', bare: 'قصة' },
+} as const;
+
+/** شايل مرشّح لآخر مكتب، وفيه تخصص ناقص (lastDeskWarning). تحذير بس، ما يمنع. */
+export function lastDeskText({ skill, year }: LastDeskWarning): string {
+  const { known, bare } = LATE_SKILL[skill];
+  return year === null ? `آخر مكتب، وما عندك ${bare}` : `آخر مكتب، و${known} في ${year}`;
+}
+
+/** زر المقر اللي ما فتح لسه، بسطرين على الزر وبسطر واحد على اللوحة. */
+export const earlyHq = ({ opens }: Pick<Hq, 'opens'>) => ['دور في عمارة', `يفتح في ${opens}`] as const;
 
 /** أفلت المرشّح في مكان ما ينفع. */
 export function placeHint(name: string): string {
@@ -58,7 +76,7 @@ export function hitsLabel(hits: number, games: number): string {
 
 const GRADE_TITLE = { legend: 'استوديو أسطوري!', success: 'استوديوك نجح!', survived: 'استوديوك صمد!' } as const;
 
-/** عنوان نهاية اللي وصل 1999. */
+/** عنوان نهاية اللي كمّل الجولة. */
 export function gradeTitle(hits: number): string {
   return GRADE_TITLE[gradeOf(hits)];
 }

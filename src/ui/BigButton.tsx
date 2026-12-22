@@ -74,12 +74,14 @@ export function PlainButton({ label, onPress, testID }: { label: string; onPress
  * «وسّع»: زر ثانوي (أبيض بحد حبر) بسعره وإيجاره. locked = الرصيد ما يكفي: متقطع وعليه قفل، ويمتلي كل ما قرّبت من السعر.
  * المقفول ينلمس برضو، عشان يقول كم ناقص. look = الحال بعد التوسعة: الخطر يبان قبل ما يدفع.
  */
-export function ExpandButton({ price, rent, desks, cash, locked, look, width, onPress }: {
+export function ExpandButton({ price, rent, desks, cash, locked, early, look, width, onPress }: {
   price: number;
   rent: number;
   desks: number;
   cash: number;
   locked: boolean;
+  /** ما فتح لسه: السطرين هذولي بدل السعر والإيجار (words.earlyHq). */
+  early?: readonly [string, string];
   look: Outlook;
   width: number;
   onPress(): void;
@@ -90,7 +92,7 @@ export function ExpandButton({ price, rent, desks, cash, locked, look, width, on
     <Pressable
       testID="expand"
       accessibilityRole="button"
-      accessibilityLabel={`وسّع لمحل فيه ${desks} مكاتب. السعر ${price}، والإيجار ${rent} كل لعبة${locked ? '. الرصيد ما يكفي' : need ? `. انتبه، بعدها ${need}` : ''}`}
+      accessibilityLabel={`وسّع: ${desks} مكاتب. السعر ${price}، والإيجار ${rent} كل لعبة${early ? `. ${early.join(': ')}` : locked ? '. الرصيد ما يكفي' : need ? `. انتبه، بعدها ${need}` : ''}`}
       onPress={press}
     >
       {({ pressed }) => (
@@ -102,9 +104,9 @@ export function ExpandButton({ price, rent, desks, cash, locked, look, width, on
           )}
           <View style={styles.row}>
             {locked && <LockIcon size={15} color={COLORS.ink} />}
-            <Text style={[styles.expandText, !!need && styles.expandWarned]}>وسّع {price}</Text>
+            <Text style={[styles.expandText, early && styles.earlyText, !!need && styles.expandWarned]}>{early ? early[0] : `وسّع ${price}`}</Text>
           </View>
-          <Text style={[styles.rent, locked && styles.lockedText, !!need && styles.rentWarned]}>وإيجار {rent}</Text>
+          <Text style={[styles.rent, locked && styles.lockedText, !!need && styles.rentWarned]}>{early ? early[1] : `وإيجار ${rent}`}</Text>
           {need && <Warning look={look} testID="expand-risk" />}
         </View>
       )}
@@ -130,6 +132,7 @@ const styles = StyleSheet.create({
   locked: { backgroundColor: SHOP.tile, borderStyle: 'dashed', borderColor: COLORS.inkSoft, boxShadow: 'none' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   expandText: { fontFamily: FONTS.display, fontSize: 19, lineHeight: 25, color: COLORS.ink },
+  earlyText: { fontSize: 15, lineHeight: 22 },
   rent: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 17, color: COLORS.inkSoft },
   lockedText: { color: COLORS.ink },
   // كم ادّخرت من السعر: يمتلي من اليمين

@@ -2,14 +2,14 @@
  * بوتات تلعب اللعبة بدون شاشة، عشان نقيس التوازن.
  * البوت عنده يد وحدة: كل سحبة تاخذ STUDIO.BOT_DRAG_SECONDS قبل ما توصل (مثل الإنسان).
  */
-import { ERAS, RUN, STUDIO } from '../data/balance';
+import { ERAS, HQS, RUN, STUDIO } from '../data/balance';
 import {
   assign, createProject, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
-  billOf, checkTrain, chooseGenre, createRun, emptyDesks, eraSkills, expand, hire, nextHq, nextProject, presentTeam, RUN_PROJECTS,
-  salariesOf, salaryOf, settle, train, type Genre, type Run,
+  billOf, checkTrain, chooseGenre, createRun, emptyDesks, eraOfYear, eraSkills, expand, hire, nextHq, nextProject, presentTeam, RUN_PROJECTS,
+  salariesOf, salaryOf, settle, train, yearOf, type Genre, type Run,
 } from './run';
 
 export interface Move {
@@ -36,15 +36,16 @@ export function specialistsFinishTicks(p: Project, skill: Skill, count: number, 
   const specialists = p.employees.filter((e) => e.skill === skill);
   if (!specialists.length) return Infinity;
   const freeAt = specialists.map((e) => (isFree(e) ? 0 : e.workNeeded - e.workDone));
+  const work = specialists.map((e) => taskTicks(e, skill, p.taskLength));
   let hand = 0;
   let end = 0;
   for (let k = 0; k < count; k++) {
     let i = 0;
     for (let j = 1; j < freeAt.length; j++) if (freeAt[j] < freeAt[i]) i = j;
-    const start = Math.max(freeAt[i], hand) + dragTicks;
+    const start = (freeAt[i] > hand ? freeAt[i] : hand) + dragTicks;
     hand = start;
-    freeAt[i] = start + taskTicks(specialists[i], skill);
-    end = Math.max(end, freeAt[i]);
+    freeAt[i] = start + work[i];
+    if (freeAt[i] > end) end = freeAt[i];
   }
   return end;
 }
@@ -54,9 +55,10 @@ export function specialistsFinishTicks(p: Project, skill: Skill, count: number, 
  * ما يكفي ينتظر أهل التخصص (وبشرط إن الغريب يلحق يخلّصها).
  */
 export const smartPolicy: Policy = (p, _rng, dragTicks) => {
-  const free = p.employees.filter(isFree);
+  if (!p.employees.some(isFree)) return null; // ينادى كل خطوة: أغلب الوقت كلهم مشغولين
   const waiting = p.tasks.filter((t) => t.status === 'waiting');
-  if (!free.length || !waiting.length) return null;
+  if (!waiting.length) return null;
+  const free = p.employees.filter(isFree);
 
   for (const e of free) {
     const t = waiting.find((w) => w.skill === e.skill);
@@ -70,7 +72,7 @@ export const smartPolicy: Policy = (p, _rng, dragTicks) => {
       const tasks = waiting.filter((w) => w.skill === skill);
       if (!tasks.length) continue;
       if (specialistsFinishTicks(p, skill, tasks.length, dragTicks) <= left) continue; // ننتظر أهلها
-      if (dragTicks + taskTicks(e, skill) > left) continue; // ما يلحق حتى لو أخذها
+      if (dragTicks + taskTicks(e, skill, p.taskLength) > left) continue; // ما يلحق حتى لو أخذها
       return { employeeId: e.id, taskId: tasks[0].id };
     }
   }
@@ -180,18 +182,28 @@ export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpe
   playProject(run.current!.project, smartPolicy, rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
 }
 
+export interface ManagerStyle {
+  /** ما يوظف إلا هذا التخصص (بوت «يوظف تخصص واحد بس»). */
+  only?: Skill;
+  /** أكبر مقر يشتريه (بوت «يبقى في المحل» = 1). بدونه: كلهم. */
+  maxHq?: number;
+}
+
 /**
- * يدير زين: يوسّع أول ما يقدر ويبقى له احتياطي، ويملأ المكاتب بس يترك آخر مكتب للتخصص الناقص (الصوت)،
+ * يدير زين: يوسّع أول ما يقدر ويبقى له احتياطي، ويملأ المكاتب بس يترك آخر مكتب للتخصص الناقص اللي يجي قبل المقر الجاي،
  * ويدرّب بس لما تمتلي المكاتب ويبقى احتياطي، واحد له زميل حاضر من تخصصه عشان ما يفضى لون كامل.
- * only = ما يوظف إلا هذا التخصص (بوت «يوظف تخصص واحد بس»).
+ * وإذا المقر الجاي فاتح وما يقدر عليه، يدّخر له بدل ما يدرّب.
  */
-export const goodManager = (only?: Skill): Manager => (run) => {
-  const lastSkills = eraSkills(ERAS[ERAS.length - 1]);
+export const goodManager = ({ only, maxHq = HQS.length - 1 }: ManagerStyle = {}): Manager => (run) => {
+  const target = () => (run.hq < maxHq ? nextHq(run) : null);
   const missing = (skill: Skill) => !run.team.some((m) => m.skill === skill);
   const canPay = (cost: number, bill: number, reserve: number = RUN.BOT_RESERVE) => run.cash - cost >= bill * reserve;
 
-  const next = nextHq(run);
+  const next = target();
   if (next && canPay(next.price, salariesOf(run) + next.rent)) expand(run);
+
+  const bigger = target();
+  const needed = eraSkills(bigger ? eraOfYear(bigger.opens - RUN.YEARS_PER_PROJECT) : ERAS[ERAS.length - 1]);
 
   // الناقص أول، وبعده تخصصات العصر حسب ترتيبهم عند الباب
   run.candidates
@@ -199,13 +211,13 @@ export const goodManager = (only?: Skill): Manager => (run) => {
     .sort((a, b) => Number(missing(b.skill)) - Number(missing(a.skill)))
     .forEach((c) => {
       const empty = emptyDesks(run);
-      const keepDesk = !only && empty.length === 1 && !missing(c.skill) && lastSkills.some(missing);
+      const keepDesk = !only && empty.length === 1 && !missing(c.skill) && needed.some(missing);
       if (!empty.length || keepDesk || (only && c.skill !== only)) return;
       if (canPay(0, billOf(run) + salaryOf(c))) hire(run, c.id, empty[0]);
     });
 
-  // قبل المحل يدّخر له، وقبل ما تمتلي المكاتب يخلي الفلوس للرواتب
-  if (nextHq(run) || emptyDesks(run).length || !canPay(RUN.TRAIN_COST, billOf(run), RUN.BOT_TRAIN_RESERVE)) return;
+  // قبل ما تمتلي المكاتب يخلي الفلوس للرواتب
+  if ((bigger && bigger.opens <= yearOf(run.index + 1)) || emptyDesks(run).length || !canPay(RUN.TRAIN_COST, billOf(run), RUN.BOT_TRAIN_RESERVE)) return;
   const [pupil] = run.team
     .filter((m) => checkTrain(run, m.id) === 'ok' && presentTeam(run).some((o) => o !== m && o.skill === m.skill))
     .sort((a, b) => a.stars - b.stars);
@@ -217,6 +229,33 @@ export const spendManager: Manager = (run) => {
   expand(run);
   run.candidates.slice().forEach((c) => hire(run, c.id, emptyDesks(run)[0] ?? -1));
   run.team.forEach((m) => train(run, m.id));
+};
+
+export interface FillStyle {
+  /** يخلي هذي التخصصات عند الباب ما دام في المحل. */
+  skip?: readonly Skill[];
+  /** يخلي عنده مصاريف لعبة كاملة قبل ما يصرف، وما يدرّب، ويشتري الدور أول ما يجمع سعره. */
+  saver?: boolean;
+}
+
+/**
+ * يملأ المحل بأول ناس عند الباب بدون ما يترك مكتب لأحد: اللي ما همّه تحذير آخر مكتب.
+ * بعد ما يمتلي (أو بعد الدور) يدير زين.
+ */
+export const fillManager = ({ skip = [], saver = false }: FillStyle = {}): Manager => (run, rng) => {
+  const reserve = saver ? 1 : RUN.BOT_RESERVE;
+  const shop = HQS[1];
+  if (run.hq === 0 && run.cash - shop.price >= (salariesOf(run) + shop.rent) * reserve) expand(run);
+  if (run.hq === 1) {
+    if (saver) expand(run);
+    if (run.hq === 1) {
+      for (const c of run.candidates.slice()) {
+        const [desk] = emptyDesks(run);
+        if (desk !== undefined && !skip.includes(c.skill) && run.cash >= (billOf(run) + salaryOf(c)) * reserve) hire(run, c.id, desk);
+      }
+    }
+  }
+  if (run.hq === 2 || (run.hq === 1 && !saver && !emptyDesks(run).length)) goodManager()(run, rng);
 };
 
 export interface RunOptions {
@@ -239,8 +278,8 @@ export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, hand 
   }
 }
 
-/** نسبة الضربات من كل المشاريع على كل البذور. from = من أي مشروع نعد (العصر الثاني يبدأ من 4). */
-export function runHitRate(runs: readonly Run[], from = 0): number {
-  const games = runs.flatMap((r) => r.shelf.slice(from));
+/** نسبة الضربات من كل المشاريع على كل البذور. from = من أي مشروع نعد (1993 تبدأ من 4، و2001 من 8)، وto = لين أي واحد. */
+export function runHitRate(runs: readonly Run[], from = 0, to = RUN_PROJECTS): number {
+  const games = runs.flatMap((r) => r.shelf.slice(from, to));
   return games.filter((g) => g.hit).length / games.length;
 }

@@ -57,17 +57,20 @@ export function trackFinger(f: Finger, e: TouchLike): void {
 }
 
 /**
- * وش تحت الإصبع: رقم المستطيل، أو null. فيه تسامح (slop) من كل جهة، والمكاتب في المحل متلاصقة
- * فالتسامح يتداخل: ناخذ اللي نصه أقرب للإصبع، مو أول واحد في القائمة.
+ * وش تحت الإصبع: رقم المستطيل، أو null. فيه تسامح (slop) من كل جهة، والمكاتب متلاصقة (ومن 2001 في صفين)
+ * فالتسامح يتداخل من الجنب ومن فوق ومن تحت: ناخذ أقرب مستطيل للإصبع، ولو تساووا اللي نصه أقرب. مو أول واحد في القائمة.
  */
 export function rectAt(rects: readonly ({ x: number; y: number; w: number; h: number } | undefined)[], x: number, y: number, slop: number): number | null {
   let best: number | null = null;
   let near = Infinity;
+  let nearMid = Infinity;
   rects.forEach((r, i) => {
     if (!r || x < r.x - slop || x > r.x + r.w + slop || y < r.y - slop || y > r.y + r.h + slop) return;
-    const d = Math.abs(r.x + r.w / 2 - x);
-    if (d >= near) return;
+    const d = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+    const mid = Math.hypot(r.x + r.w / 2 - x, r.y + r.h / 2 - y);
+    if (d > near || (d === near && mid >= nearMid)) return;
     near = d;
+    nearMid = mid;
     best = i;
   });
   return best;

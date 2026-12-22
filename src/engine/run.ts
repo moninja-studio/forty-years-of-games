@@ -1,5 +1,5 @@
 /**
- * «أربعين سنة ألعاب»: الجولة. سلسلة مشاريع بنفس الموظفين ونفس الفلوس ونفس الرف، على عصرين.
+ * «أربعين سنة ألعاب»: الجولة. سلسلة مشاريع بنفس الموظفين ونفس الفلوس ونفس الرف، من عصر لعصر.
  *
  * منطق نقي فوق project.ts. ترتيب المشروع الواحد:
  *   choose (تلمس غلاف) ← making (المشروع يمشي بـ step) ← settle (المبيعات والمصاريف والرف)
@@ -13,7 +13,7 @@ import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { createProject, salesFor, SKILLS, type Project, type Skill } from './project';
 import { pick, randInt, seedToState, shuffle, type RngHolder } from './rng';
 
-export type Genre = 'racing' | 'adventure' | 'puzzle' | 'rhythm';
+export type Genre = 'racing' | 'adventure' | 'puzzle' | 'rhythm' | 'rpg';
 
 /** موظف دائم: نفس الشخص على نفس المكتب في كل مشروع. */
 export interface Member {
@@ -39,7 +39,7 @@ export interface Candidate {
 export interface Cover {
   genre: Genre;
   tasks: Skill[];
-  /** نوع آخر مشروع: ما ينختار. */
+  /** توّك سويتها (آخر غلاف، ومن 2001 آخر غلافين): ما ينختار. */
   locked: boolean;
 }
 
@@ -73,12 +73,11 @@ export interface Run extends RngHolder {
   /** رقم المشروع الحالي (من صفر). في الدكّان: اللي توّه خلص. */
   index: number;
   cash: number;
-  /** رقم المقر في HQS: دكّان، ثم محل. */
+  /** رقم المقر في HQS: دكّان، ثم محل، ثم دور. */
   hq: number;
   team: Member[];
   /** عند الباب الحين. فاضية إذا كل المكاتب مليانة، أو برا الدكّان. */
   candidates: Candidate[];
-  lastGenre: Genre | null;
   shelf: ShelfGame[];
   covers: Cover[];
   /** المشروع الحالي من لمسة الغلاف لين المشروع الجاي. */
@@ -92,8 +91,8 @@ export type ChooseResult = 'ok' | 'locked' | 'invalid';
 export type TrainResult = 'ok' | 'max' | 'poor' | 'away' | 'last' | 'invalid';
 /** taken = المكتب مو فاضي. */
 export type HireResult = 'ok' | 'taken' | 'invalid';
-/** max = ما فيه مقر أكبر، poor = الرصيد ما يكفي. */
-export type ExpandResult = 'ok' | 'max' | 'poor' | 'invalid';
+/** max = ما فيه مقر أكبر، early = ما فتح لسه (Hq.opens)، poor = الرصيد ما يكفي. */
+export type ExpandResult = 'ok' | 'max' | 'early' | 'poor' | 'invalid';
 
 /** عدد مشاريع الجولة كاملة. */
 export const RUN_PROJECTS = ERAS.reduce((n, e) => n + e.projects, 0);
@@ -111,6 +110,9 @@ export function eraOf(index: number): Era {
   }
   return ERAS[ERAS.length - 1];
 }
+
+/** رقم أول مشروع في العصر. */
+export const eraStart = (era: Era): number => ERAS.slice(0, ERAS.indexOf(era)).reduce((n, e) => n + e.projects, 0);
 
 /** تخصصات العصر: كل اللي تطلبه أنواعه. */
 export function eraSkills(era: Era): Skill[] {
@@ -163,6 +165,7 @@ function dealMix(rng: RngHolder, { mix }: GenreMix, total: number, taken: readon
 /** أغلفة المشروع الحالي بترتيبها على الشاشة. ولا غلافين بنفس الخلطة، وإلا الاختيار بينهم بلا معنى. */
 function dealCovers(run: Run): Cover[] {
   const era = eraOf(run.index);
+  const recent = run.shelf.slice(-era.locks).map((g) => g.genre);
   const dealt: Map<Skill, number>[] = [];
   return era.genres.map((g) => {
     const counts = dealMix(run, g, era.taskCount, dealt);
@@ -170,7 +173,7 @@ function dealCovers(run: Run): Cover[] {
     return {
       genre: g.genre,
       tasks: shuffle(run, [...counts].flatMap(([skill, n]) => Array<Skill>(n).fill(skill))),
-      locked: g.genre === run.lastGenre,
+      locked: recent.includes(g.genre),
     };
   });
 }
@@ -193,7 +196,6 @@ export function createRun(seed: number): Run {
     hq: 0,
     team: [],
     candidates: [],
-    lastGenre: null,
     shelf: [],
     covers: [],
     current: null,
@@ -244,6 +246,7 @@ export function chooseGenre(run: Run, genre: Genre): ChooseResult {
   const project = createProject(randInt(run, 1, 0x7fffffff), {
     seconds: era.seconds,
     salesMult: era.salesMult,
+    taskLength: era.taskLength,
     team: presentTeam(run),
     tasks: cover.tasks,
   });
@@ -330,7 +333,6 @@ export function settle(run: Run): Settlement {
   const { rent } = hqOf(run);
   run.cash = cashBefore + review.sales - salaries - rent;
   run.shelf.push({ genre, name, year: yearOf(run.index), average: review.average, hit: review.hit });
-  run.lastGenre = genre;
 
   const graduates: number[] = [];
   for (const m of run.team) {
@@ -367,6 +369,29 @@ export function train(run: Run, memberId: number): TrainResult {
   return 'ok';
 }
 
+/** تخصص ناقص وأنت شايل مرشّح لآخر مكتب. year = السنة اللي يدخل فيها، أو null إذا اللعبة الجاية نفسها تحتاجه. */
+export interface LastDeskWarning {
+  skill: Skill;
+  year: number | null;
+}
+
+/**
+ * تحذير آخر مكتب: باقي مكتب فاضي واحد، وفيه تخصص من عصر اللعبة الجاية أو اللي بعده ما عندك له أحد (اللي في دورة موجود)،
+ * والمرشّح نفسه مو من تخصص ناقص. إذا الناقص أكثر من واحد يقول الأقرب. تحذير بس: التوظيف ينقبل مثل ما هو (قرار المدير، GDD 3أ).
+ */
+export function lastDeskWarning(run: Run, candidate: Pick<Candidate, 'skill'>): LastDeskWarning | null {
+  if (run.phase !== 'shop' || emptyDesks(run).length !== 1) return null;
+  const index = run.index + 1;
+  const now = eraOf(index);
+  const after = ERAS[ERAS.indexOf(now) + 1];
+  const missing = (era: Era) => eraSkills(era).filter((s) => !run.team.some((m) => m.skill === s));
+  const [soon, later] = [missing(now), after ? missing(after) : []];
+  if (soon.includes(candidate.skill) || later.includes(candidate.skill)) return null;
+  if (soon.length) return { skill: soon[0], year: null };
+  if (!later.length) return null;
+  return { skill: later[0], year: yearOf(eraStart(after)) };
+}
+
 /** مرشّح يقعد على مكتب فاضي. ما ينخصم شي الحين: راتبه يدخل في مصاريف كل لعبة. */
 export function hire(run: Run, candidateId: number, desk: number): HireResult {
   const c = run.candidates.find((x) => x.id === candidateId);
@@ -387,6 +412,7 @@ export function checkExpand(run: Run): ExpandResult {
   if (run.phase !== 'shop') return 'invalid';
   const next = nextHq(run);
   if (!next) return 'max';
+  if (yearOf(run.index + 1) < next.opens) return 'early';
   return run.cash < next.price ? 'poor' : 'ok';
 }
 
@@ -418,7 +444,7 @@ export function hitsOf(run: Run): number {
 
 export type Grade = (typeof GRADES)[number]['id'];
 
-/** عنوان نهاية اللي وصل 1999، من عدد ضرباته. */
+/** عنوان نهاية اللي كمّل الجولة، من عدد ضرباته. */
 export function gradeOf(hits: number): Grade {
   return GRADES.find((g) => hits >= g.hits)!.id;
 }

@@ -5,7 +5,7 @@ import { SkillIcon, Stars, starStep } from './icons';
 import { Avatar, DeskProp, Head } from './People';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
-import { deskParts } from './stage';
+import { deskParts, HEAD_PEEK } from './stage';
 import { TaskSquare } from './TaskTile';
 import {
   COLORS, FONTS, HARD_SHADOW, LINE, SHOP, SKILL_COLOR, SKILL_INK, SKILL_NAME, SKILL_TINT, USE_NATIVE_DRIVER, hardShadow,
@@ -25,6 +25,8 @@ interface Props {
   runner: ProjectRunner | null;
   employee: Person;
   width: number;
+  /** بطاقة قصيرة بدون راس (DeskGrid). */
+  compact?: boolean;
   /** لون المهمة اللي يشتغل عليها الحين (أو null). */
   workingOn?: Skill | null;
   shake?: Animated.Value;
@@ -42,20 +44,22 @@ interface Props {
 /** مكتب ساكن: بدون حركات مشتركة مع شاشة الصناعة. */
 const STILL = { zero: new Animated.Value(0), one: new Animated.Value(1) };
 
-export const DESK_PAD_TOP = 10;
+const DESK_PAD_TOP = 10;
+const COMPACT_PAD_TOP = 6;
+/** من حافة المكتب لبداية الدائرة. */
+export const deskPadTop = (compact: boolean) => (compact ? COMPACT_PAD_TOP : DESK_PAD_TOP);
 const RING_STROKE = 6;
 /** المهمة داخل دائرة الموظف: من نسبة الدائرة. */
 export const heldSize = (circle: number) => Math.round(circle * 0.47);
 
-/** قد إيش الراس يطلع فوق حافة المكتب. الشاشات تترك هذا المكان فاضي. */
-export const HEAD_PEEK = 32;
 const HEAD = 46;
 /** الاسم والنجوم على واجهة المكتب. */
 const FRONT_H = 2 + 2 + 22 + 13 + 8;
+const COMPACT_FRONT_H = 2 + 1 + 15 + 10 + 3;
 /** ارتفاع بطاقة المكتب بدون الراس. */
-export const deskHeight = (inside: number) => DESK_PAD_TOP + inside + FRONT_H + LINE;
+export const deskHeight = (inside: number, compact: boolean) => deskPadTop(compact) + inside + (compact ? COMPACT_FRONT_H : FRONT_H) + LINE;
 /** ارتفاع المكتب بحلقة الشغل (الاختيار والصناعة)، من عرضه. */
-export const workDeskHeight = (width: number) => deskHeight(deskParts(width).ring);
+export const workDeskHeight = (width: number, compact: boolean) => deskHeight(deskParts(width, compact).ring, compact);
 
 /** حلقة الشغل: تتعبى وهو يشتغل. */
 function WorkRing({ runner, id, size }: { runner: ProjectRunner; id: number; size: number }) {
@@ -98,11 +102,11 @@ function BehindDesk({ person, width, hop, head = 'here' }: { person: Person; wid
 }
 
 /** واجهة المكتب: الاسم والنجوم. */
-function DeskFront({ person, width, dim = false, newStar }: { person: Person; width: number; dim?: boolean; newStar?: Animated.Value }) {
-  const size = 13;
+function DeskFront({ person, width, compact, dim = false, newStar }: { person: Person; width: number; compact: boolean; dim?: boolean; newStar?: Animated.Value }) {
+  const size = compact ? 10 : 13;
   return (
-    <View style={styles.front}>
-      <Text style={[styles.name, { fontSize: deskParts(width).name }, dim && styles.nameDim]} numberOfLines={1}>
+    <View style={[styles.front, compact && styles.frontCompact]}>
+      <Text style={[styles.name, { fontSize: deskParts(width).name }, compact && styles.nameCompact, dim && styles.nameDim]} numberOfLines={1}>
         {person.name}
       </Text>
       <View>
@@ -130,10 +134,10 @@ function DeskFront({ person, width, dim = false, newStar }: { person: Person; wi
 }
 
 function DeskBase({
-  runner, employee, width, workingOn = null, shake = STILL.zero, pop = STILL.one, ripple = STILL.zero, dragSkill = null, hovered = false, onView,
+  runner, employee, width, compact = false, workingOn = null, shake = STILL.zero, pop = STILL.one, ripple = STILL.zero, dragSkill = null, hovered = false, onView,
 }: Props) {
   const viewRef = useRef<HostInstance>(null);
-  const { ring, circle } = deskParts(width);
+  const { ring, circle } = deskParts(width, compact);
   const skill = employee.skill;
   const color = SKILL_COLOR[skill];
   const busy = workingOn !== null;
@@ -161,10 +165,11 @@ function DeskBase({
       onLayout={() => onView?.(employee.id, viewRef.current)}
       style={{ width, transform: [{ translateX: shake }, { translateY: lift }, { scale: grow }] }}
     >
-      <BehindDesk person={employee} width={width} hop={pop} />
+      {!compact && <BehindDesk person={employee} width={width} hop={pop} />}
       <View
         style={[
           styles.desk,
+          compact && styles.deskCompact,
           { backgroundColor: match ? SKILL_TINT[skill] : COLORS.card, boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW) },
         ]}
       >
@@ -198,7 +203,7 @@ function DeskBase({
             {workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
           </Animated.View>
         </View>
-        <DeskFront person={employee} width={width} />
+        <DeskFront person={employee} width={width} compact={compact} />
       </View>
     </Animated.View>
   );
@@ -207,12 +212,12 @@ function DeskBase({
 export const Desk = memo(DeskBase);
 
 /** مكتب فاضي: صاحبه في دورة. مكانه محفوظ باسمه، وعليه لافتة. inside = ارتفاع مكان الدائرة. */
-export function AwayDesk({ person, width, inside = deskParts(width).ring }: { person: Person; width: number; inside?: number }) {
+export function AwayDesk({ person, width, compact = false, inside = deskParts(width, compact).ring }: { person: Person; width: number; compact?: boolean; inside?: number }) {
   const narrow = width < 80;
   return (
     <View testID={`away-${person.id}`} accessibilityLabel={`${personLabel(person)}، في دورة`} style={{ width }}>
-      <BehindDesk person={person} width={width} hop={STILL.one} head="none" />
-      <View style={[styles.desk, styles.away]}>
+      {!compact && <BehindDesk person={person} width={width} hop={STILL.one} head="none" />}
+      <View style={[styles.desk, compact && styles.deskCompact, styles.away]}>
         <View style={[styles.inside, { height: inside }]}>
           <View style={[styles.sign, narrow && styles.signNarrow]}>
             <Text style={[styles.signText, narrow && styles.signTextNarrow]} numberOfLines={1}>
@@ -220,31 +225,42 @@ export function AwayDesk({ person, width, inside = deskParts(width).ring }: { pe
             </Text>
           </View>
         </View>
-        <DeskFront person={person} width={width} dim />
+        <DeskFront person={person} width={width} compact={compact} dim />
       </View>
     </View>
   );
 }
 
-/** مكتب ما له صاحب، في المحل. target = وأنت شايل مرشّح: «هنا». */
-export function EmptyDesk({ desk, width, inside = deskParts(width).ring, target = false, hovered = false }: {
+/**
+ * مكتب ما له صاحب. target = وأنت شايل مرشّح: «هنا». warn = آخر مكتب وفيه تخصص ناقص: أيقونته مكان الزائد،
+ * والمكتب بنفس شكل اللي يقبل (التحذير ما يمنع، GDD 3أ).
+ */
+export function EmptyDesk({ desk, width, compact = false, inside = deskParts(width, compact).ring, target = false, hovered = false, warn = null }: {
   desk: number;
   width: number;
+  compact?: boolean;
   inside?: number;
   target?: boolean;
   hovered?: boolean;
+  warn?: Skill | null;
 }) {
   const spot = Math.min(inside, width - 14);
   return (
     <View testID={`empty-desk-${desk}`} accessibilityLabel="مكتب فاضي" style={{ width }}>
-      <View style={[styles.desk, styles.away, target && styles.target, hovered && styles.targetOver]}>
+      <View style={[styles.desk, compact && styles.deskCompact, styles.away, target && styles.target, hovered && styles.targetOver]}>
         <View style={[styles.inside, { height: inside }]}>
           <View style={[styles.spot, { width: spot, height: spot, borderRadius: spot / 2 }, target && styles.spotTarget]}>
-            <Text style={[styles.plus, { fontSize: spot * 0.6, lineHeight: spot * 0.84 }]}>+</Text>
+            {warn ? (
+              <View testID={`missing-${warn}`}>
+                <TaskSquare skill={warn} size={Math.round(spot * 0.6)} />
+              </View>
+            ) : (
+              <Text style={[styles.plus, { fontSize: spot * 0.6, lineHeight: spot * 0.84 }]}>+</Text>
+            )}
           </View>
         </View>
-        <View style={[styles.front, styles.emptyFront]}>
-          <Text style={[styles.name, { fontSize: deskParts(width).name }]}>{target ? 'هنا' : 'فاضي'}</Text>
+        <View style={[styles.front, styles.emptyFront, compact && styles.emptyFrontCompact]}>
+          <Text style={[styles.name, { fontSize: deskParts(width).name }, compact && styles.nameCompact]}>{target ? 'هنا' : 'فاضي'}</Text>
         </View>
       </View>
     </View>
@@ -252,9 +268,10 @@ export function EmptyDesk({ desk, width, inside = deskParts(width).ring, target 
 }
 
 /** مكتب في الدكّان (بدون حلقة شغل). empty = صاحبه تحت إصبعك أو في الطريق. */
-export function ShopDesk({ person, width, circle, empty, hop = STILL.one, newStar, children }: {
+export function ShopDesk({ person, width, compact, circle, empty, hop = STILL.one, newStar, children }: {
   person: Person;
   width: number;
+  compact: boolean;
   /** قطر دائرة الموظف (أصغر على الشاشة الصغيرة). */
   circle: number;
   empty: boolean;
@@ -269,14 +286,14 @@ export function ShopDesk({ person, width, circle, empty, hop = STILL.one, newSta
         الموظف يختفي بالشفافية وما ينشال: الإصبع ماسك دائرته، ولو انشالت من الصفحة
         المتصفح يوقف يرسل حركة الإصبع ويضيع السحب.
       */}
-      <BehindDesk person={person} width={width} hop={hop} head={empty ? 'hidden' : 'here'} />
-      <View style={[styles.desk, styles.shopDesk]}>
+      {!compact && <BehindDesk person={person} width={width} hop={hop} head={empty ? 'hidden' : 'here'} />}
+      <View style={[styles.desk, compact && styles.deskCompact, styles.shopDesk]}>
         <View style={[styles.inside, { height: circle }]}>
           <Animated.View style={{ opacity: empty ? 0 : 1, transform: [{ scale: hop }] }}>
             <Avatar skill={person.skill} size={circle} />
           </Animated.View>
         </View>
-        <DeskFront person={person} width={width} newStar={newStar} />
+        <DeskFront person={person} width={width} compact={compact} newStar={newStar} />
       </View>
       {children}
     </View>
@@ -291,6 +308,7 @@ const styles = StyleSheet.create({
     paddingTop: DESK_PAD_TOP - LINE,
     alignItems: 'center',
   },
+  deskCompact: { borderRadius: 12, paddingTop: COMPACT_PAD_TOP - LINE },
   shopDesk: { backgroundColor: COLORS.card, boxShadow: hardShadow() },
   away: { backgroundColor: SHOP.tile, borderStyle: 'dashed', borderColor: COLORS.inkSoft },
   prop: { position: 'absolute' },
@@ -345,6 +363,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 16 - LINE,
     backgroundColor: SHOP.deskFront,
   },
+  frontCompact: { marginTop: 1, paddingBottom: 3, borderBottomLeftRadius: 12 - LINE, borderBottomRightRadius: 12 - LINE },
+  emptyFrontCompact: { height: COMPACT_FRONT_H - 1 },
+  nameCompact: { lineHeight: 15 },
   emptyFront: { height: FRONT_H - 2, justifyContent: 'center', paddingBottom: 0, backgroundColor: 'transparent', borderTopColor: COLORS.track },
   name: { fontFamily: FONTS.text, lineHeight: 22, color: COLORS.ink, maxWidth: '96%' },
   nameDim: { color: COLORS.inkSoft },

@@ -7,7 +7,7 @@ import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'r
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Outlook } from '../engine/run';
 import { feel } from './feel';
-import { isFloppy } from './GameCover';
+import { gameForm } from './GameCover';
 import { signed, useCountTo } from './numbers';
 import { AlertIcon, CheckIcon, isGrave, Tape } from './Risk';
 import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -73,6 +73,14 @@ function muralPaths(w: number, h: number): string[] {
   return out;
 }
 
+/** شبابيك العمارة: صفوف زجاج عريضة. */
+function glassPath(w: number, h: number): string {
+  const [pw, ph, gap] = [96, 128, 14];
+  let d = '';
+  for (let y = 40; y < h; y += ph + gap) for (let x = (w / 2) % (pw + gap) - pw - gap / 2; x < w; x += pw + gap) d += `M${x} ${y}h${pw}v${ph}h${-pw}z`;
+  return d;
+}
+
 /**
  * جدار الدكّان (أو المحل) وأرضيته، ورا كل شاشة. القياس من تحت، فالمكاتب دايماً واقفة على الأرض مهما كان طول الجوال.
  * المكان (hq): الدكّان بلاط وحافة خضراء، والمحل ألواح طويلة وتلبيس على الجدار وحافة خشب.
@@ -80,18 +88,25 @@ function muralPaths(w: number, h: number): string[] {
  */
 export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { hq: number; year: number; floor: number; dado?: number }) {
   const { width, height } = useWindowDimensions();
-  const shop = hq > 0;
+  const shop = hq === 1;
+  const tower = hq > 1;
   const wall = height - floor - dado;
   const planks = shop ? planksPath(width, floor) : null;
   let panels = '';
   if (shop) for (let x = (width / 2) % 38; x < width; x += 38) panels += `M${x} 6V${dado}`;
   return (
     <View style={styles.backdrop}>
-      {isFloppy(year) && wall > 0 && (
+      {gameForm(year) !== 'cartridge' && !tower && wall > 0 && (
         <Svg width={width} height={wall} pointerEvents="none">
           {muralPaths(width, wall).map((d, i) => (
             <Path key={i} d={d} fill={SHOP.mural[i]} fillRule="evenodd" />
           ))}
+        </Svg>
+      )}
+      {/* العمارة: شبابيك زجاج على طول الجدار (مؤقت، للفنان) */}
+      {tower && wall > 0 && (
+        <Svg width={width} height={wall} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Path d={glassPath(width, wall)} fill={SHOP.glass} stroke={SHOP.tileDark} strokeWidth={4} />
         </Svg>
       )}
       {dado > 0 && (

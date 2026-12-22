@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { eraOf, eraSkills, RUN_PROJECTS, yearOf, type ShelfGame } from '../engine/run';
+import { ERAS } from '../data/balance';
+import { eraOf, eraSkills, eraStart, RUN_PROJECTS, yearOf, type ShelfGame } from '../engine/run';
 import { feel } from './feel';
-import { COVER_ASPECT, coverHeight, gameLabel, GameCover, isFloppy } from './GameCover';
+import { COVER_ASPECT, coverHeight, gameLabel, GameCover, gameForm } from './GameCover';
+import { coverSpec } from './coverSpec';
+import { GenreIcon } from './icons';
 import { averageText } from './numbers';
 import type { Rect } from './stage';
 import { TaskSquare } from './TaskTile';
-import { COLORS, FONTS, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, hardShadow } from './theme';
 
 const GAP = 7;
 const POST = 9;
@@ -19,21 +22,33 @@ const COVER_MAX = 132;
 /** أصغر غلاف نرسمه. ما نوصله على جوال واقف. */
 const MIN_COVER = 24;
 
+/** تحت هذا (رصيف 320) الختم يغطي رسمة الغلاف كلها، فالضربة تنعرف من درجتها الحبر بس. */
+const STAMP_MIN = 48;
+
+/** صف كعوب العصور اللي قبله (كل العصور في صف واحد)، وسطر العصر الجاي. */
+const SPINE_H = 42;
+const SPINE_PLANK = 7;
+const COMING_H = 28;
+/** أصغر غلاف ينقرا اسمه: تحته النهاية ترجع لكعوب بدل ما ترسم كل الألعاب كاملة. */
+const READABLE = 54;
+
 export interface ShelfLayout {
+  /** أول لعبة تنرسم غلافها كامل، وكم مكان بعدها. اللي قبلها كعوب. */
+  first: number;
+  count: number;
   cols: number;
   rows: number;
   cover: number;
+  /** تحت الرف: وش يجيب العصر الجاي («صوت 1993»)، عشان تعرف من بدري وتجهز له. */
+  coming: boolean;
   height: number;
 }
 
-/**
- * كم غلاف في الصف: 4 أو 2، اللي يطلع الأغلفة أكبر في المساحة المتاحة. 4 ألعاب على جوال طويل = صفين
- * بأغلفة كبيرة، و8 ألعاب (2ب) = صفين من 4 حتى على 320×568.
- */
-export function shelfLayout(width: number, maxHeight: number, count = RUN_PROJECTS): ShelfLayout {
+/** أغلفة كاملة: كم غلاف في الصف (من cols)، اللي يطلع الأغلفة أكبر في المساحة المتاحة. */
+function fitCovers(width: number, maxHeight: number, count: number, options: readonly number[]) {
   const inner = width - 2 * (POST + LINE);
-  let best: ShelfLayout | null = null;
-  for (const cols of [4, 2]) {
+  let best: { cols: number; rows: number; cover: number; height: number } | null = null;
+  for (const cols of options) {
     const rows = Math.ceil(count / cols);
     const rowH = (maxHeight - BEAM - LINE) / rows;
     const fit = (room: number) => Math.floor(Math.min(COVER_MAX, inner / cols - GAP, (rowH - PLANK_H - room) / COVER_ASPECT));
@@ -43,6 +58,26 @@ export function shelfLayout(width: number, maxHeight: number, count = RUN_PROJEC
   }
   return best!;
 }
+
+/**
+ * الرف بالعصور: عصر المشروع index أغلفة كاملة (4 أماكن، صف أو صفين حسب الجوال)، واللي قبله صف كعوب رفيع فوقه،
+ * والعصر الجاي سطر تحته. all = في النهاية: كل الألعاب أغلفة كاملة إذا أسماءها تنقرا.
+ */
+export function shelfLayout(width: number, maxHeight: number, index: number, all = false): ShelfLayout {
+  if (all) {
+    const full = fitCovers(width, maxHeight, RUN_PROJECTS, [4]);
+    if (full.cover >= READABLE) return { ...full, first: 0, count: RUN_PROJECTS, coming: false };
+  }
+  const era = eraOf(index);
+  const first = eraStart(era);
+  const coming = !all && first + era.projects < RUN_PROJECTS;
+  const extra = (first > 0 ? SPINE_H + SPINE_PLANK : 0) + (coming ? COMING_H : 0);
+  const full = fitCovers(width, maxHeight - extra, era.projects, [4, 2]);
+  return { ...full, first, count: era.projects, coming, height: full.height + extra };
+}
+
+/** الرصيف بعد الإفلاس: كل الألعاب، وما فيه أماكن فاضية. */
+export const sidewalkLayout = (width: number, maxHeight: number, count: number) => fitCovers(width, maxHeight, Math.max(count, 2), [6, 4, 2]);
 
 /** ختم «ضربة!» على زاوية الغلاف: نفس مكانه في التقييم وعلى الرف. ما يغطي الرسمة ولا الاسم ولا الخانات. */
 export function HitStamp({ cover }: { cover: number }) {
@@ -108,7 +143,7 @@ function ShelfItem({ game, size, flyFrom, onLand, cheer }: { game: ShelfGame; si
         }}
       >
         <GameCover genre={game.genre} name={game.name} year={game.year} size={size} />
-        {game.hit && (
+        {game.hit && size >= STAMP_MIN && (
           <View style={stampSpot(size)}>
             <HitStamp cover={size} />
           </View>
@@ -118,23 +153,49 @@ function ShelfItem({ game, size, flyFrom, onLand, cheer }: { game: ShelfGame; si
   );
 }
 
-interface Props {
+interface ShelfProps {
   games: readonly ShelfGame[];
   width: number;
   layout: ShelfLayout;
+  /** رقم المقر: رف الدكّان مدهون أخضر، ورف المحل خشب. */
+  hq: number;
   /** من وين يطير آخر غلاف (مكانه في التقييم). بدونه الرف ثابت. */
   flyFrom?: Rect | null;
-  onLand?(): void;
   /** في النهاية: الأغلفة تنط وحدة ورا الثانية. */
   cheer?: readonly Animated.Value[];
 }
 
-interface ShelfProps extends Props {
-  /** رقم المقر: رف الدكّان مدهون أخضر، ورف المحل خشب. */
-  hq: number;
+/** كعب لعبة من عصر فات: لون غلافها وأيقونة نوعها، وتحته درجتها (حبر = ضربة). */
+function Spine({ game, width, cheer }: { game: ShelfGame; width: number; cheer?: Animated.Value }) {
+  const tone = COVER_TONES[game.genre][coverSpec(game.genre, game.name, game.year).tone];
+  return (
+    <Animated.View style={[styles.spine, { width, backgroundColor: tone.ground, transform: [{ translateY: cheer ? cheer.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -7, 0] }) : 0 }] }]}>
+      <View style={styles.spineIcon}>
+        <GenreIcon genre={game.genre} size={17} color={COLORS.card} hole={tone.ground} />
+      </View>
+      <View style={[styles.spineScore, game.hit && styles.priceHit]}>
+        <Text style={[styles.spineText, game.hit && styles.priceTextHit]}>{averageText(game.average)}</Text>
+      </View>
+    </Animated.View>
+  );
 }
 
-/** أول لعبة في عصر تخصصه جديد: على مكانها الفاضي من البداية «♪ صوت»، عشان تعرف إن 1993 يبي صوت وتجهز له. */
+/** العصر الجاي تحت الرف: سنته، والتخصص اللي يدخل معه. */
+function Coming({ index, paint }: { index: number; paint: object | false }) {
+  return (
+    <View testID="coming" style={[styles.coming, paint]}>
+      <Text style={styles.comingText}>{yearOf(index)}</Text>
+      {newSkills(index).map((s) => (
+        <View key={s} testID={`needs-${s}`} style={styles.comingItem}>
+          <TaskSquare skill={s} size={18} />
+          <Text style={styles.comingText}>{SKILL_NAME[s].task}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** أول لعبة في عصر تخصصه جديد: على مكانها الفاضي «♪ صوت». */
 const newSkills = (index: number) => {
   const era = eraOf(index);
   const before = index > 0 ? eraOf(index - 1) : era;
@@ -146,7 +207,7 @@ function EmptySlot({ index, cover }: { index: number; cover: number }) {
   const w = Math.round(cover * 0.92);
   const h = Math.round(coverHeight(cover) * 0.95);
   const skills = newSkills(index);
-  const floppy = isFloppy(yearOf(index));
+  const floppy = gameForm(yearOf(index)) === 'floppy';
   const cut = w * 0.17;
   const r = 5;
   const outline = floppy ? `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - cut}L${w - 2} ${2 + cut}V${h}` : `M2 ${h}V${2 + r}q0 ${-r} ${r} ${-r}H${w - 2 - r}q${r} 0 ${r} ${r}V${h}`;
@@ -167,7 +228,7 @@ function EmptySlot({ index, cover }: { index: number; cover: number }) {
 }
 
 /** لحظة استقرار الغلاف: الخشبة تنزل تحته وترجع، وبعدها تطلع درجته. */
-function useLanding(count: number, flying: boolean, onLand?: () => void) {
+function useLanding(count: number, flying: boolean) {
   /** درجة اللعبة الجديدة تطلع بعد ما تستقر. */
   const tag = useRef(new Animated.Value(flying ? 0 : 1)).current;
   const dip = useRef(new Animated.Value(0)).current;
@@ -175,8 +236,7 @@ function useLanding(count: number, flying: boolean, onLand?: () => void) {
     Animated.spring(tag, { toValue: 1, speed: 16, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
     dip.setValue(4);
     Animated.spring(dip, { toValue: 0, speed: 20, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
-    onLand?.();
-  }, [tag, dip, onLand]);
+  }, [tag, dip]);
   // لو القياس ما وصل لأي سبب، الدرجة تطلع على أي حال
   useEffect(() => {
     if (!flying) return;
@@ -196,21 +256,36 @@ function ScoreTag({ game, pop }: { game: ShelfGame; pop?: Animated.Value }) {
 }
 
 /**
- * رف الدكّان: خزانة خضراء على الجدار (خشب في المحل)، فيها مكان لكل لعبة في الجولة وسنتها على الخشبة، تمتلي لعبة لعبة.
- * للفخر بس: ما له أثر في الأرقام.
+ * رف الدكّان: خزانة خضراء على الجدار (خشب في المحل). عصرك مكان لكل لعبة وسنتها على الخشبة، تمتلي لعبة لعبة،
+ * والعصور اللي قبله كعوب فوقها. للفخر بس: ما له أثر في الأرقام.
  */
-export function Shelf({ games, width, layout, hq, flyFrom, onLand, cheer }: ShelfProps) {
-  const { cols, rows, cover } = layout;
-  const { tag, dip, land, last } = useLanding(games.length, !!flyFrom, onLand);
+export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) {
+  const { first, count, cols, rows, cover, coming } = layout;
+  const { tag, dip, land, last } = useLanding(games.length, !!flyFrom);
   const slotW = (width - 2 * (POST + LINE)) / cols;
   const roomy = slotW >= 120;
   const paint = hq > 0 && styles.wood;
+  const spineGap = 3;
+  // الكعوب بعرض ثابت لين عصرين، فما تتمدد لما يكون فوق 4 بس
+  const spineW = Math.floor((width - 2 * (POST + LINE)) / Math.max(first, 8)) - spineGap;
   return (
     <View testID="shelf" style={[styles.cabinet, { width, height: layout.height }]}>
       <View style={[styles.beam, paint]} />
+      {first > 0 && (
+        <View style={[styles.inner, paint]}>
+          <View style={[styles.spines, { gap: spineGap }]}>
+            {games.slice(0, first).map((game, i) => (
+              <View key={i} testID={`shelf-${i}`} accessibilityLabel={gameLabel(game)}>
+                <Spine game={game} width={spineW} cheer={cheer?.[i]} />
+              </View>
+            ))}
+          </View>
+          <View style={[styles.spinePlank, paint]} />
+        </View>
+      )}
       {Array.from({ length: rows }, (_, r) => {
-        const slots = Array.from({ length: cols }, (_, c) => r * cols + c);
-        const landingRow = last >= r * cols && last < (r + 1) * cols;
+        const slots = Array.from({ length: cols }, (_, c) => first + r * cols + c);
+        const landingRow = slots.includes(last);
         return (
           // الصف اللي يستقبل الغلاف الطاير فوق الباقي
           <View key={r} style={{ zIndex: landingRow ? 2 : 1 }}>
@@ -225,7 +300,7 @@ export function Shelf({ games, width, layout, hq, flyFrom, onLand, cheer }: Shel
                           <ShelfItem game={game} size={cover} flyFrom={i === last ? flyFrom : null} onLand={land} cheer={cheer?.[i]} />
                         </View>
                       ) : (
-                        i < RUN_PROJECTS && <EmptySlot index={i} cover={cover} />
+                        i < first + count && <EmptySlot index={i} cover={cover} />
                       )}
                     </View>
                   );
@@ -235,7 +310,7 @@ export function Shelf({ games, width, layout, hq, flyFrom, onLand, cheer }: Shel
             <Animated.View style={[styles.plank, paint, { transform: [{ translateY: landingRow ? dip : 0 }] }]}>
               {slots.map((i) => (
                 <View key={i} style={[styles.under, { width: slotW }]}>
-                  {i < RUN_PROJECTS && (!games[i] || roomy) && <Text style={styles.year}>{yearOf(i)}</Text>}
+                  {i < first + count && (!games[i] || roomy) && <Text style={styles.year}>{yearOf(i)}</Text>}
                   {games[i] && <ScoreTag game={games[i]} pop={i === last ? tag : undefined} />}
                 </View>
               ))}
@@ -243,12 +318,13 @@ export function Shelf({ games, width, layout, hq, flyFrom, onLand, cheer }: Shel
           </View>
         );
       })}
+      {coming && <Coming index={first + count} paint={paint} />}
     </View>
   );
 }
 
 /** بعد الإفلاس: نفس الألعاب مصفوفة على الرصيف قدّام الدكّان المقفول، مايلة، بدون رف. */
-export function Sidewalk({ games, width, layout, flyFrom }: Props) {
+export function Sidewalk({ games, width, layout, flyFrom }: { games: readonly ShelfGame[]; width: number; layout: { cols: number; cover: number }; flyFrom?: Rect | null }) {
   const { cols, cover } = layout;
   const { tag, land, last } = useLanding(games.length, !!flyFrom);
   const rows = Math.ceil(games.length / cols);
@@ -301,6 +377,15 @@ const styles = StyleSheet.create({
   wood: { backgroundColor: SHOP.wood },
   row: { flexDirection: 'row', alignItems: 'flex-end', backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
   slot: { alignItems: 'center', justifyContent: 'flex-end' },
+  spines: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-start', height: SPINE_H, paddingHorizontal: 1, backgroundColor: SHOP.shelfBack, boxShadow: 'inset 0px 6px 0px rgba(20, 48, 42, 0.18)' },
+  spinePlank: { height: SPINE_PLANK, borderTopWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.brand },
+  spine: { height: SPINE_H - 5, alignItems: 'center', justifyContent: 'space-between', borderWidth: 2, borderBottomWidth: 0, borderColor: COLORS.ink, borderTopLeftRadius: 3, borderTopRightRadius: 3, overflow: 'hidden' },
+  spineIcon: { flex: 1, justifyContent: 'center' },
+  spineScore: { alignSelf: 'stretch', alignItems: 'center', backgroundColor: COLORS.card },
+  spineText: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 15, color: COLORS.ink },
+  coming: { height: COMING_H, marginHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: LINE, borderTopWidth: 0, borderColor: COLORS.ink, borderBottomLeftRadius: 9, borderBottomRightRadius: 9, backgroundColor: COLORS.brand },
+  comingItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  comingText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18, color: COLORS.onBrand },
   outline: { position: 'absolute', opacity: 0.55, bottom: 0 },
   needs: { alignItems: 'center', gap: 2 },
   needsText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 16, color: COLORS.ink },

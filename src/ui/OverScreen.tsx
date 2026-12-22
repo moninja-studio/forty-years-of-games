@@ -10,7 +10,7 @@ import { feel } from './feel';
 import { ShopTop, Stars } from './icons';
 import { signed } from './numbers';
 import { Figure, figureHeight, type Mood } from './People';
-import { Shelf, shelfLayout, Sidewalk } from './Shelf';
+import { Shelf, shelfLayout, Sidewalk, sidewalkLayout } from './Shelf';
 import { Backdrop } from './ShopParts';
 import { stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -27,10 +27,11 @@ interface Props {
 /** اسم الموظف ونجومه تحت دائرته. */
 const NAME_H = 19 + 13 + 4;
 
-function layoutOf(W: number, H: number, pad: number) {
+function layoutOf(W: number, H: number, pad: number, crew: number) {
   const tight = H < 600;
   const small = H < 720;
-  const figure = tight ? 38 : small ? 46 : 58;
+  // 7 موظفين في صف واحد: الدوائر ما تتلاصق
+  const figure = Math.min(tight ? 38 : small ? 46 : 58, Math.floor((W - 2 * pad) / crew) - 5);
   return {
     tight,
     inner: W - 2 * pad,
@@ -49,6 +50,7 @@ function layoutOf(W: number, H: number, pad: number) {
 /** الفريق واقف مع بعض: هم اللي سوّوا الألعاب. */
 function Crew({ run, size, mood, hops, hop = 0 }: { run: Run; size: number; mood: Mood; hops?: readonly Animated.Value[]; hop?: number }) {
   const dark = mood === 'sad';
+  const crowd = run.team.length > 5;
   return (
     <View style={styles.crew}>
       {run.team.map((m, i) => (
@@ -56,10 +58,10 @@ function Crew({ run, size, mood, hops, hop = 0 }: { run: Run; size: number; mood
           <Animated.View style={{ transform: [{ translateY: hops ? hops[i % hops.length].interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -hop, 0] }) : 0 }] }}>
             <Figure name={m.name} skill={m.skill} size={size} mood={mood} />
           </Animated.View>
-          <Text style={[styles.crewName, dark && styles.onNight]} numberOfLines={1}>
+          <Text style={[styles.crewName, crowd && styles.crewNameSmall, dark && styles.onNight]} numberOfLines={1}>
             {m.name}
           </Text>
-          <Stars stars={m.stars} size={13} color={dark ? COLORS.card : COLORS.ink} empty={dark ? COLORS.track : COLORS.inkSoft} />
+          <Stars stars={m.stars} size={crowd ? 10 : 13} color={dark ? COLORS.card : COLORS.ink} empty={dark ? COLORS.track : COLORS.inkSoft} />
         </View>
       ))}
     </View>
@@ -72,7 +74,8 @@ function Crew({ run, size, mood, hops, hop = 0 }: { run: Run; size: number; mood
  */
 function Hits({ run, shown, settled = true, height, width, goal, pop, dark = false }: { run: Run; shown: number; settled?: boolean; height: number; width: number; goal?: string; pop?: Animated.Value; dark?: boolean }) {
   const games = run.shelf.length;
-  const digit = Math.round(Math.min(height * 0.98, 150));
+  // 10 وفوق رقمين: ياخذون نص اللوحة على 320 وما يبقى مكان للرصيد
+  const digit = Math.round(Math.min(height * 0.98, 150, hitsOf(run) > 9 ? width * 0.31 : Infinity));
   const low = height < 80;
   return (
     <View testID="hits" accessibilityLabel={`${hitsLabel(hitsOf(run), games)}. الرصيد ${run.cash}`} style={[styles.hits, { height, width }, dark && styles.hitsDark]}>
@@ -112,12 +115,12 @@ const PARTY: Record<Grade, { bursts: readonly number[]; loop: boolean }> = {
 function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
-  const L = layoutOf(W, screenH, pad);
+  const L = layoutOf(W, screenH, pad, run.team.length);
   const hits = hitsOf(run);
   const grade = gradeOf(hits);
   const party = PARTY[grade];
   const spare = screenH - L.top - L.title - L.crew - BIG_BUTTON_H - L.bottom - 4 * L.gap;
-  const shelf = shelfLayout(L.inner, spare - L.hits);
+  const shelf = shelfLayout(L.inner, spare - L.hits, run.index, true);
   const hitsH = Math.max(L.hits, Math.min(156, spare - shelf.height - L.gap));
   const banner = useRef(new Animated.Value(0)).current;
   const bursts = useRef(party.bursts.map(() => new Animated.Value(0))).current;
@@ -195,9 +198,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
               <Text style={[styles.title, L.tight && styles.titleSmall, plain && styles.inkText]}>{gradeTitle(hits)}</Text>
               {grade === 'legend' && <Stars stars={1} max={1} size={L.tight ? 20 : 28} color={COLORS.onBrand} />}
             </View>
-            <Text style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>
-              من {yearOf(0)} إلى {yearOf(run.index)}
-            </Text>
+            <Text testID="reached" style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>وصلت {yearOf(run.index)}</Text>
           </View>
         </Animated.View>
         <View style={styles.center}>
@@ -242,12 +243,12 @@ function Shutter({ width, height }: { width: number; height: number }) {
 function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
-  const L = layoutOf(W, screenH, pad);
+  const L = layoutOf(W, screenH, pad, run.team.length);
   const hitsH = L.hits - 8;
   const below = L.crew + hitsH + BIG_BUTTON_H + L.bottom + L.gap * 4;
   const shutterH = Math.round((screenH - AWNING_H - below) * (L.tight ? 0.36 : 0.44));
   // الأغلفة تتراكب مع أسفل الشبّاك: مسنودة عليه
-  const games = shelfLayout(L.inner - 20, screenH - AWNING_H - shutterH - below, Math.max(run.shelf.length, 2));
+  const games = sidewalkLayout(L.inner - 20, screenH - AWNING_H - shutterH - below, run.shelf.length);
   const drop = useRef(new Animated.Value(0)).current;
   const sign = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -305,7 +306,7 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
   );
 }
 
-/** نهاية الجولة: وصلت 1999، أو أفلس الاستوديو. رفّك وفريقك وعدد ضرباتك، وجولة جديدة. */
+/** نهاية الجولة: وصلت 2007، أو أفلس الاستوديو. رفّك وفريقك وعدد ضرباتك، وجولة جديدة. */
 export function OverScreen(props: Props) {
   return props.run.outcome === 'bankrupt' ? <Bankrupt {...props} /> : <Finished {...props} />;
 }
@@ -341,6 +342,8 @@ const styles = StyleSheet.create({
   crew: { flexDirection: 'row', justifyContent: 'space-evenly' },
   crewMember: { flex: 1, maxWidth: 96, alignItems: 'center', gap: 2 },
   crewName: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.ink },
+  /** 7 على 320: لكل واحد 42 نقطة، وأطول اسم (عبدالعزيز) ياخذ شوي من جيرانه عشان يبقى كامل. */
+  crewNameSmall: { fontSize: 11.5, maxWidth: 56, marginHorizontal: -7 },
 
   hits: {
     flexDirection: 'row',

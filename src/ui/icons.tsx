@@ -1,6 +1,6 @@
 /**
  * أيقونات مرسومة (SVG) بدل الصور والإيموجي. كل تخصص له شكل يختلف حتى بالأبيض والأسود:
- * البرمجة «</>» زوايا متناظرة، والرسم فرشاة مايلة، والصوت نوتة.
+ * البرمجة «</>» زوايا متناظرة، والرسم فرشاة مايلة، والصوت نوتة، والقصة كتاب مفتوح.
  */
 import { memo } from 'react';
 import { Animated, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -41,6 +41,14 @@ function SkillIconBase({ skill, size, color }: IconProps) {
       </Svg>
     );
   }
+  // كتاب مفتوح: صفحتين مليانة، وبينهم فراغ
+  if (skill === 'story') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+        <Path d="M10.9 7.2C8.6 5.2 5.4 4.7 2.2 5.2V18c3.2-.5 6.4 0 8.7 2zM13.1 7.2c2.3-2 5.5-2.5 8.7-2V18c-3.2-.5-6.4 0-8.7 2z" fill={color} />
+      </Svg>
+    );
+  }
   // فرشاة: مقبض مايل وطرف مدوّر
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
@@ -52,7 +60,7 @@ function SkillIconBase({ skill, size, color }: IconProps) {
 
 export const SkillIcon = memo(SkillIconBase);
 
-/** أيقونة النوع: سيارة، أو خريطة، أو قطعة ألغاز، أو طبلة. مليانة عشان تختلف عن أيقونات التخصص المرسومة بخط. */
+/** أيقونة النوع: سيارة، أو خريطة، أو قطعة ألغاز، أو طبلة، أو درع. مليانة عشان تختلف عن أيقونات التخصص المرسومة بخط. */
 function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: { genre: Genre; size: number; color?: string; hole?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
@@ -79,6 +87,12 @@ function GenreIconBase({ genre, size, color = COLORS.ink, hole = COLORS.card }: 
           d="M3 8.6c0-.7.5-1.2 1.2-1.2h3.6c.5 0 .7-.5.5-.9a2.9 2.9 0 1 1 5.2 0c-.2.4 0 .9.5.9h3c.7 0 1.2.5 1.2 1.2v2.8c0 .5.5.7.9.5a2.9 2.9 0 1 1 0 5.2c-.4-.2-.9 0-.9.5v2.6c0 .7-.5 1.2-1.2 1.2H4.2c-.7 0-1.2-.5-1.2-1.2z"
           fill={color}
         />
+      )}
+      {genre === 'rpg' && (
+        <>
+          <Path d="M12 1.6 21 4.4v7.8c0 5-3.6 8.4-9 10.2-5.4-1.8-9-5.2-9-10.2V4.4z" fill={color} />
+          <Path d="M7.4 7.6L12 11l4.6-3.4M7.4 12.6L12 16l4.6-3.4" stroke={hole} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </>
       )}
       {genre === 'rhythm' && (
         <>
@@ -175,16 +189,16 @@ function Awning({ width, height }: { width: number; height: number }) {
   );
 }
 
-/** لافتة المحل: خشب عريض بإطار. اللي فوق راسك تغيّر، يعني المكان تغيّر. */
-function ShopSign() {
+/** لافتة المحل: خشب عريض بإطار. وفي العمارة حبر (مؤقت، للفنان). اللي فوق راسك تغيّر، يعني المكان تغيّر. */
+function ShopSign({ tower }: { tower: boolean }) {
   return (
-    <View style={styles.sign}>
+    <View style={[styles.sign, tower && { backgroundColor: COLORS.ink }]}>
       <Text style={styles.signText}>استوديو الألعاب</Text>
     </View>
   );
 }
 
-/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل. hq = رقم المقر. drop (0..1) = توّه وسّع: المظلة تنشال واللافتة تنزل مكانها. */
+/** اللي فوق كل شاشة: مظلة الدكّان، وبعد التوسعة لافتة المحل. hq = رقم المقر. drop (0..1) = توّه وسّع: اللي قبله ينشال واللافتة تنزل مكانها. */
 export function ShopTop({ hq, drop }: { hq: number; drop?: Animated.Value | null }) {
   const { width } = useWindowDimensions();
   const slide = (outputRange: number[]) => drop && { transform: [{ translateY: drop.interpolate({ inputRange: [0, 0.35, 1], outputRange }) }] };
@@ -192,12 +206,12 @@ export function ShopTop({ hq, drop }: { hq: number; drop?: Animated.Value | null
     <View testID={`hq-${hq}`} style={styles.top}>
       {(hq === 0 || drop) && (
         <Animated.View style={[styles.fill, slide([0, -AWNING_H - 12, -AWNING_H - 12])]}>
-          <Awning width={width} height={AWNING_H} />
+          {hq > 1 ? <ShopSign tower={false} /> : <Awning width={width} height={AWNING_H} />}
         </Animated.View>
       )}
       {hq > 0 && (
         <Animated.View style={[styles.fill, slide([-AWNING_H - 12, -AWNING_H - 12, 0])]}>
-          <ShopSign />
+          <ShopSign tower={hq > 1} />
         </Animated.View>
       )}
     </View>

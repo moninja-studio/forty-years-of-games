@@ -9,8 +9,9 @@ import { STUDIO } from '../data/balance';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { randInt, seedToState, shuffle, type RngHolder } from './rng';
 
-export type Skill = 'code' | 'art' | 'sound';
-export const SKILLS: readonly Skill[] = ['code', 'art', 'sound'];
+export type Skill = 'code' | 'art' | 'sound' | 'story';
+/** بترتيب دخولهم اللعبة. */
+export const SKILLS: readonly Skill[] = ['code', 'art', 'sound', 'story'];
 
 export interface Employee {
   id: number;
@@ -65,6 +66,8 @@ export interface Project extends RngHolder {
   totalTicks: number;
   /** مضاعف المبيعات حسب العصر. */
   salesMult: number;
+  /** طول المهمة حسب العصر: ينضرب في مدة كل مهمة. */
+  taskLength: number;
   employees: Employee[];
   tasks: Task[];
   log: Assignment[];
@@ -82,6 +85,8 @@ export interface ProjectSetup {
   seconds?: number;
   /** مضاعف المبيعات (بدونه 1). */
   salesMult?: number;
+  /** طول المهمة (بدونه 1). */
+  taskLength?: number;
   team?: readonly TeamMember[];
   /** قائمة مهام محددة (للاختبارات). بدونها: خلطة عشوائية من balance. */
   tasks?: readonly Skill[];
@@ -89,19 +94,22 @@ export interface ProjectSetup {
 
 export type AssignResult = 'ok' | 'busy' | 'taken' | 'over' | 'invalid';
 
+/** البوتات تناديها ملايين المرات، وjest يقرا Math من برا ببطء: ثلث وقت الاختبارات كان هنا. */
+const { max, min, round } = Math;
+
 export function secondsToTicks(seconds: number): number {
-  return Math.round(seconds * STUDIO.TICKS_PER_SECOND);
+  return round(seconds * STUDIO.TICKS_PER_SECOND);
 }
 
 function clampStars(stars: number): number {
-  return Math.max(STUDIO.STARS_MIN, Math.min(STUDIO.STARS_MAX, Math.round(stars)));
+  return max(STUDIO.STARS_MIN, min(STUDIO.STARS_MAX, round(stars)));
 }
 
-/** كم خطوة يحتاج هذا الموظف عشان يخلّص مهمة من هذا اللون. */
-export function taskTicks(emp: Pick<Employee, 'skill' | 'stars'>, skill: Skill): number {
+/** كم خطوة يحتاج هذا الموظف عشان يخلّص مهمة من هذا اللون. length = طول المهمة في هذا العصر. */
+export function taskTicks(emp: Pick<Employee, 'skill' | 'stars'>, skill: Skill, length: number): number {
   const base = STUDIO.TASK_SECONDS_BY_STARS[clampStars(emp.stars) - 1];
   const mult = emp.skill === skill ? 1 : STUDIO.OFF_SKILL_TIME_MULT;
-  return secondsToTicks(base * mult);
+  return secondsToTicks(base * mult * length);
 }
 
 export function createProject(seed: number, setup: ProjectSetup = {}): Project {
@@ -126,6 +134,7 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
     tick: 0,
     totalTicks: secondsToTicks(setup.seconds ?? STUDIO.PROJECT_SECONDS),
     salesMult: setup.salesMult ?? 1,
+    taskLength: setup.taskLength ?? 1,
     employees: team.map((m, i) => ({
       id: i,
       name: m.name ?? names[i % names.length],
@@ -167,7 +176,7 @@ export function assign(p: Project, taskId: number, employeeId: number): AssignRe
   task.onSkill = task.skill === emp.skill;
   emp.taskId = task.id;
   emp.workDone = 0;
-  emp.workNeeded = taskTicks(emp, task.skill);
+  emp.workNeeded = taskTicks(emp, task.skill, p.taskLength);
   p.log.push({ tick: p.tick, taskId: task.id, employeeId: emp.id, onSkill: task.onSkill });
   return 'ok';
 }

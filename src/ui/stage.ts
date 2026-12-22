@@ -9,8 +9,8 @@ export interface Rect {
 }
 
 export const TASK_COLS = 5;
-/** بين المكاتب. في المحل 5 مكاتب بصف واحد، فالمسافة أضيق. */
-export const deskGap = (desks: number) => (desks > 3 ? 5 : 10);
+/** بين المكاتب: من 4 في الصف وفوق المسافة أضيق. */
+const deskGap = (inRow: number) => (inRow > 3 ? 5 : 10);
 /** بين لوحة الدورة والشبّاك (أو الباب). */
 export const WALL_GAP = 10;
 /** برواز الباب، وعرضه: مرشّحين اثنين، وكل واحد وجه وتخصص ونجوم وراتب ينقرون (وهدف لمسه 48 أو أكثر). */
@@ -35,17 +35,54 @@ export function stageLayout(width: number, height: number) {
   };
 }
 
-/** عرض المكتب إذا كلهم في صف واحد. */
-export function deskWidth(W: number, pad: number, desks: number): number {
-  return Math.floor((W - 2 * pad - (desks - 1) * deskGap(desks)) / desks);
+/** قد إيش الراس يطلع فوق حافة المكتب. الشاشات تترك هذا المكان فاضي. */
+export const HEAD_PEEK = 32;
+/** أكثر من كذا في الصف، وعرض المكتب على 320 ينزل عن 48. */
+const ROW_MAX = 5;
+/** تحت هذا الارتفاع، المكاتب في صفين تصير بطاقات قصيرة بدون روس، عشان الحلقة والمهام والرف يبقى لهم مكان. */
+const TALL = 780;
+/** بين الصفين. الروس فوق الصف الثاني لها مكانها (HEAD_PEEK) زيادة على هذا. */
+const ROW_GAP = 6;
+
+/** قياس مكاتب المقر: كم صف، وعرض المكتب. نفسه في الاختيار والصناعة والدكّان. */
+export interface DeskGrid {
+  /** كم مكتب في كل صف، من فوق: دور في عمارة 4 ثم 3. */
+  rows: number[];
+  width: number;
+  gap: number;
+  /** بطاقة قصيرة بدون راس. */
+  compact: boolean;
+  /** الراس فوق كل مكتب. */
+  peek: number;
+  /** من أسفل صف لراس المكتب اللي تحته. */
+  rowGap: number;
 }
+
+export function deskGrid(W: number, pad: number, desks: number, H: number): DeskGrid {
+  const rows = desks <= ROW_MAX ? [desks] : [Math.ceil(desks / 2), Math.floor(desks / 2)];
+  const compact = rows.length > 1 && H < TALL;
+  const gap = deskGap(rows[0]);
+  return { rows, gap, compact, width: Math.floor((W - 2 * pad - (rows[0] - 1) * gap) / rows[0]), peek: compact ? 0 : HEAD_PEEK, rowGap: ROW_GAP };
+}
+
+/** ارتفاع كل الصفوف من حافة أول مكتب لتحت آخر واحد (بدون الراس فوق الصف الأول). */
+export const gridHeight = (grid: DeskGrid, desk: number) => grid.rows.length * desk + (grid.rows.length - 1) * (grid.peek + grid.rowGap);
+
+/** المكاتب مقسومة على صفوفها. */
+export function inRows<T>(grid: DeskGrid, desks: readonly T[]): { desk: number; item: T }[][] {
+  let from = 0;
+  return grid.rows.map((n) => desks.slice(from, (from += n)).map((item, i) => ({ desk: from - n + i, item })));
+}
+
+/** حلقة الشغل في البطاقة القصيرة. */
+const COMPACT_RING = 50;
 
 /**
  * قياس المكتب من عرضه: حلقة الشغل، والدائرة داخلها، وخط الاسم. من 92 وفوق (3 مكاتب) بالحجم الكامل،
  * وفي المحل على 320 العرض 55: أهداف اللمس تبقى 48 أو أكثر، والاسم الطويل (عبدالعزيز) ينقرا كامل.
  */
-export function deskParts(width: number) {
-  const ring = Math.min(84, width - 9);
+export function deskParts(width: number, compact = false) {
+  const ring = compact ? COMPACT_RING : Math.min(84, width - 9);
   return { ring, circle: Math.round((ring * 64) / 84), name: width >= 80 ? 15 : width >= 62 ? 13.5 : 12 };
 }
 
@@ -66,24 +103,26 @@ export function ringFor(stage: ReturnType<typeof stageLayout>, H: number, tasks:
 }
 
 /**
- * قياسات الدكّان: كل شي ارتفاعه معروف، والرف ياخذ اللي يبقى. أصغر شاشة 320×568 وعليها رف 8 ألعاب.
- * deskH = ارتفاع المكتب بدون الدائرة، وpeek = طلعة الراس فوقه، وbutton = الزر الأخضر.
+ * قياسات الدكّان: كل شي ارتفاعه معروف، والرف ياخذ اللي يبقى. أصغر شاشة 320×568 وعليها رف العصر وكعوب اللي قبله.
+ * deskH = ارتفاع المكتب من دائرته، وbutton = الزر الأخضر.
  */
-export function shopLayout(W: number, H: number, pad: number, desks: number, deskH: (circle: number) => number, peek: number, button: number) {
+export function shopLayout(W: number, H: number, pad: number, desks: number, deskH: (circle: number, compact: boolean) => number, button: number) {
   const tight = H < 600;
   const small = H < 720;
-  const deskW = deskWidth(W, pad, desks);
-  const circle = Math.min(tight ? 52 : 64, deskW - 16);
+  const grid = deskGrid(W, pad, desks, H);
+  const circle = grid.compact ? COMPACT_RING : Math.min(tight ? 52 : 64, grid.width - 16);
   const top = AWNING_H + (tight ? 4 : 12);
   const header = tight ? 36 : 46;
   const board = tight ? 66 : small ? 92 : 112;
   const gap = tight ? 6 : 12;
   const bottom = tight ? 9 : 16;
-  const desk = deskH(circle);
+  const desk = deskH(circle, grid.compact);
+  const allDesks = gridHeight(grid, desk);
   const wall = W - 2 * pad - WALL_GAP;
   return {
     tight,
-    deskW,
+    grid,
+    deskW: grid.width,
     circle,
     top,
     header,
@@ -91,8 +130,9 @@ export function shopLayout(W: number, H: number, pad: number, desks: number, des
     gap,
     bottom,
     desk,
+    allDesks,
     /** الشبّاك (أو الباب إذا فيه مكتب فاضي) عرضه ثابت، والباقي للوحة: ما تنط لما ينفتح الباب أو يتقفل. */
     boardW: wall - (tight ? DOOR_W.tight : DOOR_W.roomy),
-    shelfMax: H - top - header - board - peek - desk - button - bottom - 4 * gap,
+    shelfMax: H - top - header - board - grid.peek - allDesks - button - bottom - 4 * gap,
   };
 }

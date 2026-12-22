@@ -79,4 +79,27 @@ describe('وش تحت الإصبع (rectAt)', () => {
     expect(rectAt([undefined, desks[1]], 20, 450, 8)).toBeNull();
     expect(rectAt([undefined, desks[1]], 90, 450, 8)).toBe(1);
   });
+
+  // دور في عمارة على 320: صفين (4 ثم 3 بالنص)، وبينهم 6. التسامح 8 يتداخل من فوق ومن تحت ومن الزاوية
+  const floor = [
+    ...[0, 1, 2, 3].map((i) => ({ x: 12 + i * 75, y: 300, w: 70, h: 88 })),
+    ...[0, 1, 2].map((i) => ({ x: 49.5 + i * 75, y: 394, w: 70, h: 88 })),
+  ];
+
+  test('صفين: كل نقطة على مكتب له هو، والنقطة بينهم للأقرب، حتى لو نص الثاني أقرب بالعرض', () => {
+    for (const [i, d] of floor.entries()) {
+      for (const x of [d.x, d.x + d.w / 2, d.x + d.w]) for (const y of [d.y, d.y + d.h / 2, d.y + d.h]) expect([x, y, rectAt(floor, x, y, 8)]).toEqual([x, y, i]);
+    }
+    expect(rectAt(floor, 100, 390, 8)).toBe(1); // تحت مكتب 1 بنقطتين، ونص مكتب 4 أقرب بالعرض بس حافته أبعد
+    expect(rectAt(floor, 100, 392, 8)).toBe(4);
+    // قوة غاشمة: ولا مكان يروح لمكتب فيه غيره أقرب
+    for (let x = 0; x <= 320; x += 3) {
+      for (let y = 285; y <= 495; y += 3) {
+        const far = floor.map((r) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h)));
+        const hit = rectAt(floor, x, y, 8);
+        if (hit === null) expect(floor.every((r) => x < r.x - 8 || x > r.x + r.w + 8 || y < r.y - 8 || y > r.y + r.h + 8)).toBe(true);
+        else expect(far[hit]).toBe(Math.min(...far));
+      }
+    }
+  });
 });

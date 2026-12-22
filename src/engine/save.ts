@@ -9,8 +9,8 @@ import { ERAS, HQS, STUDIO } from '../data/balance';
 import { SKILLS, type Skill } from './project';
 import { eraOf, RUN_PROJECTS, yearOf, type Genre, type Run } from './run';
 
-/** يزيد كل ما تغيّر شكل Run، أو طالت الجولة (3أ و3ب و3ج): الجولة القديمة ما تنفهم على القواعد الجديدة. */
-export const SAVE_VERSION = 1;
+/** يزيد كل ما تغيّر شكل Run، أو طالت الجولة (3ب و3ج): الجولة القديمة ما تنفهم على القواعد الجديدة. */
+export const SAVE_VERSION = 2;
 
 /** outdated = محفوظة من إصدار ثاني، broken = الملف خربان. الاثنين يعني جولة جديدة. */
 export type Loaded = { run: Run } | 'none' | 'outdated' | 'broken';
@@ -69,7 +69,6 @@ function isRun(x: unknown): x is Run {
   if (!isInt(x.rngState) || !isInt(x.seed) || !isInt(index, 0, RUN_PROJECTS - 1) || !isInt(hq, 0, HQS.length - 1) || current !== null) return false;
   if (!isTeam(team, HQS[hq].desks) || !areCovers(x.covers, index)) return false;
   const crew = (team as unknown[]).length;
-  if (x.lastGenre !== ((x.shelf as Fields[] | undefined)?.at?.(-1)?.genre ?? null)) return false;
   if (!isList(x.candidates, (c) => isPerson(c)) || !unique((x.candidates as Fields[]).map((c) => c.id))) return false;
   if (phase === 'choose') return isInt(x.cash, 0) && outcome === null && x.settlement === null && x.candidates.length === 0 && isShelf(x.shelf, index);
   if (!isShelf(x.shelf, index + 1) || !isSettlement(x.settlement, x.cash, crew)) return false;
