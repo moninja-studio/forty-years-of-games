@@ -1,7 +1,7 @@
 /** نصوص تتغير حسب الشخص: المذكر والمؤنث والجمع. */
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
 import { HQS } from '../src/data/balance';
-import { awayHint, earlyHq, hitsLabel, hitsWord, isFemale, lastDeskText, placeHint, salaryHint, trainHint } from '../src/ui/words';
+import { awayHint, bagHint, earlyHq, engineNews, hitsLabel, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
@@ -42,6 +42,27 @@ describe('نصوص 3أ من الوثيقة بالحرف', () => {
 
   test('زر التوسعة قبل وقته', () => {
     expect(earlyHq(HQS[2]).join(': ')).toBe('دور في عمارة: يفتح في 2001');
+  });
+});
+
+describe('نصوص 3ب من الوثيقة بالحرف', () => {
+  test('كم باقي للمحرك وأنت شايل الكيس', () => {
+    expect([1, 2, 3, 10, 11, 20].map(bagHint)).toEqual([
+      'باقي لمبة للمحرك', 'باقي لمبتين للمحرك', 'باقي 3 لمبات للمحرك', 'باقي 10 لمبات للمحرك', 'باقي 11 لمبة للمحرك', 'باقي 20 لمبة للمحرك',
+    ]);
+  });
+
+  test('خبر المحرك', () => {
+    expect([1, 2, 3].map(engineNews)).toEqual([
+      'المحرك صار عندك! يخلّص مهمة كل لعبة', 'المحرك كبر! يخلّص مهمتين كل لعبة', 'المحرك كبر! يخلّص 3 مهام كل لعبة',
+    ]);
+  });
+
+  test('الخطر ما يقول «ضربة» إلا لما ما يكفي شي', () => {
+    const say = (risk: Parameters<typeof needText>[0]['risk']) => needText({ risk, need: 320, cash: 0, bill: 320, score: null });
+    expect((['none', 'sell', 'risky', 'hit', 'wanted', 'short'] as const).map(say)).toEqual([
+      null, 'لازم تبيع 320', 'لازم تبيع 320', 'لازم تبيع 320', 'ما يكفي إلا اللامع', 'ما تكفي ضربة',
+    ]);
   });
 });
 

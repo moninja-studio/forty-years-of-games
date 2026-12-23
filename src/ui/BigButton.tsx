@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Outlook } from '../engine/run';
 import { feel } from './feel';
@@ -30,20 +30,24 @@ function Warning({ look, testID }: { look: Outlook; testID: string }) {
 /**
  * الزر الأساسي في كل شاشة (واحد بس): أخضر الدكّان. width = جنبه زر ثاني، فالعرض محسوب.
  * look = وش لازم اللعبة الجاية تسوي: لو فيه خطر يتعلق على الزر نفسه. hold = كم ما ياخذ ضغطات أول ما يطلع (fresh.ts).
+ * icon = قدّام الكلام، وmore = معناها لقارئ الشاشة.
  */
-export function BigButton({ label, onPress, testID, width, look, hold }: { label: string; onPress(): void; testID: string; width?: number; look?: Outlook; hold?: number }) {
+export function BigButton({ label, onPress, testID, width, look, hold, icon, more }: { label: string; onPress(): void; testID: string; width?: number; look?: Outlook; hold?: number; icon?: ReactNode; more?: string }) {
   const press = useFresh(() => {
     feel.tap();
     onPress();
   }, hold);
   const need = look && needText(look);
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={need ? `${label}. انتبه، ${need}` : label} onPress={press}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={[label, more, need && `انتبه، ${need}`].filter(Boolean).join('. ')} onPress={press}>
       {({ pressed }) => (
         <View style={[styles.button, width !== undefined && [styles.fixed, { width }], !!need && styles.warned, pressed && styles.pressed]}>
-          <Text style={[styles.text, width !== undefined && width < 210 && styles.textSmall, !!need && styles.textWarned]} numberOfLines={1}>
-            {label}
-          </Text>
+          <View style={styles.labelRow}>
+            {icon}
+            <Text style={[styles.text, width !== undefined && width < 210 && styles.textSmall, !!need && styles.textWarned]} numberOfLines={1}>
+              {label}
+            </Text>
+          </View>
           {need && <Warning look={look} testID="risk" />}
         </View>
       )}
@@ -131,6 +135,7 @@ const styles = StyleSheet.create({
   expand: { backgroundColor: COLORS.card },
   locked: { backgroundColor: SHOP.tile, borderStyle: 'dashed', borderColor: COLORS.inkSoft, boxShadow: 'none' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   expandText: { fontFamily: FONTS.display, fontSize: 19, lineHeight: 25, color: COLORS.ink },
   earlyText: { fontSize: 15, lineHeight: 22 },
   rent: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 17, color: COLORS.inkSoft },

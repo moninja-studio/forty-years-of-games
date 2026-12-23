@@ -32,18 +32,18 @@ function shopAfter(seed: number, index: number, cash = 500): Run {
 }
 
 describe('التوسعة', () => {
-  test('دكّان 3 مكاتب ببلاش ← محل 5 مكاتب بـ250 وإيجار 30، ومرة وحدة', () => {
-    expect(HQS.slice(0, 2)).toEqual([{ desks: 3, rent: 0, price: 0, opens: 1985 }, { desks: 5, rent: 30, price: 250, opens: 1985 }]);
+  test('دكّان 3 مكاتب ببلاش ← محل 5 مكاتب بـ350 وإيجار 30، ومرة وحدة', () => {
+    expect(HQS.slice(0, 2)).toEqual([{ desks: 3, rent: 0, price: 0, opens: 1985 }, { desks: 5, rent: 30, price: 350, opens: 1985 }]);
     const run = shopAfter(3, 0, 600);
     const bill = billOf(run);
     expect(emptyDesks(run)).toEqual([]);
     expect(expand(run)).toBe('ok');
-    expect(run.cash).toBe(350);
+    expect(run.cash).toBe(250);
     expect(hqOf(run)).toBe(HQS[1]);
     expect(emptyDesks(run)).toEqual([3, 4]);
     expect(billOf(run)).toBe(bill + 30);
     expect(expand(run)).toBe('early'); // الدور يفتح في 2001
-    expect(run.cash).toBe(350);
+    expect(run.cash).toBe(250);
   });
 
   test('الدور: 7 مكاتب وإيجار 60، ويفتح في الزيارة اللي قبل مشروع 2001 مو قبلها، وبعده ما فيه أكبر', () => {
@@ -71,13 +71,13 @@ describe('التوسعة', () => {
     }
   });
 
-  test('الرصيد لازم يكفي: 249 مقفل وما يتغير شي، و250 بالضبط تمشي', () => {
-    const run = shopAfter(3, 0, 249);
+  test('الرصيد لازم يكفي: 349 مقفل وما يتغير شي، و350 بالضبط تمشي', () => {
+    const run = shopAfter(3, 0, 349);
     const before = JSON.stringify(run);
     expect(checkExpand(run)).toBe('poor');
     expect(expand(run)).toBe('poor');
     expect(JSON.stringify(run)).toBe(before);
-    run.cash = 250;
+    run.cash = 350;
     expect(expand(run)).toBe('ok');
     expect(run.cash).toBe(0);
   });

@@ -46,9 +46,36 @@ const STRIP_BELOW = 88;
 const STRIP_H = 26;
 const STRIP_GAP = 4;
 
+const WANTED = 'الجمهور يبيها';
+/** سطر «الجمهور يبي اللامع» في أول كم اختيار. */
+const TEACH_WANTED = 2;
+
+/** حد لامع ورا الغلاف، ينبض. */
+function Glow() {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const to = (toValue: number) => Animated.timing(t, { toValue, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
+    const loop = Animated.loop(Animated.sequence([to(1), to(0)]));
+    loop.start();
+    return () => loop.stop();
+  }, [t]);
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
+  return <Animated.View testID="glow" style={[styles.glow, { transform: [{ scale }] }]} />;
+}
+
+function WantedTag() {
+  return (
+    <View testID="wanted" style={styles.wanted}>
+      <Text style={styles.wantedText}>{WANTED}</Text>
+    </View>
+  );
+}
+
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
-function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
+function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
   cover: Cover;
+  /** اللامع: الجمهور يبيه. */
+  wanted: boolean;
   year: number;
   /** رقم المقر: لون الخشبة منه (fixture). */
   hq: number;
@@ -72,15 +99,22 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
     <View style={{ width, height, justifyContent: 'flex-end' }}>
       <View style={[styles.row, { opacity: cover.locked ? 0.35 : 1 }]}>
         <View ref={card}>
+          {wanted && <Glow />}
           <GameCover genre={cover.genre} size={coverW} year={year} />
         </View>
         <View style={styles.beside}>
-          {!compact && <Text style={[styles.genre, { fontSize: tall ? 26 : nameH * 0.76, lineHeight: nameH }]}>{GENRE_NAME[cover.genre]}</Text>}
+          {!compact && (
+            <View style={styles.nameLine}>
+              <Text style={[styles.genre, { fontSize: tall ? 26 : nameH * 0.76, lineHeight: nameH }]}>{GENRE_NAME[cover.genre]}</Text>
+              {wanted && <WantedTag />}
+            </View>
+          )}
           <Pips tasks={cover.tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
         </View>
       </View>
       <View style={[styles.plank, { height: plankH }, { backgroundColor: fixture(hq) }]}>
         {compact && <Text style={styles.plankText}>{GENRE_NAME[cover.genre]}</Text>}
+        {compact && wanted && <WantedTag />}
       </View>
       {cover.locked && (
         <View style={styles.lockWrap}>
@@ -108,7 +142,7 @@ function CoverRow({ cover, year, hq, width, height, pulse, onPick }: {
     });
   };
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={coverLabel(cover)} onPress={press}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={wanted ? `${coverLabel(cover)}. ${WANTED}` : coverLabel(cover)} onPress={press}>
       {({ pressed }) => <View style={pressed && styles.pressed}>{body}</View>}
     </Pressable>
   );
@@ -191,7 +225,7 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
               </Text>
             ) : look.risk === 'none' ? (
               <Text style={styles.sub} numberOfLines={1}>
-                المربعات مهامها، وفريقك تحت
+                {run.index < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : 'المربعات مهامها، وفريقك تحت'}
               </Text>
             ) : (
               // الخطر يمشي معك من الدكّان: تختار وأنت تدري وش لازم تبيع
@@ -206,7 +240,7 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
           {run.covers.map((c) => strips && c.locked ? (
             <LockedStrip key={c.genre} cover={c} width={inner} />
           ) : (
-            <CoverRow key={c.genre} cover={c} year={yearOf(run.index)} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
+            <CoverRow key={c.genre} cover={c} wanted={c.genre === run.wanted} year={yearOf(run.index)} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
           ))}
         </Animated.View>
 
@@ -246,7 +280,9 @@ const styles = StyleSheet.create({
   beside: { flex: 1, alignItems: 'flex-start' },
   genre: { fontFamily: FONTS.display, color: COLORS.ink },
   plank: {
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     paddingHorizontal: SIDE,
     borderRadius: 4,
     borderWidth: LINE,
@@ -256,6 +292,10 @@ const styles = StyleSheet.create({
   },
   // الخط يطلع فوق نص سطره: ننزّله شوي عشان ما يلزق في حافة الرف
   plankText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, marginVertical: -3, top: 1.5, color: COLORS.onBrand },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  glow: { position: 'absolute', top: -6, bottom: -4, left: -6, right: -6, borderRadius: 12, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.glow },
+  wanted: { paddingHorizontal: 6, borderRadius: 7, borderWidth: 1.5, borderColor: COLORS.ink, backgroundColor: COLORS.glow },
+  wantedText: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 16, color: COLORS.ink },
   pressed: { transform: [{ translateY: 3 }] },
   lockWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   lock: {

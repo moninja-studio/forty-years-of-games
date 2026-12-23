@@ -39,3 +39,13 @@ export function shuffle<T>(s: RngHolder, arr: readonly T[]): T[] {
 export function seedToState(seed: number): number {
   return seed | 0;
 }
+
+/**
+ * مجرى عشوائي لحاله، مشتق من البذرة ورقم المشروع: السحب منه ما يغيّر حالة الجولة، وما يحتاج ينحفظ.
+ * salt = وش ينسحب منه، عشان مجريين لنفس المشروع ما يتشابهون.
+ */
+export function streamOf(seed: number, index: number, salt: number): RngHolder {
+  const s: RngHolder = { rngState: seedToState(Math.imul(seed ^ 0x3b3b3b3b, 0x9e3779b1) ^ Math.imul(index + 1, 0x85ebca6b) ^ Math.imul(salt, 0xc2b2ae35)) };
+  nextFloat(s); // بذور متقاربة تعطي أول رقم متقارب بدون هذي
+  return s;
+}

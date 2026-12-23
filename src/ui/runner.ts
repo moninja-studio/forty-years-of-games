@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { STUDIO } from '../data/balance';
-import { assign, step, type AssignResult, type Project } from '../engine/project';
+import { assign, assignLamp, dropLamp, feedEngine, grabLamp, lampOn, step, type AssignResult, type EngineResult, type LampResult, type Project } from '../engine/project';
 
 /** إذا تأخر إطار أكثر من هذا (التطبيق راح للخلفية مثلاً) ما نقفز بالوقت: كأنه توقف. */
 const MAX_FRAME_SECONDS = 0.1;
@@ -44,6 +44,28 @@ export class ProjectRunner {
     return res;
   }
 
+  grabLamp(): boolean {
+    return grabLamp(this.project);
+  }
+
+  /** اللمبة انفلتت بدون ما ياخذها أحد. */
+  dropLamp(): void {
+    dropLamp(this.project);
+    this.emitEvent();
+  }
+
+  assignLamp(employeeId: number): LampResult {
+    const res = assignLamp(this.project, employeeId);
+    if (res === 'ok') this.emitEvent();
+    return res;
+  }
+
+  feedEngine(taskId: number): EngineResult {
+    const res = feedEngine(this.project, taskId);
+    if (res === 'ok') this.emitEvent();
+    return res;
+  }
+
   subscribeEvent = (fn: Listener): (() => void) => {
     this.onEvent.add(fn);
     return () => this.onEvent.delete(fn);
@@ -67,22 +89,24 @@ export class ProjectRunner {
     this.last = now;
     this.acc += dt;
 
-    const doneBefore = countDone(p);
+    const before = screenKey(p);
     while (this.acc >= TICK_SECONDS && !p.review) {
       this.acc -= TICK_SECONDS;
       step(p); // المنطق كله في المحرك
     }
     this.alpha = p.review ? 0 : this.acc / TICK_SECONDS;
-    if (countDone(p) !== doneBefore || p.review) this.emitEvent();
+    if (screenKey(p) !== before || p.review) this.emitEvent();
     this.onFrame.forEach((fn) => fn());
 
     this.raf = p.review ? null : requestAnimationFrame(this.loop);
   };
 }
 
-function countDone(p: Project): number {
-  let n = 0;
-  for (const t of p.tasks) if (t.status === 'done') n++;
+/** اللي يغيّر الشاشة لحاله مع الوقت: مهمة خلصت، أو لمبة نوّرت أو طفت أو خلّصها موظف. */
+function screenKey(p: Project): number {
+  let n = lampOn(p) ? 1 : 0;
+  for (const e of p.employees) if (e.onLamp) n += 2;
+  for (const t of p.tasks) if (t.status === 'done') n += 100;
   return n;
 }
 

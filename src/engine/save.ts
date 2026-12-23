@@ -5,12 +5,12 @@
  * ما ننحفظ إلا بين المشاريع: اختيار، أو دكّان، أو النهاية. المشروع الشغّال ما ينحفظ، واللي قفل وسطه يرجع لاختياره
  * بنفس الأغلفة (العشوائية كلها من rngState المحفوظ، فالباقي يطلع بالحرف).
  */
-import { ERAS, HQS, STUDIO } from '../data/balance';
-import { SKILLS, type Skill } from './project';
-import { eraOf, RUN_PROJECTS, yearOf, type Genre, type Run } from './run';
+import { ERAS, HQS, RESEARCH, STUDIO } from '../data/balance';
+import { SKILLS, wantedSales, type Skill } from './project';
+import { eraOf, LAMPS_MAX, openGenres, researchOpen, RUN_PROJECTS, yearOf, type Genre, type Run } from './run';
 
 /** يزيد كل ما تغيّر شكل Run، أو طالت الجولة (3ب و3ج): الجولة القديمة ما تنفهم على القواعد الجديدة. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** outdated = محفوظة من إصدار ثاني، broken = الملف خربان. الاثنين يعني جولة جديدة. */
 export type Loaded = { run: Run } | 'none' | 'outdated' | 'broken';
@@ -58,8 +58,17 @@ function areCovers(x: unknown, index: number): boolean {
   );
 }
 
+/** الجمهور والأبحاث. اللامع لازم يكون مفتوح في اللعبة الجاية على الرف، واللمبات ما تجي إلا من لعبة أو كيس. */
+function isStudio(run: Run): boolean {
+  const { wanted, lamps, bags, settlement, phase } = run;
+  if (!isInt(lamps, settlement?.lamps ?? 0, LAMPS_MAX) || !isInt(bags, 0, phase === 'shop' ? lamps - settlement!.lamps : 0)) return false;
+  if (lamps > 0 && !researchOpen(run)) return false;
+  return phase === 'over' ? wanted === null : isGenre(wanted) && openGenres(run.shelf).includes(wanted);
+}
+
 function isSettlement(x: unknown, cash: unknown, crew: number): boolean {
-  return isObject(x) && [x.sales, x.salaries, x.rent].every((n) => isInt(n, 0)) && isInt(x.cashBefore) && isInt(x.cashAfter) && isInt(cash) && isList(x.graduates, (id) => isInt(id, 0, crew - 1));
+  if (!isObject(x) || !isInt(x.baseSales, 0) || (x.sales !== x.baseSales && x.sales !== wantedSales(x.baseSales)) || !isInt(x.lamps, 0, RESEARCH.LAMP_AT.length)) return false;
+  return [x.sales, x.salaries, x.rent].every((n) => isInt(n, 0)) && isInt(x.cashBefore) && isInt(x.cashAfter) && isInt(cash) && isList(x.graduates, (id) => isInt(id, 0, crew - 1));
 }
 
 /** هل هذي حالة ممكن توصلها الجولة فعلاً؟ الحقول وحدها ما تكفي: رف ناقص أو مكتب برا المقر يعطّل الشاشة بعدين. */
@@ -87,5 +96,5 @@ export function unpackRun(text: string | null | undefined): Loaded {
   }
   if (!isObject(data) || !isInt(data.v)) return 'broken';
   if (data.v !== SAVE_VERSION) return 'outdated';
-  return isRun(data.run) ? { run: data.run } : 'broken';
+  return isRun(data.run) && isStudio(data.run) ? { run: data.run } : 'broken';
 }

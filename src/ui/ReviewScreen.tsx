@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { STUDIO } from '../data/balance';
+import { AUDIENCE, STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
 import type { Genre, Seat, Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
@@ -296,6 +296,8 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const allOpen = flipped.every(Boolean);
   const [step, setStep] = useState<Step>('cards');
   const [sales, setSales] = useState(0);
+  /** نطة الجمهور صارت: المبيعات مرة ونص. */
+  const [boosted, setBoosted] = useState(false);
   const [bill, setBill] = useState(0);
   const cash = settlement.cashBefore + sales - bill;
   const fullBill = settlement.salaries + settlement.rent;
@@ -343,7 +345,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     const coins = Animated.timing(income, { toValue: 1, duration: MOTION.salesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
     coins.start();
     feel.sales();
-    const stop = countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
+    const counted = () => {
       if (!review.hit) {
         toBill();
         return;
@@ -351,12 +353,25 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
       Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => {
         if (finished) celebrate(toBill);
       });
+    };
+    // اللامعة: العداد يوقف على المبيعات العادية لحظة، وبعدها ينط لمرة ونص
+    let stop = countNumber(0, settlement.baseSales, MOTION.salesCount, setSales, () => {
+      if (!project.wanted) {
+        counted();
+        return;
+      }
+      const pause = setTimeout(() => {
+        setBoosted(true);
+        feel.wanted();
+        stop = countNumber(settlement.baseSales, settlement.sales, MOTION.wantedJump, setSales, counted);
+      }, MOTION.wantedPause);
+      stop = () => clearTimeout(pause);
     });
     return () => {
       stop();
       coins.stop();
     };
-  }, [step, settlement.sales, review.hit, stamp, income, celebrate]);
+  }, [step, settlement.baseSales, settlement.sales, project.wanted, review.hit, stamp, income, celebrate]);
 
   // الرواتب تطلع من الصندوق للموظفين واحد واحد
   useEffect(() => {
@@ -395,6 +410,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const skip = () => {
     feel.salesCut();
     setSales(settlement.sales);
+    setBoosted(project.wanted);
     setBill(fullBill);
     if (review.hit) {
       stamp.stopAnimation();
@@ -456,9 +472,16 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
           <Text testID="game-name" style={[styles.gameName, tight && styles.gameNameSmall]} numberOfLines={1}>
             {name}
           </Text>
-          <Text style={styles.gameGenre}>
-            {GENRE_NAME[genre]}، {year}
-          </Text>
+          {boosted ? (
+            // مكان سطر النوع: الشاشة ما تطول
+            <Text testID="boost" style={[styles.gameGenre, styles.boost]}>
+              الجمهور كان يبيها! × {AUDIENCE.SALES_MULT}
+            </Text>
+          ) : (
+            <Text style={styles.gameGenre}>
+              {GENRE_NAME[genre]}، {year}
+            </Text>
+          )}
         </View>
 
         <View style={styles.cards}>
@@ -563,6 +586,7 @@ const styles = StyleSheet.create({
   top: { alignItems: 'center' },
   gameName: { marginTop: 7, fontFamily: FONTS.display, fontSize: 28, lineHeight: 38, color: COLORS.ink },
   gameNameSmall: { marginTop: 5, fontSize: 23, lineHeight: 30 },
+  boost: { paddingHorizontal: 8, borderRadius: 7, color: COLORS.ink, backgroundColor: COLORS.glow },
   gameGenre: { marginTop: -3, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
   stampWrap: { position: 'absolute', top: 0, pointerEvents: 'none' },
   burst: { position: 'absolute', top: 24, left: 34 },

@@ -1,13 +1,12 @@
 /** اللي يعرضه الفنان من المحرك: الخطر قبل القرار، وعنوان النهاية حسب الضربات. */
 import { ERAS, GRADES, HQS, RUN, STUDIO } from '../src/data/balance';
 import { makeByHand, playProject, randomPolicy, smartPolicy } from '../src/engine/bots';
-import { advance, salesFor } from '../src/engine/project';
+import { advance, salesFor, wantedSales } from '../src/engine/project';
 import { nextFloat, pick } from '../src/engine/rng';
 import {
   billOf, chooseGenre, createRun, emptyDesks, expand, gradeOf, hire, nextGradeHits, nextProject, outlook, RUN_PROJECTS, salaryOf, settle, train,
   type Run,
 } from '../src/engine/run';
-import { averageText } from '../src/ui/numbers';
 import { goalText, gradeTitle, needText } from '../src/ui/words';
 
 const [PIXEL, MUSIC, DEPTH] = ERAS;
@@ -39,18 +38,24 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(outlook(shopAfter(0, 90 - worst - 1)).risk).toBe('sell');
   });
 
-  test('الدرجات بالترتيب: يبيع، ثم خطر، ثم ضربة، ثم ما تكفي ضربة', () => {
+  test('الدرجات بالترتيب: يبيع، ثم خطر، ثم ضربة، ثم اللامع بس، ثم ما تكفي ضربة', () => {
     const at = (cash: number) => outlook(shopAfter(0, 90), { cash: cash - 90 });
     expect(needText(at(50))).toBe('لازم تبيع 40');
     expect(at(50).risk).toBe('sell');
     expect(at(90 - salesFor(RUN.RISKY_SCORE, 10, 1)).risk).toBe('sell');
     expect(at(90 - salesFor(RUN.RISKY_SCORE, 10, 1) - 1).risk).toBe('risky');
     expect(at(90 - salesFor(23 / 3, 10, 1)).risk).toBe('risky'); // 7.7: آخر درجة بدون ختم
-    expect(needText(at(90 - salesFor(23 / 3, 10, 1) - 1))).toBe('لازم ضربة');
-    expect(needText(at(90 - 218))).toBe('لازم تقييم 9'); // ضربة بـ8.7 تبيع 217 وما تكفي
+    const pastRisky = salesFor(23 / 3, 10, 1) + 1;
+    expect(at(90 - pastRisky).risk).toBe('hit');
+    expect(needText(at(90 - pastRisky))).toBe(`لازم تبيع ${pastRisky}`); // مو «لازم ضربة»: لامعة بدون ضربة ممكن تكفي
+    expect(needText(at(90 - 218))).toBe('لازم تبيع 218');
     expect(at(90 - salesFor(STUDIO.SCORE_MAX, 10, 1)).risk).toBe('hit');
-    expect(at(90 - salesFor(STUDIO.SCORE_MAX, 10, 1) - 1)).toMatchObject({ risk: 'short', score: null });
-    expect(needText(at(-200))).toBe('ما تكفي ضربة');
+    const best = salesFor(STUDIO.SCORE_MAX, 10, 1);
+    expect(at(90 - best - 1)).toMatchObject({ risk: 'wanted', score: null });
+    expect(needText(at(90 - best - 1))).toBe('ما يكفي إلا اللامع');
+    expect(at(90 - wantedSales(best)).risk).toBe('wanted');
+    expect(at(90 - wantedSales(best) - 1)).toMatchObject({ risk: 'short', score: null });
+    expect(needText(at(90 - wantedSales(best) - 1))).toBe('ما تكفي ضربة');
   });
 
   test('يحسب على حجم اللعبة الجاية: نفس الناقص أهون في 1993', () => {
@@ -67,7 +72,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
   });
 
   test('المعاينة = اللي يصير فعلاً بعد التوسعة والتوظيف والتدريب، وما تغيّر الجولة', () => {
-    const run = shopAfter(2, 400);
+    const run = shopAfter(2, 500);
     const frozen = JSON.stringify(run);
     const bigger = HQS[1];
     const afterExpand = outlook(run, { cash: -bigger.price, bill: bigger.rent });
@@ -83,31 +88,37 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(outlook(run)).toEqual(afterTrain);
   });
 
-  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، في العصور الثلاثة', () => {
+  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، لامع أو عادي، في العصور الثلاثة', () => {
     const averages = Array.from({ length: STUDIO.CRITICS * (STUDIO.SCORE_MAX - STUDIO.SCORE_MIN) + 1 }, (_, i) => (STUDIO.CRITICS * STUDIO.SCORE_MIN + i) / STUDIO.CRITICS);
     const texts = new Set<string>();
     for (const [index, era] of [[0, PIXEL], [3, MUSIC], [7, DEPTH]] as const) {
       const run = shopAfter(index, 0);
       const bill = billOf(run);
-      for (let need = -30; need <= 640; need++) {
+      for (let need = -30; need <= 1000; need++) {
         const look = outlook(run, { cash: bill - need });
         const text = needText(look);
-        const lives = (average: number) => look.cash + salesFor(average, era.taskCount, era.salesMult) - bill >= 0;
+        /** يعيش بغلاف عادي، ويعيش باللامع. */
+        const sells = (average: number) => {
+          const plain = salesFor(average, era.taskCount, era.salesMult);
+          return [plain, wantedSales(plain)];
+        };
         const word = text?.replace(/[\d.]+/, '#') ?? null;
         texts.add(String(word));
         const number = Number(text?.match(/[\d.]+/)?.[0]);
-        for (const average of averages) {
-          const says =
-            word === null ? true
-            : word === 'لازم تبيع #' ? salesFor(average, era.taskCount, era.salesMult) >= number
-            : word === 'لازم ضربة' ? average >= STUDIO.HIT_AVERAGE
-            : word === 'لازم تقييم #' ? Number(averageText(average)) >= number // مثل ما يشوفها على الرف، بعد التقريب
-            : false; // ما تكفي ضربة
-          if (says !== lives(average)) throw new Error(`عصر ${era.id}، ناقص ${need}، متوسط ${average}: «${text}» والحقيقة ${lives(average) ? 'يعيش' : 'يفلس'}`);
+        const cases = averages.map(sells);
+        if (word === 'ما يكفي إلا اللامع') {
+          // ولا غلاف عادي يعيش بأي درجة، واللامع يعيش بأعلى درجة على الأقل
+          expect([cases.some(([plain]) => plain >= need), cases.some(([, glow]) => glow >= need)]).toEqual([false, true]);
+          continue;
+        }
+        for (const sales of cases.flat()) {
+          const says = word === null ? true : word === 'لازم تبيع #' ? sales >= number : false; // ما تكفي ضربة
+          const lives = look.cash + sales - bill >= 0;
+          if (says !== lives) throw new Error(`عصر ${era.id}، ناقص ${need}، مبيعات ${sales}: «${text}» والحقيقة ${lives ? 'يعيش' : 'يفلس'}`);
         }
       }
     }
-    expect([...texts].sort()).toEqual(['null', 'لازم تبيع #', 'لازم تقييم #', 'لازم ضربة', 'ما تكفي ضربة'].sort());
+    expect([...texts].sort()).toEqual(['null', 'لازم تبيع #', 'ما يكفي إلا اللامع', 'ما تكفي ضربة'].sort());
   });
 
   test('التحذير قبل كل لعبة يطابق اللي صار بعدها: 600 جولة، بتوظيف وتدريب وتوسعة عشوائية', () => {
@@ -135,8 +146,8 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
         else if (look.risk === 'short') expect(alive).toBe(false);
         else {
           expect(alive).toBe(sales >= look.need);
-          if (text === 'لازم ضربة') expect(alive).toBe(average >= STUDIO.HIT_AVERAGE);
-          if (look.risk === 'hit' && average < STUDIO.HIT_AVERAGE) expect(alive).toBe(false);
+          if (text !== 'ما يكفي إلا اللامع') expect(text).toBe(`لازم تبيع ${look.need}`);
+          if (!p.wanted && (look.risk === 'wanted' || (look.risk === 'hit' && average < STUDIO.HIT_AVERAGE))) expect(alive).toBe(false);
         }
         if (run.outcome) {
           broke += alive ? 0 : 1;
@@ -153,7 +164,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     }
     expect(broke).toBeGreaterThan(50);
     for (const risk of ['none', 'sell', 'risky', 'hit']) expect(seen[risk]).toBeGreaterThan(100);
-    expect(seen.short).toBeGreaterThan(0); // نادرة من يوم صارت الضربة تبيع أكثر، وكل حالاتها في الاختبار اللي فوق
+    expect(seen.wanted).toBeGreaterThan(0); // نادرة. و«ما تكفي ضربة» صارت أندر (لازم ولا اللامع يكفي)، وكل حالاتها في الاختبار اللي فوق
   });
 
   test('أقل مبيعات يقولها صادقة: بها يعيش بالضبط، وبأقل منها بقرش يفلس', () => {
@@ -162,7 +173,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
       const run = shopAfter(0, 90 - need);
       nextProject(run);
       expect(outlook(run)).toMatchObject({ need, bill: billOf(run) });
-      chooseGenre(run, run.covers.find((c) => !c.locked)!.genre);
+      chooseGenre(run, run.covers.find((c) => !c.locked && c.genre !== run.wanted)!.genre);
       advance(run.current!.project, run.current!.project.totalTicks);
       settle(run);
       expect(run.outcome).toBe(outcome);

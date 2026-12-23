@@ -16,8 +16,11 @@ const PIXEL = ERAS[0];
 const DEPTH = 8;
 
 /** يخلّص المشروع الحالي بدون ولا سحبة (أسوأ لعبة ممكنة) ويحاسب. */
+/** أول غلاف مفتوح وما يلمع: مبيعاته على الجدول بدون «مرة ونص». */
+const plainCover = (run: Run): Genre => run.covers.find((c) => !c.locked && c.genre !== run.wanted)!.genre;
+
 function idle(run: Run, genre?: Genre): void {
-  const g = genre ?? run.covers.find((c) => !c.locked)!.genre;
+  const g = genre ?? plainCover(run);
   expect(chooseGenre(run, g)).toBe('ok');
   advance(run.current!.project, run.current!.project.totalTicks);
   settle(run);

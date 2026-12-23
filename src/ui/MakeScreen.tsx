@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
-import { isFree, type Skill, type Task } from '../engine/project';
+import { isFree, lampOn, type Skill, type Task } from '../engine/project';
 import type { Seat } from '../engine/run';
 import type { Pick } from './ChooseScreen';
 import { AwayDesk, Desk, deskPadTop, EmptyDesk, heldSize, workDeskHeight } from './Desk';
@@ -9,7 +9,8 @@ import { feel } from './feel';
 import { rectAt } from './finger';
 import { GameBoxWithTime } from './GameBox';
 import { GameCover, gameForm } from './GameCover';
-import { ShopTop } from './icons';
+import { LampIcon, ShopTop } from './icons';
+import { EngineSpot, LAMP, LampSpot } from './Research';
 import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { deskGrid, deskParts, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, MAKE, ringFor, stageLayout, TASK_COLS, type Rect } from './stage';
@@ -17,8 +18,9 @@ import { TaskSquare, TaskTile } from './TaskTile';
 import { COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 interface Drag {
-  taskId: number;
-  skill: Skill;
+  /** رقم المهمة، أو لمبة. */
+  what: number | 'lamp';
+  skill: Skill | null;
   /** مكان المربع الأصلي داخل طبقة التراكب. */
   x: number;
   y: number;
@@ -57,6 +59,12 @@ interface Props {
   /** أول لعبة: تظهر اليد المتحركة لين أول سحبة صحيحة. */
   showHint: boolean;
   onFirstAssign(): void;
+  /** كم شحنة في المحرك أول اللعبة. صفر = ما فيه محرك. */
+  engine: number;
+  /** اليد المتحركة لأول لمبة، ولأول لعبة فيها محرك. */
+  showLampHint: boolean;
+  showEngineHint: boolean;
+  onFirstEngine(): void;
   onOver(): void;
 }
 
@@ -67,7 +75,7 @@ const EDGE_OVERLAP = 4;
 /** لو القياسات تأخرت، الوقت يبدأ على أي حال بعد هذا (ملّي ثانية). */
 const POUR_TIMEOUT = MOTION.pour + 600;
 
-export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, showHint, onFirstAssign, onOver }: Props) {
+export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, showHint, onFirstAssign, engine, showLampHint, showEngineHint, onFirstEngine, onOver }: Props) {
   const version = useRunnerVersion(runner);
   const p = runner.project;
   const { width, height } = useWindowDimensions();
@@ -82,6 +90,9 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
   const underTable = compact ? TABLE_EDGE + 4 : peek + TABLE_EDGE - EDGE_OVERLAP;
   const ringSize = ringFor(stage, screenH, p.tasks.length, DESKS_BOTTOM + gridHeight(grid, deskH) + underTable);
   const boxSize = Math.round(ringSize * 0.6);
+  /** الفراغ على كل جهة من الحلقة: اللمبة يمين والمحرك يسار. */
+  const side = (W - 2 * pad - ringSize) / 2;
+  const lit = lampOn(p);
 
   // ترتيب وصول المهام للصندوق
   for (const t of p.tasks) if (t.status === 'done' && !order.includes(t.id)) order.push(t.id);
@@ -135,10 +146,31 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
     slotViews.current[index] = view;
   }, []);
 
-  // ----- ردود فعل الموظفين (هز، نبضة، موجة) -----
+  // ----- ردود فعل الموظفين (هز، نبضة، موجة). المحرك بعدهم: رقمه = عددهم -----
   const n = p.employees.length;
-  const shakes = useRef(Array.from({ length: n }, () => new Animated.Value(0))).current;
-  const pops = useRef(Array.from({ length: n }, () => new Animated.Value(1))).current;
+  const lampView = useRef<HostInstance>(null);
+  const lampRect = useRef<Rect | undefined>(undefined);
+  const engineView = useRef<HostInstance>(null);
+  const engineRect = useRef<Rect | undefined>(undefined);
+  const measureSides = useCallback(() => {
+    lampView.current?.measureInWindow((x, y, w, h) => {
+      lampRect.current = { x, y, w, h };
+    });
+    engineView.current?.measureInWindow((x, y, w, h) => {
+      engineRect.current = { x, y, w, h };
+      setLayoutRev((r) => r + 1);
+    });
+  }, []);
+  const onLampView = useCallback((view: HostInstance | null) => {
+    lampView.current = view;
+    measureSides();
+  }, [measureSides]);
+  const onEngineView = useCallback((view: HostInstance | null) => {
+    engineView.current = view;
+    measureSides();
+  }, [measureSides]);
+  const shakes = useRef(Array.from({ length: n + 1 }, () => new Animated.Value(0))).current;
+  const pops = useRef(Array.from({ length: n + 1 }, () => new Animated.Value(1))).current;
   const ripples = useRef(Array.from({ length: n }, () => new Animated.Value(0))).current;
 
   const shake = useCallback(
@@ -228,8 +260,8 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
   // ----- السحب -----
   const pan = useRef(new Animated.ValueXY()).current;
   const [drag, setDrag] = useState<Drag | null>(null);
-  /** المهمة اللي تحت الإصبع الحين (أو null). */
-  const grabbed = useRef<number | null>(null);
+  /** المهمة أو اللمبة اللي تحت الإصبع الحين (أو null). */
+  const grabbed = useRef<Drag['what'] | null>(null);
   const hintOn = useRef(showHint);
   const [hintVisible, setHintVisible] = useState(showHint);
   const [hover, setHover] = useState<number | null>(null);
@@ -242,15 +274,17 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
   }, []);
 
   const onGrab = useCallback(
-    (taskId: number, view: HostInstance | null) => {
+    (taskId: Drag['what'], view: HostInstance | null) => {
       if (runner.project.review || !pouredRef.current) return;
+      if (taskId === 'lamp' && !runner.grabLamp()) return;
       pan.stopAnimation(); // لو مربع سابق راجع لمكانه، يوصل فوراً
       grabbed.current = taskId;
       pan.setValue({ x: 0, y: 0 });
       setHovered(null);
       measureRoot();
       runner.project.employees.forEach((e) => measureDesk(e.id));
-      const skill = runner.project.tasks[taskId].skill;
+      measureSides();
+      const skill = taskId === 'lamp' ? null : runner.project.tasks[taskId].skill;
       if (!view) {
         setDrag(null);
         return;
@@ -258,16 +292,16 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       feel.pick();
       view.measureInWindow((x, y, w) => {
         if (grabbed.current !== taskId) return; // انفلت قبل القياس
-        setDrag({ taskId, skill, x: x - rootPos.current.x, y: y - rootPos.current.y, size: w });
+        setDrag({ what: taskId, skill, x: x - rootPos.current.x, y: y - rootPos.current.y, size: w });
       });
     },
-    [measureDesk, measureRoot, pan, runner, setHovered],
+    [measureDesk, measureRoot, measureSides, pan, runner, setHovered],
   );
 
-  // راس الموظف فوق المكتب جزء منه: الإفلات عليه يُحسب
+  // راس الموظف فوق المكتب جزء منه: الإفلات عليه يُحسب. ومعهم المحرك (رقمه n)
   const deskAt = useCallback(
-    (x: number, y: number) => rectAt(deskRects.current.map((r) => r && { ...r, y: r.y - peek, h: r.h + peek }), x, y, DROP_SLOP),
-    [peek],
+    (x: number, y: number) => rectAt([...Array.from({ length: n }, (_, i) => deskRects.current[i]).map((r) => r && { ...r, y: r.y - peek, h: r.h + peek }), engineRect.current], x, y, DROP_SLOP),
+    [n, peek],
   );
 
   const onMove = useCallback(
@@ -278,13 +312,36 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
     [deskAt, pan, setHovered],
   );
 
+  /** اللي بيدك يرجع مكانه. */
+  const goBack = useCallback(() => {
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, speed: 24, bounciness: 4, useNativeDriver: false }).start(({ finished }) => {
+      if (finished && grabbed.current === null) setDrag(null);
+    });
+  }, [pan]);
+  const [engineHint, setEngineHint] = useState(showEngineHint);
+
   const onDrop = useCallback(
     (taskId: number, x: number, y: number, moved: boolean) => {
       if (grabbed.current !== taskId) return;
       grabbed.current = null;
       setHovered(null);
       const desk = moved ? deskAt(x, y) : null;
-      if (desk !== null) {
+      if (desk === n) {
+        const res = runner.feedEngine(taskId);
+        if (res === 'ok') {
+          pan.setValue({ x: 0, y: 0 });
+          setDrag(null);
+          hop(n);
+          feel.engine();
+          setEngineHint(false);
+          onFirstEngine();
+          return;
+        }
+        if (res === 'empty') {
+          shake(n);
+          feel.reject();
+        }
+      } else if (desk !== null) {
         const res = runner.assign(taskId, desk);
         if (res === 'ok') {
           const match = runner.project.tasks[taskId].onSkill;
@@ -305,12 +362,37 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
           feel.reject();
         }
       }
-      // ترجع مكانها
-      Animated.spring(pan, { toValue: { x: 0, y: 0 }, speed: 24, bounciness: 4, useNativeDriver: false }).start(({ finished }) => {
-        if (finished && grabbed.current === null) setDrag(null);
-      });
+      goBack();
     },
-    [accept, deskAt, onFirstAssign, pan, runner, setHovered, shake],
+    [accept, deskAt, goBack, hop, n, onFirstAssign, onFirstEngine, pan, runner, setHovered, shake],
+  );
+
+  const onGrabLamp = useCallback((view: HostInstance | null) => onGrab('lamp', view), [onGrab]);
+  const onDropLamp = useCallback(
+    (x: number, y: number, moved: boolean) => {
+      // إصبع ثاني مسك مهمة بعدها: اللمبة ما تبقى معلّقة
+      if (grabbed.current !== 'lamp') {
+        runner.dropLamp();
+        return;
+      }
+      grabbed.current = null;
+      setHovered(null);
+      const desk = moved ? deskAt(x, y) : null;
+      if (desk !== null && desk !== n && runner.assignLamp(desk) === 'ok') {
+        pan.setValue({ x: 0, y: 0 });
+        setDrag(null);
+        accept(desk, false);
+        feel.lamp();
+        return;
+      }
+      if (desk !== null && !runner.project.review) {
+        shake(desk); // مشغول، أو المحرك: ما ياخذ لمبات
+        feel.reject();
+      }
+      runner.dropLamp();
+      goBack();
+    },
+    [accept, deskAt, goBack, n, pan, runner, setHovered, shake],
   );
 
   // ----- المهمة تطير للشريط -----
@@ -329,7 +411,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       const task = p.tasks[order[index]];
       const empId = task.employeeId;
       if (empId !== null) hop(empId);
-      const desk = empId === null ? undefined : deskRects.current[empId];
+      const desk = empId === null ? engineRect.current : deskRects.current[empId]; // null = خلّصها المحرك
       const slot = slotViews.current[index];
       if (!desk || !slot) {
         land(task.id);
@@ -337,7 +419,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       }
       slot.measureInWindow((x, y, w, h) => {
         const o = rootPos.current;
-        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + padTop + deskRing / 2 - o.y };
+        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + (empId === null ? desk.h / 2 : padTop + deskRing / 2) - o.y };
         // من غير التخصص تعبّي نص الخانة (تحت)
         const to = task.onSkill ? { x: x - o.x, y: y - o.y, w, h } : { x: x - o.x, y: y - o.y + h / 2, w, h: h / 2 };
         const f: Flight = { taskId: task.id, skill: task.skill, from, to, t: new Animated.Value(0) };
@@ -388,6 +470,27 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hintVisible, drag, poured, layoutRev, runner.version]);
 
+  // أول لمبة، وأول لعبة بمحرك: نفس اليد، مرة وحدة
+  const lampHintAt = useRef<number | null>(null);
+  const sideHint = useMemo(() => {
+    if (drag || !poured || over || hintVisible) return null;
+    const o = rootPos.current;
+    const mid = (r: Rect): Point => ({ x: r.x + r.w / 2 - o.x, y: r.y + r.h / 2 - o.y });
+    if (engineHint && p.charges > 0 && engineRect.current) {
+      const waiting = p.tasks.filter((t) => t.status === 'waiting');
+      const task = waiting.find((t) => !p.employees.some((e) => e.skill === t.skill)) ?? waiting[waiting.length - 1];
+      const from = task && tileRects.current[task.id];
+      return from ? { skill: task.skill, from: mid(from), to: mid(engineRect.current) } : null;
+    }
+    if (!showLampHint || !lit || !lampRect.current || (lampHintAt.current ?? p.lamps.next) !== p.lamps.next) return null;
+    const free = p.employees.find(isFree);
+    const to = free && deskRects.current[free.id];
+    if (!to) return null;
+    lampHintAt.current = p.lamps.next;
+    return { skill: null, from: mid(lampRect.current), to: { x: mid(to).x, y: to.y + padTop + deskRing / 2 - o.y } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drag, poured, over, hintVisible, engineHint, showLampHint, lit, layoutRev, version]);
+
   const dragSkill = drag?.skill ?? null;
 
   return (
@@ -408,6 +511,17 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
             bump={landed.size}
             boxOpacity={boxOpacity}
           />
+          {/* إحداثيات يسار/يمين ثابتة: المحرك يسار الحلقة، واللمبة يمينها */}
+          <View style={styles.sides}>
+            <View style={[styles.side, { width: side }]}>
+              {engine > 0 && (
+                <EngineSpot width={side} charges={p.charges} total={engine} dragging={dragSkill !== null} hovered={hover === n} shake={shakes[n]} pop={pops[n]} onView={onEngineView} />
+              )}
+            </View>
+            <View style={[styles.side, { width: side }]}>
+              {p.lamps.at.length > 0 && <LampSpot runner={runner} lit={lit} hidden={drag?.what === 'lamp'} onGrab={onGrabLamp} onMove={onMove} onDrop={onDropLamp} onView={onLampView} />}
+            </View>
+          </View>
         </Animated.View>
 
         <View style={[styles.middle, { paddingBottom: underTable }]}>
@@ -424,7 +538,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
                     taskId={t.id}
                     skill={t.skill}
                     size={tile}
-                    hidden={!poured || drag?.taskId === t.id}
+                    hidden={!poured || drag?.what === t.id}
                     dim={over}
                     onGrab={onGrab}
                     onMove={onMove}
@@ -451,13 +565,14 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
                     key={seat.id}
                     runner={runner}
                     employee={e}
-                    workingOn={e.taskId === null ? null : p.tasks[e.taskId].skill}
+                    workingOn={e.onLamp ? 'lamp' : e.taskId === null ? null : p.tasks[e.taskId].skill}
                     width={deskW}
                     compact={compact}
                     shake={shakes[e.id]}
                     pop={pops[e.id]}
                     ripple={ripples[e.id]}
                     dragSkill={dragSkill}
+                    lampDrag={drag?.what === 'lamp'}
                     hovered={hover === e.id}
                     onView={onDeskView}
                   />
@@ -475,11 +590,21 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
         ))}
         {pour && <PouringCover pour={pour} pick={pick} year={year} />}
         {hint && <DragHint from={hint.from} to={hint.to} w={tile * 0.8} h={tile * 0.8} ghost={<TaskSquare skill={hint.skill} size={tile * 0.8} />} />}
+        {sideHint && (
+          <DragHint
+            key={sideHint.skill ?? 'lamp'}
+            from={sideHint.from}
+            to={sideHint.to}
+            w={sideHint.skill ? tile * 0.8 : LAMP * 0.8}
+            h={sideHint.skill ? tile * 0.8 : LAMP * 0.8}
+            ghost={sideHint.skill ? <TaskSquare skill={sideHint.skill} size={tile * 0.8} /> : <LampIcon size={LAMP * 0.8} />}
+          />
+        )}
         {drag && (
           <Animated.View
             style={[styles.ghost, { left: drag.x, top: drag.y, transform: [...pan.getTranslateTransform(), { scale: 1.1 }] }]}
           >
-            <TaskSquare skill={drag.skill} size={drag.size} lifted />
+            {drag.skill ? <TaskSquare skill={drag.skill} size={drag.size} lifted /> : <LampIcon size={drag.size} />}
           </Animated.View>
         )}
       </View>
@@ -567,6 +692,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
   column: { flex: 1, paddingTop: MAKE.top, paddingBottom: DESKS_BOTTOM },
   top: { alignItems: 'center', justifyContent: 'center', paddingVertical: MAKE.ringPad },
+  sides: { ...StyleSheet.absoluteFill, direction: 'ltr', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', pointerEvents: 'box-none' },
+  side: { alignItems: 'center', pointerEvents: 'box-none' },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bench: { paddingVertical: MAKE.tablePad },
   table: {

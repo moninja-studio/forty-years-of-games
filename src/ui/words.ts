@@ -1,9 +1,8 @@
 /** نصوص تتغير حسب الشخص (مذكر، مؤنث، جمع). منطق نقي بدون React Native عشان ينختبر في Jest. */
-import { STUDIO } from '../data/balance';
+import { ENGINES } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
 import { gradeOf, nextGradeHits, type LastDeskWarning, type Outlook } from '../engine/run';
-import { averageText } from './numbers';
 
 export function isFemale(name: string): boolean {
   return FEMALE_NAMES.includes(name);
@@ -56,11 +55,24 @@ export function awayHint(names: readonly string[], lastGame: boolean): string {
  * الخطر بكلمتين: وش لازم اللعبة الجاية تسوي عشان ما يفلس الاستوديو. null = المصاريف مغطّاة.
  * دقيقة عن قصد: المبيعات تدخل قبل ما تنخصم المصاريف، فما نقول «بتفلس» إلا إذا ولا درجة تكفي.
  */
-export function needText({ risk, need, score }: Outlook): string | null {
+export function needText({ risk, need }: Outlook): string | null {
   if (risk === 'none') return null;
   if (risk === 'short') return 'ما تكفي ضربة';
-  if (risk === 'hit') return score! > STUDIO.HIT_AVERAGE ? `لازم تقييم ${averageText(score!)}` : 'لازم ضربة';
-  return `لازم تبيع ${need}`;
+  // ما نقول «لازم ضربة»: لعبة لامعة بدون ضربة ممكن تكفي
+  return risk === 'wanted' ? 'ما يكفي إلا اللامع' : `لازم تبيع ${need}`;
+}
+
+/** لمبة، لمبتين، 3 إلى 10 لمبات، ومن 11 ترجع مفرد. */
+const lampsWord = (n: number): string => (n === 1 ? 'لمبة' : n === 2 ? 'لمبتين' : `${n} ${n <= 10 ? 'لمبات' : 'لمبة'}`);
+
+/** تحت سعر الكيس وهو بيدك: كم باقي للمحرك، قبل هذا الكيس. */
+export const bagHint = (left: number): string => `باقي ${lampsWord(left)} للمحرك`;
+
+/** وصل المحرك (level 1)، أو كبر. */
+export function engineNews(level: number): string {
+  const { charges } = ENGINES[level - 1];
+  const tasks = charges === 1 ? 'مهمة' : charges === 2 ? 'مهمتين' : `${charges} مهام`;
+  return `${level === 1 ? 'المحرك صار عندك!' : 'المحرك كبر!'} يخلّص ${tasks} كل لعبة`;
 }
 
 /** الضربة وعددها: ضربة، ضربتين، 3 إلى 10 ضربات، ومن 11 ترجع مفرد («12 ضربة»). الرقم نفسه مكتوب كبير جنبها. */

@@ -61,7 +61,7 @@ const tap = async (selector) => {
   await touch('touchEnd');
 };
 const id = (name) => `[data-testid="${name}"]`;
-/** يوصل لحالة الجولة من داخل React: رصيد يكفي، وإذا soon فالمشروع يقرب يخلص (عشان الفحص ما يطول). */
+/** يوصل لحالة الجولة من داخل React: رصيد يكفي، وsoon يقدّم الوقت (عشان الفحص ما يطول): 'lamp' لأول لمبة، و'end' لقرب النهاية. */
 const boost = (soon) =>
   ev((near) => {
     const el = document.querySelector('[data-testid="choose"],[data-testid="shop"],[data-testid="review"],[data-testid^="desk-"]');
@@ -71,7 +71,9 @@ const boost = (soon) =>
         const r = h.memoizedState;
         if (!r || typeof r !== 'object' || !('rngState' in r && 'covers' in r)) continue;
         r.cash = 3000;
-        if (near) r.current.project.tick = r.current.project.totalTicks - 30;
+        const p = r.current?.project;
+        if (near === 'lamp' && p.lamps.at.length) p.tick = p.lamps.at[0] + 1;
+        if (near === 'end') p.tick = p.totalTicks - 30;
         return;
       }
     throw new Error('ما لقينا حالة الجولة');
@@ -110,7 +112,12 @@ for (let r = 1; r <= rounds; r++) {
       await drag(await spot(id(`task-${k}`)), await spot(id(`desk-${k % 3}`))); // آخر وحدة على موظف مشغول: ترجع مكانها
       await sleep(150);
     }
-    await boost(true);
+    await drag(await spot(id('task-5')), await spot(id('engine')));
+    await boost('lamp');
+    await sleep(400);
+    await drag(await spot(id('lamp')), await spot(id('desk-2')));
+    await sleep(300);
+    await boost('end');
     await wait('review');
     await sleep(300);
     for (const c of [0, 1, 2]) {
@@ -122,13 +129,15 @@ for (let r = 1; r <= rounds; r++) {
     await tap(id('next'));
     if ((await wait('shop', 'finished', 'bankrupt')) !== 'shop') break;
     await sleep(2000);
-    await boost(false);
+    await boost();
     if (await has('expand')) {
       await tap(id('expand'));
       await sleep(1800);
     }
     if (await has('candidate-0')) await drag(await spot(id('candidate-0')), await spot('[data-testid^="empty-desk-"]'));
     else await drag(await spot(id('shop-desk-1')), await spot(id('training')));
+    await sleep(400);
+    await drag(await spot(id('bag')), await spot(id('training')));
     await sleep(800);
     await tap(id('next-project'));
     await wait('choose');

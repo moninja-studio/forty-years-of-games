@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import type { Loaded } from '../engine/save';
-import { STUDIO } from '../data/balance';
-import { chooseGenre, createRun, eraOf, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
+import { RESEARCH, STUDIO } from '../data/balance';
+import { chooseGenre, createRun, engineCharges, engineOf, eraOf, nextProject, seatsOf, settle, yearOf, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
 import { feel } from './feel';
 import { runStore } from './keep';
@@ -26,6 +26,9 @@ interface Making {
   pick: Pick;
   /** ترتيب وصول المهام للشريط. */
   order: number[];
+  /** شحنات المحرك أول اللعبة. */
+  engine: number;
+  lampHint: boolean;
 }
 
 type Screen = 'start' | 'choose' | 'make' | 'review' | 'shop' | 'over';
@@ -60,6 +63,8 @@ export function StudioGame() {
   const hintNeeded = useRef(run.index === 0); // اليد المتحركة في أول لعبة بس
   const hireHintNeeded = useRef(run.team.length === STUDIO.START_TEAM.length); // ومثلها لين أول توظيف
 
+  const engineHintNeeded = useRef(engineOf(run.lamps).level <= 1); // لين أول مهمة على المحرك
+
   // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
   const windowH = useWindowDimensions().height;
   const [measuredH, setMeasuredH] = useState<number | null>(null);
@@ -90,7 +95,7 @@ export function StudioGame() {
     (pick: Pick) => {
       const seats = seatsOf(run);
       if (chooseGenre(run, pick.genre) !== 'ok') return;
-      setMaking({ runner: new ProjectRunner(run.current!.project), seats, pick, order: [] });
+      setMaking({ runner: new ProjectRunner(run.current!.project), seats, pick, order: [], engine: engineCharges(run.lamps), lampHint: yearOf(run.index) === RESEARCH.OPENS && run.lamps === 0 });
       setScreen('make');
     },
     [run],
@@ -98,6 +103,10 @@ export function StudioGame() {
 
   const onFirstAssign = useCallback(() => {
     hintNeeded.current = false;
+  }, []);
+
+  const onFirstEngine = useCallback(() => {
+    engineHintNeeded.current = false;
   }, []);
 
   const onFirstHire = useCallback(() => {
@@ -176,6 +185,10 @@ export function StudioGame() {
           order={making.order}
           showHint={hintNeeded.current}
           onFirstAssign={onFirstAssign}
+          engine={making.engine}
+          showLampHint={making.lampHint}
+          showEngineHint={engineHintNeeded.current}
+          onFirstEngine={onFirstEngine}
           onOver={onOver}
         />
       )}

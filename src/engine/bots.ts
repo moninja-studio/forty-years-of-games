@@ -4,18 +4,16 @@
  */
 import { ERAS, HQS, RUN, STUDIO } from '../data/balance';
 import {
-  assign, createProject, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
+  assign, assignLamp, createProject, grabLamp, isFree, lampOn, secondsToTicks, SKILLS, step, taskTicks, feedEngine, type Project, type ProjectSetup, type Skill,
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
-  billOf, checkTrain, chooseGenre, createRun, emptyDesks, eraOfYear, eraSkills, expand, hire, nextHq, nextProject, presentTeam, RUN_PROJECTS,
+  bagPrice, billOf, buyBag, checkBag, checkTrain, chooseGenre, createRun, emptyDesks, eraOfYear, eraSkills, expand, hire, nextHq, nextProject, presentTeam, RUN_PROJECTS,
   salariesOf, salaryOf, settle, train, yearOf, type Genre, type Run,
 } from './run';
 
-export interface Move {
-  taskId: number;
-  employeeId: number;
-}
+/** سحبة: مهمة لموظف، أو مهمة للمحرك، أو اللمبة لموظف. */
+export type Move = { taskId: number; employeeId: number } | { taskId: number; employeeId: 'engine' } | { taskId: 'lamp'; employeeId: number };
 
 /** يقرر السحبة الجاية، أو null إذا ينتظر. */
 export type Policy = (p: Project, rng: RngHolder, dragTicks: number) => Move | null;
@@ -79,6 +77,33 @@ export const smartPolicy: Policy = (p, _rng, dragTicks) => {
   return null;
 };
 
+/** اللمبة: يتركها، أو كل لمبة لأول موظف فاضي، أو بس إذا الموظف الفاضي ما له مهمة تنتظر من لونه. */
+export type LampStyle = 'none' | 'all' | 'balanced';
+
+/** الذكي ومعه اللمبة والمحرك. المحرك ياخذ اللون اللي ما عندك له أحد قبل أي شي، وبعده اللون اللي أهله يتأخرون عليه أكثر. */
+export const studioPolicy = (style: LampStyle): Policy => (p, rng, dragTicks) => {
+  const lamp = style !== 'none' && lampOn(p);
+  if (!lamp && p.charges <= 0) return smartPolicy(p, rng, dragTicks);
+  const free = p.employees.filter(isFree);
+  if (lamp && style === 'all' && free.length) return { taskId: 'lamp', employeeId: free[0].id };
+  const waiting = p.tasks.filter((t) => t.status === 'waiting');
+  const missing = p.charges > 0 && waiting.find((t) => !p.employees.some((e) => e.skill === t.skill));
+  if (missing) return { taskId: missing.id, employeeId: 'engine' };
+  if (free.some((e) => waiting.some((t) => t.skill === e.skill))) return smartPolicy(p, rng, dragTicks);
+  if (lamp && free.length) return { taskId: 'lamp', employeeId: free[0].id };
+  if (p.charges > 0 && waiting.length) {
+    let task = waiting[0];
+    let latest = -1;
+    for (const skill of SKILLS) {
+      const tasks = waiting.filter((t) => t.skill === skill);
+      const end = tasks.length ? specialistsFinishTicks(p, skill, tasks.length, dragTicks) : -1;
+      if (end > latest) [task, latest] = [tasks[0], end];
+    }
+    return { taskId: task.id, employeeId: 'engine' };
+  }
+  return smartPolicy(p, rng, dragTicks);
+};
+
 export interface BotOptions {
   dragSeconds?: number;
   setup?: ProjectSetup;
@@ -94,12 +119,14 @@ export function playProject(p: Project, policy: Policy, rng: RngHolder, nextDrag
     for (;;) {
       if (pending) {
         if (p.tick < pending.at) break;
-        const res = assign(p, pending.taskId, pending.employeeId);
+        const { taskId, employeeId } = pending;
+        const res = taskId === 'lamp' ? assignLamp(p, employeeId) : employeeId === 'engine' ? feedEngine(p, taskId) : assign(p, taskId, employeeId);
         pending = null;
         if (res !== 'ok') break;
       }
       const move = policy(p, rng, planDrag);
       if (!move) break;
+      if (move.taskId === 'lamp') grabLamp(p);
       pending = { ...move, at: p.tick + nextDrag() };
     }
     step(p);
@@ -147,25 +174,30 @@ export type HandSpeed = readonly [min: number, max: number];
 export const HUMAN_HAND: HandSpeed = [RUN.BOT_DRAG_SECONDS_MIN, RUN.BOT_DRAG_SECONDS_MAX];
 
 /** يختار نوع من الأغلفة المفتوحة. */
-export type GenrePolicy = (run: Run, rng: RngHolder, hand: HandSpeed) => Genre;
+export type GenrePolicy = (run: Run, rng: RngHolder, hand: HandSpeed, lamp?: LampStyle) => Genre;
 /** يدير الدكّان بين مشروعين: توسعة وتوظيف وتدريب. */
 export type Manager = (run: Run, rng: RngHolder) => void;
 
-function openGenres(run: Run): Genre[] {
+function openCovers(run: Run): Genre[] {
   return run.covers.filter((c) => !c.locked).map((c) => c.genre);
 }
 
 /** عشوائي: غلاف عشوائي من المتاح. */
-export const randomGenre: GenrePolicy = (run, rng) => pick(rng, openGenres(run));
+export const randomGenre: GenrePolicy = (run, rng) => pick(rng, openCovers(run));
 
-/** الأنسب: يجرب كل غلاف متاح على نسخة من الجولة، ويختار اللي يطلع له أعلى درجة (التعادل: بالقرعة). */
-export const bestGenre: GenrePolicy = (run, rng, hand) => {
+/** يجرب غلاف على نسخة من الجولة، ويرجّع درجته. */
+function tryGenre(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed, lamp?: LampStyle): number {
+  const copy: Run = JSON.parse(JSON.stringify(run));
+  makeByHand(copy, genre, { rngState: rng.rngState }, hand, lamp);
+  return copy.current!.project.review!.score;
+}
+
+/** الأنسب: يجرب كل غلاف متاح، ويختار اللي يطلع له أعلى درجة (التعادل: بالقرعة). ما يشوف اللامع. */
+export const bestGenre: GenrePolicy = (run, rng, hand, lamp) => {
   let best: Genre[] = [];
   let bestScore = -1;
-  for (const genre of openGenres(run)) {
-    const copy: Run = JSON.parse(JSON.stringify(run));
-    makeByHand(copy, genre, { rngState: rng.rngState }, hand);
-    const { score } = copy.current!.project.review!;
+  for (const genre of openCovers(run)) {
+    const score = tryGenre(run, genre, rng, hand, lamp);
     if (score > bestScore) {
       best = [];
       bestScore = score;
@@ -175,11 +207,18 @@ export const bestGenre: GenrePolicy = (run, rng, hand) => {
   return pick(rng, best);
 };
 
+/** دايم اللامع: ما يطالع فريقه. */
+export const wantedGenre: GenrePolicy = (run) => run.wanted!;
+
+/** يوازن: اللامع إذا درجته في التجربة ضربة، وإلا الأنسب. */
+export const balancedGenre: GenrePolicy = (run, rng, hand, lamp) =>
+  tryGenre(run, run.wanted!, rng, hand, lamp) >= STUDIO.HIT_AVERAGE ? run.wanted! : bestGenre(run, rng, hand, lamp);
+
 /** يختار النوع ويوزّع مهامه بالبوت الذكي بسرعة اليد. */
-export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND): void {
+export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND, lamp: LampStyle = 'none'): void {
   const [min, max] = hand.map(secondsToTicks);
   if (chooseGenre(run, genre) !== 'ok') throw new Error(`النوع ${genre} ما ينختار`);
-  playProject(run.current!.project, smartPolicy, rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
+  playProject(run.current!.project, studioPolicy(lamp), rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
 }
 
 export interface ManagerStyle {
@@ -224,6 +263,20 @@ export const goodManager = ({ only, maxHq = HQS.length - 1 }: ManagerStyle = {})
   if (pupil) train(run, pupil.id);
 };
 
+/** يدير زين ويشتري أكياس: كل ما بقى له بعد الكيس مصاريف لعبة كاملة، وما هو يدّخر لمقر فاتح. */
+export const fullManager: Manager = (run, rng) => {
+  goodManager()(run, rng);
+  const next = nextHq(run);
+  if (next && next.opens <= yearOf(run.index + 1)) return;
+  while (checkBag(run) === 'ok' && run.cash - bagPrice(run) >= billOf(run)) buyBag(run);
+};
+
+/** يصرف كل شي وبعده الأكياس كلها. */
+export const spendAllManager: Manager = (run, rng) => {
+  spendManager(run, rng);
+  while (buyBag(run) === 'ok');
+};
+
 /** يصرف كل شي أول ما يقدر، بدون احتياطي: يوسّع، ويوظف أي أحد، ويدرّب كل اللي يقدر عليهم. */
 export const spendManager: Manager = (run) => {
   expand(run);
@@ -261,16 +314,17 @@ export const fillManager = ({ skip = [], saver = false }: FillStyle = {}): Manag
 export interface RunOptions {
   manager?: Manager;
   hand?: HandSpeed;
+  lamp?: LampStyle;
   /** يوقف بعد هذا العدد من المشاريع (بدونه: الجولة كاملة). */
   projects?: number;
 }
 
 /** جولة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان بين المشاريع. */
-export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, hand = HUMAN_HAND, projects = RUN_PROJECTS }: RunOptions = {}): Run {
+export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, hand = HUMAN_HAND, lamp = 'none', projects = RUN_PROJECTS }: RunOptions = {}): Run {
   const run = createRun(seed);
   const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
   for (;;) {
-    makeByHand(run, genrePolicy(run, rng, hand), rng, hand);
+    makeByHand(run, genrePolicy(run, rng, hand, lamp), rng, hand, lamp);
     settle(run);
     if (run.outcome || run.shelf.length >= projects) return run;
     manager?.(run, rng);

@@ -148,6 +148,28 @@ export function Stars({ stars, max = 3, size = 14, color = COLORS.ink, empty = C
   );
 }
 
+/** لمبة الأبحاث. on = منوّرة. */
+export function LampIcon({ size, on = true }: { size: number; on?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+      <Path d="M12 1.8a7.4 7.4 0 0 0-4.3 13.4c.7.6 1.1 1.2 1.1 2h6.4c0-.8.4-1.4 1.1-2A7.4 7.4 0 0 0 12 1.8z" fill={on ? COLORS.glow : COLORS.slot} stroke={COLORS.ink} strokeWidth={1.9} strokeLinejoin="round" />
+      <Path d="M9.4 19.6h5.2M10.4 22.2h3.2" stroke={COLORS.ink} strokeWidth={2} strokeLinecap="round" />
+      {on && <Path d="M9.4 9.4l2.6 2 2.6-2M12 11.4v5" stroke={COLORS.ink} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
+    </Svg>
+  );
+}
+
+/** المحرك: ترس وفيه صاعقة. */
+export function EngineIcon({ size, color = COLORS.ink, hole = COLORS.card }: { size: number; color?: string; hole?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+      <Path d="M12 1.6v20.8M1.6 12h20.8M4.7 4.7l14.6 14.6M19.3 4.7 4.7 19.3" stroke={color} strokeWidth={4.2} />
+      <Circle cx={12} cy={12} r={7.8} fill={color} />
+      <Path d="M13.2 6.8 8.6 13h3l-1 4.4 4.8-6.4h-3z" fill={hole} />
+    </Svg>
+  );
+}
+
 /** قفل: الشي مقفول الحين. */
 export function LockIcon({ size, color = COLORS.ink }: { size: number; color?: string }) {
   return (

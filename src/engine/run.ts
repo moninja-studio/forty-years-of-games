@@ -7,11 +7,11 @@
  *
  * العشوائية كلها من حالة الجولة ببذرة: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف.
  */
-import { ERAS, GRADES, HQS, RUN, STUDIO, type Era, type GenreMix, type Hq } from '../data/balance';
+import { AUDIENCE, ENGINES, ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO, type Era, type GenreMix, type Hq } from '../data/balance';
 import { GAME_NAMES } from '../data/gameNames';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
-import { createProject, salesFor, SKILLS, type Project, type Skill } from './project';
-import { pick, randInt, seedToState, shuffle, type RngHolder } from './rng';
+import { createProject, salesFor, SKILLS, wantedSales, type Project, type Skill } from './project';
+import { chance, pick, randInt, seedToState, shuffle, streamOf, type RngHolder } from './rng';
 
 export type Genre = 'racing' | 'adventure' | 'puzzle' | 'rhythm' | 'rpg';
 
@@ -56,12 +56,16 @@ export interface ShelfGame {
 /** حساب آخر مشروع. */
 export interface Settlement {
   sales: number;
+  /** المبيعات قبل نطة الجمهور. تساوي sales إذا الغلاف ما كان لامع. */
+  baseSales: number;
   salaries: number;
   rent: number;
   cashBefore: number;
   cashAfter: number;
   /** موظفين رجعوا من الدورة بنجمة زيادة. */
   graduates: number[];
+  /** لمبات اللعبة اللي دخلت لوحة الأبحاث. */
+  lamps: number;
 }
 
 export type RunPhase = 'choose' | 'making' | 'shop' | 'over';
@@ -80,9 +84,15 @@ export interface Run extends RngHolder {
   candidates: Candidate[];
   shelf: ShelfGame[];
   covers: Cover[];
+  /** النوع اللي يبيه الجمهور (الغلاف اللامع): في الاختيار للعبة الحالية، وفي الدكّان للجاية. null = ما بقى لعبة. */
+  wanted: Genre | null;
   /** المشروع الحالي من لمسة الغلاف لين المشروع الجاي. */
   current: { genre: Genre; name: string; project: Project } | null;
   settlement: Settlement | null;
+  /** كل لمبات الجولة. مستوى المحرك منها (engineLevel). */
+  lamps: number;
+  /** كم كيس في هذي الزيارة: منه سعر الجاي. */
+  bags: number;
   outcome: RunOutcome | null;
 }
 
@@ -93,6 +103,8 @@ export type TrainResult = 'ok' | 'max' | 'poor' | 'away' | 'last' | 'invalid';
 export type HireResult = 'ok' | 'taken' | 'invalid';
 /** max = ما فيه مقر أكبر، early = ما فتح لسه (Hq.opens)، poor = الرصيد ما يكفي. */
 export type ExpandResult = 'ok' | 'max' | 'early' | 'poor' | 'invalid';
+/** max = خلصت الاختراعات، early = الأبحاث ما فتحت لسه، poor = الرصيد ما يكفي. */
+export type BagResult = 'ok' | 'max' | 'early' | 'poor' | 'invalid';
 
 /** عدد مشاريع الجولة كاملة. */
 export const RUN_PROJECTS = ERAS.reduce((n, e) => n + e.projects, 0);
@@ -162,10 +174,38 @@ function dealMix(rng: RngHolder, { mix }: GenreMix, total: number, taken: readon
   return pick(rng, free.length ? free : moves);
 }
 
+/** الأنواع المقفلة في المشروع رقم index: آخر غلاف على الرف، ومن 2001 آخر غلافين. */
+const lockedGenres = (shelf: readonly ShelfGame[], index: number): Genre[] => shelf.slice(-eraOf(index).locks).map((g) => g.genre);
+
+/** الأنواع اللي بتكون مفتوحة في المشروع الجاي على الرف (رقمه = كم لعبة على الرف). */
+export function openGenres(shelf: readonly ShelfGame[]): Genre[] {
+  const locked = lockedGenres(shelf, shelf.length);
+  return eraOf(shelf.length).genres.map((g) => g.genre).filter((g) => !locked.includes(g));
+}
+
+/** المفتوحة اللي الجمهور مشتاق لها: ما انصنعت أبداً، وإلا أقدم وحدة. أكثر من وحدة = متساوين. */
+export function longedGenres(shelf: readonly ShelfGame[]): Genre[] {
+  const open = openGenres(shelf);
+  const last = (genre: Genre) => shelf.findLastIndex((g) => g.genre === genre);
+  const oldest = Math.min(...open.map(last));
+  return open.filter((g) => last(g) === oldest);
+}
+
+/**
+ * النوع اللي يلمع في المشروع الجاي على الرف. عشوائيته من البذرة ورقم المشروع بس، بعيد عن حالة الجولة:
+ * الأغلفة والأسماء والمرشّحين ما يتغيرون، ونفس الرف يعطي نفس الجواب دايماً.
+ */
+export function drawWanted(seed: number, shelf: readonly ShelfGame[]): Genre {
+  const rng = streamOf(seed, shelf.length, 1);
+  const longed = pick(rng, longedGenres(shelf));
+  const others = openGenres(shelf).filter((g) => g !== longed);
+  return chance(rng, AUDIENCE.LONGING) || !others.length ? longed : pick(rng, others);
+}
+
 /** أغلفة المشروع الحالي بترتيبها على الشاشة. ولا غلافين بنفس الخلطة، وإلا الاختيار بينهم بلا معنى. */
 function dealCovers(run: Run): Cover[] {
   const era = eraOf(run.index);
-  const recent = run.shelf.slice(-era.locks).map((g) => g.genre);
+  const locked = lockedGenres(run.shelf, run.index);
   const dealt: Map<Skill, number>[] = [];
   return era.genres.map((g) => {
     const counts = dealMix(run, g, era.taskCount, dealt);
@@ -173,7 +213,7 @@ function dealCovers(run: Run): Cover[] {
     return {
       genre: g.genre,
       tasks: shuffle(run, [...counts].flatMap(([skill, n]) => Array<Skill>(n).fill(skill))),
-      locked: recent.includes(g.genre),
+      locked: locked.includes(g.genre),
     };
   });
 }
@@ -198,8 +238,11 @@ export function createRun(seed: number): Run {
     candidates: [],
     shelf: [],
     covers: [],
+    wanted: drawWanted(seed, []),
     current: null,
     settlement: null,
+    lamps: 0,
+    bags: 0,
     outcome: null,
   };
   const names = shuffle(run, [...MALE_NAMES, ...FEMALE_NAMES]);
@@ -236,6 +279,25 @@ export function seatsOf(run: Run): (Seat | null)[] {
   });
 }
 
+/** كل اللمبات اللي تنفع: بعدها ما ينوّر شي ولا يطلع الكيس. */
+export const LAMPS_MAX = ENGINES.reduce((n, e) => n + e.lamps, 0);
+
+/** لوحة الأبحاث: مستوى المحرك (صفر = ما وصل)، وكم لمبة وصلت للمستوى الجاي من كم. need صفر = خلصت الاختراعات. */
+export function engineOf(lamps: number): { level: number; have: number; need: number } {
+  let have = lamps;
+  for (let level = 0; level < ENGINES.length; level++) {
+    const need = ENGINES[level].lamps;
+    if (have < need) return { level, have, need };
+    have -= need;
+  }
+  return { level: ENGINES.length, have: 0, need: 0 };
+}
+
+/** كم مهمة يخلّص المحرك في كل لعبة. */
+export function engineCharges(lamps: number): number {
+  return ENGINES[engineOf(lamps).level - 1]?.charges ?? 0;
+}
+
 export function chooseGenre(run: Run, genre: Genre): ChooseResult {
   if (run.phase !== 'choose') return 'invalid';
   const cover = run.covers.find((c) => c.genre === genre);
@@ -246,7 +308,10 @@ export function chooseGenre(run: Run, genre: Genre): ChooseResult {
   const project = createProject(randInt(run, 1, 0x7fffffff), {
     seconds: era.seconds,
     salesMult: era.salesMult,
+    wanted: genre === run.wanted,
     taskLength: era.taskLength,
+    lampsWanted: yearOf(run.index) >= RESEARCH.OPENS ? LAMPS_MAX - run.lamps : 0,
+    charges: engineCharges(run.lamps),
     team: presentTeam(run),
     tasks: cover.tasks,
   });
@@ -270,16 +335,17 @@ export function billOf(run: Run): number {
 
 /**
  * وش لازم اللعبة الجاية تسوي عشان ما يفلس الاستوديو (المبيعات تدخل قبل ما تنخصم المصاريف):
- * none = أي مبيعات تكفي، sell = لازم تبيع need، risky = لازم تبيع كثير، hit = ما يكفي إلا ضربة، short = ولا أعلى درجة تكفي.
+ * none = أي مبيعات تكفي، sell = لازم تبيع need، risky = لازم تبيع كثير، hit = غلاف عادي ما يكفي إلا لو ضرب،
+ * wanted = ما يكفي إلا الغلاف اللامع، short = ولا اللامع بأعلى درجة يكفي.
  */
-export type Risk = 'none' | 'sell' | 'risky' | 'hit' | 'short';
+export type Risk = 'none' | 'sell' | 'risky' | 'hit' | 'wanted' | 'short';
 
 export interface Outlook {
   cash: number;
   bill: number;
   /** أقل مبيعات تمنع الإفلاس. صفر = الرصيد يغطي المصاريف. */
   need: number;
-  /** أقل متوسط نقاد يجيب need، أو null إذا ولا أعلى درجة تكفي. */
+  /** أقل متوسط نقاد يجيب need بغلاف عادي، أو null إذا ولا أعلى درجة تكفي. */
   score: number | null;
   risk: Risk;
 }
@@ -293,7 +359,10 @@ export function outlook(run: Run, change: { cash?: number; bill?: number } = {})
   const top = STUDIO.CRITICS * STUDIO.SCORE_MAX;
   let sum = STUDIO.CRITICS * STUDIO.SCORE_MIN; // متوسط النقاد = مجموعهم على عددهم
   while (sum <= top && salesFor(sum / STUDIO.CRITICS, era.taskCount, era.salesMult) < need) sum++;
-  if (sum > top) return { cash, bill, need, score: null, risk: 'short' };
+  if (sum > top) {
+    const best = wantedSales(salesFor(STUDIO.SCORE_MAX, era.taskCount, era.salesMult));
+    return { cash, bill, need, score: null, risk: best >= need ? 'wanted' : 'short' };
+  }
   const score = sum / STUDIO.CRITICS;
   const risk: Risk = score <= STUDIO.SCORE_MIN ? 'none' : score >= STUDIO.HIT_AVERAGE ? 'hit' : score > RUN.RISKY_SCORE ? 'risky' : 'sell';
   return { cash, bill, need, score, risk };
@@ -334,6 +403,9 @@ export function settle(run: Run): Settlement {
   run.cash = cashBefore + review.sales - salaries - rent;
   run.shelf.push({ genre, name, year: yearOf(run.index), average: review.average, hit: review.hit });
 
+  const lampsBefore = run.lamps;
+  run.lamps = Math.min(LAMPS_MAX, run.lamps + run.current.project.lamps.caught);
+
   const graduates: number[] = [];
   for (const m of run.team) {
     if (!m.training) continue;
@@ -342,10 +414,11 @@ export function settle(run: Run): Settlement {
     graduates.push(m.id);
   }
 
-  run.settlement = { sales: review.sales, salaries, rent, cashBefore, cashAfter: run.cash, graduates };
+  run.settlement = { sales: review.sales, baseSales: review.baseSales, salaries, rent, cashBefore, cashAfter: run.cash, graduates, lamps: run.lamps - lampsBefore };
   if (run.cash < 0) run.outcome = 'bankrupt';
   else if (projectsLeft(run) <= 0) run.outcome = 'finished';
   run.phase = run.outcome ? 'over' : 'shop';
+  run.wanted = run.outcome ? null : drawWanted(run.seed, run.shelf);
   if (run.phase === 'shop') run.candidates = dealCandidates(run);
   return run.settlement;
 }
@@ -402,6 +475,43 @@ export function hire(run: Run, candidateId: number, desk: number): HireResult {
   return 'ok';
 }
 
+/** لوحة الأبحاث في الدكّان: تفتح في الزيارة اللي قبل أول لعبة فيها لمبة. */
+export function researchOpen(run: Run): boolean {
+  return yearOf(run.index + (run.phase === 'shop' ? 1 : 0)) >= RESEARCH.OPENS;
+}
+
+/** سعر الكيس الجاي في هذي الزيارة. */
+export function bagPrice(run: Run): number {
+  return RESEARCH.BAG_PRICE * RESEARCH.BAG_GROWTH ** run.bags;
+}
+
+/** هل ينباع كيس الحين؟ (بدون ما تغيّر شي) */
+export function checkBag(run: Run): BagResult {
+  if (run.phase !== 'shop') return 'invalid';
+  if (!researchOpen(run)) return 'early';
+  if (run.lamps >= LAMPS_MAX) return 'max';
+  return run.cash < bagPrice(run) ? 'poor' : 'ok';
+}
+
+/** كيس فلوس للأبحاث = لمبة وحدة. */
+export function buyBag(run: Run): BagResult {
+  const res = checkBag(run);
+  if (res !== 'ok') return res;
+  run.cash -= bagPrice(run);
+  run.bags++;
+  run.lamps++;
+  return 'ok';
+}
+
+/** خبر الأبحاث أول ما ينفتح الدكّان: المركز فتح، أو لمبات اللعبة وصّلت المحرك لمستوى جديد (رقمه). */
+export function researchNews(run: Run): 'open' | number | null {
+  if (run.phase !== 'shop' || !researchOpen(run)) return null;
+  const now = run.lamps - run.bags;
+  const { level } = engineOf(now);
+  if (level > engineOf(now - run.settlement!.lamps).level) return level;
+  return yearOf(run.index) < RESEARCH.OPENS ? 'open' : null;
+}
+
 /** المقر الجاي، أو null إذا هذا أكبر واحد. */
 export function nextHq(run: Run): Hq | null {
   return HQS[run.hq + 1] ?? null;
@@ -432,6 +542,7 @@ export function nextProject(run: Run): boolean {
   run.index++;
   run.current = null;
   run.settlement = null;
+  run.bags = 0;
   run.candidates = [];
   run.covers = dealCovers(run);
   run.phase = 'choose';

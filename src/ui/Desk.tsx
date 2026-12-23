@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { SkillIcon, Stars, starStep } from './icons';
+import { LampIcon, SkillIcon, Stars, starStep } from './icons';
 import { Avatar, DeskProp, Head } from './People';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
@@ -27,8 +27,8 @@ interface Props {
   width: number;
   /** بطاقة قصيرة بدون راس (DeskGrid). */
   compact?: boolean;
-  /** لون المهمة اللي يشتغل عليها الحين (أو null). */
-  workingOn?: Skill | null;
+  /** لون المهمة اللي يشتغل عليها الحين، أو لمبة (أو null). */
+  workingOn?: Skill | 'lamp' | null;
   shake?: Animated.Value;
   /** نبضة القبول/التسليم (مقياس، 1 = عادي). */
   pop?: Animated.Value;
@@ -36,6 +36,8 @@ interface Props {
   ripple?: Animated.Value;
   /** لون المهمة اللي تنسحب الحين (أو null). */
   dragSkill?: Skill | null;
+  /** اللمبة تنسحب الحين: كل فاضي ياخذها. */
+  lampDrag?: boolean;
   /** الإصبع فوق هذا المكتب. */
   hovered?: boolean;
   onView?(id: number, view: HostInstance | null): void;
@@ -65,7 +67,7 @@ export const workDeskHeight = (width: number, compact: boolean) => deskHeight(de
 function WorkRing({ runner, id, size }: { runner: ProjectRunner; id: number; size: number }) {
   const f = useFrameValue(runner, (r) => {
     const e = r.project.employees[id];
-    if (e.taskId === null || e.workNeeded === 0) return 0;
+    if (e.workNeeded === 0) return 0;
     return Math.min(1, (e.workDone + r.alpha) / e.workNeeded);
   });
   return <Ring size={size} stroke={RING_STROKE} fraction={f} color={COLORS.ink} track={COLORS.track} />;
@@ -134,7 +136,7 @@ function DeskFront({ person, width, compact, dim = false, newStar }: { person: P
 }
 
 function DeskBase({
-  runner, employee, width, compact = false, workingOn = null, shake = STILL.zero, pop = STILL.one, ripple = STILL.zero, dragSkill = null, hovered = false, onView,
+  runner, employee, width, compact = false, workingOn = null, shake = STILL.zero, pop = STILL.one, ripple = STILL.zero, dragSkill = null, lampDrag = false, hovered = false, onView,
 }: Props) {
   const viewRef = useRef<HostInstance>(null);
   const { ring, circle } = deskParts(width, compact);
@@ -142,7 +144,8 @@ function DeskBase({
   const color = SKILL_COLOR[skill];
   const busy = workingOn !== null;
   // وقت السحب: المكتب الفاضي من نفس اللون «يرفع نفسه»
-  const match = dragSkill !== null && !busy && dragSkill === skill;
+  const dragging = dragSkill !== null || lampDrag;
+  const match = !busy && (lampDrag || dragSkill === skill);
   const lift = useRef(new Animated.Value(0)).current;
   const grow = useRef(new Animated.Value(1)).current;
 
@@ -150,8 +153,8 @@ function DeskBase({
     Animated.spring(lift, { toValue: match ? -6 : 0, speed: 30, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
   }, [lift, match]);
   useEffect(() => {
-    Animated.spring(grow, { toValue: hovered && dragSkill !== null ? 1.06 : 1, speed: 40, bounciness: 6, useNativeDriver: USE_NATIVE_DRIVER }).start();
-  }, [grow, hovered, dragSkill]);
+    Animated.spring(grow, { toValue: hovered && dragging ? 1.06 : 1, speed: 40, bounciness: 6, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [grow, hovered, dragging]);
 
   const rippleScale = ripple.interpolate({ inputRange: [0, 1], outputRange: [1, 1.75] });
   const rippleOpacity = ripple.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 1, 0] });
@@ -195,12 +198,12 @@ function DeskBase({
                 height: circle,
                 borderRadius: circle / 2,
                 backgroundColor: color,
-                opacity: dragSkill !== null && busy ? 0.4 : 1,
+                opacity: dragging && busy ? 0.4 : 1,
                 transform: [{ scale: pop }],
               },
             ]}
           >
-            {workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
+            {workingOn === 'lamp' ? <LampIcon size={circle * 0.62} /> : workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
           </Animated.View>
         </View>
         <DeskFront person={employee} width={width} compact={compact} />
