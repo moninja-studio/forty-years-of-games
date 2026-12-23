@@ -233,8 +233,8 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
               {row.map(({ item: m, desk }) =>
                 !m ? (
                   <EmptyDesk key={`empty-${desk}`} desk={desk} width={deskW} compact={compact} />
-                ) : m.training ? (
-                  <AwayDesk key={m.id} person={m} width={deskW} compact={compact} />
+                ) : m.where !== 'here' ? (
+                  <AwayDesk key={m.id} person={m} where={m.where} width={deskW} compact={compact} />
                 ) : (
                   <Desk key={m.id} runner={null} employee={m} width={deskW} compact={compact} pop={pulse[m.skill]} />
                 ),

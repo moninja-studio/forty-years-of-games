@@ -18,7 +18,7 @@ const copyOf = (run: Run): Run => JSON.parse(JSON.stringify(run));
 describe('شراء القطع', () => {
   test('أربع بترتيب ثابت وألوان مختلفة، وأسعار الوثيقة', () => {
     expect(CONSOLE.PARTS.map((p) => [p.id, p.skill, p.price])).toEqual([
-      ['chip', 'code', 250], ['screen', 'art', 500], ['speaker', 'sound', 1000], ['pad', 'story', 2000],
+      ['chip', 'code', 250], ['screen', 'art', 500], ['speaker', 'sound', 1000], ['pad', 'story', 2500],
     ]);
     expect(CONSOLE.PARTS[3].opens).toBe(2001);
   });
@@ -31,7 +31,7 @@ describe('شراء القطع', () => {
       expect(buyPart(run)).toBe('ok');
       expect(run).toEqual({ ...before, parts: i + 1, cash: before.cash - part.price });
     }
-    expect([nextPart(run), checkPart(run), buyPart(run), run.cash]).toEqual([null, 'done', 'done', 1250]);
+    expect([nextPart(run), checkPart(run), buyPart(run), run.cash]).toEqual([null, 'done', 'done', 750]);
   });
 
   test('ما تنشرى: بدون مركز، أو ناقصه ألف، أو الرابعة قبل 2001، أو برا الدكّان. ولا شي يتغير', () => {
@@ -49,7 +49,7 @@ describe('شراء القطع', () => {
 });
 
 describe('ألعابك تبيع أكثر', () => {
-  test('5٪ لكل قطعة على مبيعات النزول، بعد نطة الجمهور، والدخل اللي بعدها يتبعها. والدرجات ما تتأثر', () => {
+  test('3٪ لكل قطعة على مبيعات النزول، بعد نطة الجمهور، والدخل اللي بعدها يتبعها. والدرجات ما تتأثر', () => {
     for (const wanted of [false, true]) {
       const runs = range(0, 4).map((parts) => {
         const run = owner(parts, 900, 2001);
@@ -64,7 +64,7 @@ describe('ألعابك تبيع أكثر', () => {
       expect(plain.sales).toBe(wanted ? wantedSales(bill.baseSales) : bill.baseSales);
       runs.forEach(({ run, game, bill: b }, parts) => {
         expect([game.average, game.hit, b.baseSales]).toEqual([plain.average, plain.hit, bill.baseSales]);
-        expect([game.sales, b.sales]).toEqual(Array(2).fill(Math.round(plain.sales * (1 + 0.05 * parts))));
+        expect([game.sales, b.sales]).toEqual(Array(2).fill(Math.round(plain.sales * (1 + 0.03 * parts))));
         const { share, months } = game.hit ? TAIL.hit : TAIL.plain;
         expect(incomeOf([game], run.month, run.month + months)).toBe(Math.round(game.sales * share));
       });
@@ -148,19 +148,19 @@ describe('نصوص الوثيقة بالحرف', () => {
   test('تحت الجهاز على الرف', () => {
     const label = (centre: boolean, parts: number, year: number) => consoleLabel({ centre, parts, month: monthAt(year) });
     expect([label(false, 0, 1985), label(true, 0, 1988), label(true, 1, 1990), label(true, 2, 1995), label(true, 3, 2000), label(true, 3, 2001), label(true, 4, 2002)]).toEqual([
-      '0 من 4', '250 ألف', '500 ألف', '1 مليون', 'في 2001', '2 مليون', 'جهازك جاهز',
+      '0 من 4', '250 ألف', '500 ألف', '1 مليون', 'في 2001', '2.5 مليون', 'جهازك جاهز',
     ]);
     expect(yearAt(monthAt(2001))).toBe(2001);
   });
 
   test('الهدف، وأنت شايل الكيس، وبعد الشراء', () => {
     const [chip, screen, speaker, pad] = CONSOLE.PARTS;
-    expect([CONSOLE_GOAL, partTitle(screen), PART_GIVES]).toEqual(['اجمع 4 قطع، واصنع جهازك', 'الشاشة لجهازك', 'ألعابك تبيع 5٪ أكثر']);
+    expect([CONSOLE_GOAL, partTitle(screen), PART_GIVES]).toEqual(['اجمع 4 قطع، واصنع جهازك', 'الشاشة لجهازك', 'ألعابك تبيع 3٪ أكثر']);
     expect([partShort(screen, 120), partShort(chip, 5), partShort(speaker, 1250), partShort(pad, 1255), partShort(pad, 90)]).toEqual([
       'ناقصك 120 ألف للشاشة', 'ناقصك 5 ألف للمعالج', 'ناقصك 1.25 مليون للسماعة', 'ناقصك 1.26 مليون ليد التحكم', 'ناقصك 90 ألف ليد التحكم',
     ]);
     expect([1, 2, 3, 4].map(partDone)).toEqual(['ركّبت المعالج! 1 من 4', 'ركّبت الشاشة! 2 من 4', 'ركّبت السماعة! 3 من 4', 'جهازك جاهز!']);
-    expect([1, 2, 4].map((n) => bonusText(n).replace(/[‎‏]/g, ''))).toEqual(['+5٪ جهازك', '+10٪ جهازك', '+20٪ جهازك']);
-    expect(consoleSales(200, 2)).toBe(220);
+    expect([1, 2, 4].map((n) => bonusText(n).replace(/[‎‏]/g, ''))).toEqual(['+3٪ جهازك', '+6٪ جهازك', '+12٪ جهازك']);
+    expect(consoleSales(200, 2)).toBe(212);
   });
 });

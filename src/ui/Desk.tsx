@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
+import type { Whereabouts } from '../engine/run';
 import { SkillIcon, Stars, starStep } from './icons';
 import { Avatar, DeskProp, Head } from './People';
 import { Ring } from './Ring';
@@ -10,7 +11,7 @@ import { TaskSquare } from './TaskTile';
 import {
   COLORS, FONTS, HARD_SHADOW, LINE, SHOP, SKILL_COLOR, SKILL_INK, SKILL_NAME, SKILL_TINT, USE_NATIVE_DRIVER, hardShadow,
 } from './theme';
-import { isFemale } from './words';
+import { isFemale, researchVerb } from './words';
 
 /** اللي يحتاجه المكتب من الموظف (Employee داخل المشروع، أو Member بين المشاريع). */
 export interface Person {
@@ -212,17 +213,19 @@ function DeskBase({
 
 export const Desk = memo(DeskBase);
 
-/** مكتب فاضي: صاحبه في دورة. مكانه محفوظ باسمه، وعليه لافتة. inside = ارتفاع مكان الدائرة. */
-export function AwayDesk({ person, width, compact = false, inside = deskParts(width, compact).ring }: { person: Person; width: number; compact?: boolean; inside?: number }) {
+/** مكتب فاضي: صاحبه في دورة، أو يبحث في المركز (لافتته ليمونية). مكانه محفوظ باسمه. inside = ارتفاع مكان الدائرة. */
+export function AwayDesk({ person, where, width, compact = false, inside = deskParts(width, compact).ring }: { person: Person; where: Whereabouts; width: number; compact?: boolean; inside?: number }) {
   const narrow = width < 80;
+  const lab = where === 'centre';
+  const sign = lab ? researchVerb(person.name) : 'في دورة';
   return (
-    <View testID={`away-${person.id}`} accessibilityLabel={`${personLabel(person)}، في دورة`} style={{ width }}>
+    <View testID={`away-${person.id}`} accessibilityLabel={`${personLabel(person)}، ${sign}${lab ? ' في المركز' : ''}`} style={{ width }}>
       {!compact && <BehindDesk person={person} width={width} hop={STILL.one} head="none" />}
       <View style={[styles.desk, compact && styles.deskCompact, styles.away]}>
         <View style={[styles.inside, { height: inside }]}>
-          <View style={[styles.sign, narrow && styles.signNarrow]}>
-            <Text style={[styles.signText, narrow && styles.signTextNarrow]} numberOfLines={1}>
-              في دورة
+          <View style={[styles.sign, narrow && styles.signNarrow, lab && styles.signLab]}>
+            <Text style={[styles.signText, narrow && styles.signTextNarrow, lab && styles.signTextLab]} numberOfLines={1}>
+              {sign}
             </Text>
           </View>
         </View>
@@ -351,6 +354,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-5deg' }],
   },
   signText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.card },
+  signLab: { backgroundColor: COLORS.glow },
+  signTextLab: { color: COLORS.ink },
   signNarrow: { paddingHorizontal: 4, paddingVertical: 2 },
   signTextNarrow: { fontSize: 12, lineHeight: 17 },
   front: {

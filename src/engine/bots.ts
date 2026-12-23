@@ -8,8 +8,8 @@ import {
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
-  billOf, buyCentre, buyPart, checkPart, checkResearch, checkTrain, chooseGenre, createRun, emptyDesks, END_MONTH, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, nextPart, presentTeam,
-  salariesOf, salaryOf, settle, settleResearch, startResearch, train, yearAt, type Genre, type Run,
+  billOf, buyCentre, buyPart, checkPart, checkSend, checkTrain, chooseGenre, createRun, emptyDesks, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, nextPart, presentTeam,
+  salariesOf, salaryOf, sendToCentre, settle, train, yearAt, type Genre, type Member, type Run,
 } from './run';
 
 /** سحبة: مهمة لموظف، أو مهمة للمحرك. */
@@ -307,16 +307,26 @@ export const spendAllManager: Manager = (run, rng) => {
   while (buyPart(run) === 'ok');
 };
 
-/** هل يبحث بدل ما يصنع لعبة؟ ينسأل بس إذا الأبحاث تنفع تبدأ. */
-export type Researcher = (run: Run) => boolean;
+/** يرسل موظف للمركز (أو ما يرسل)، بعد ما خلّص المدير دكّانه. */
+export type Researcher = (run: Run) => void;
 
-/** يبحث وقتها: الرصيد بعد رواتب الأبحاث (بدون ما يحسب دخله) يغطي لعبة كاملة، وباقي سنين تستفيد من المحرك. */
-export const timelyResearch: Researcher = (run) =>
-  run.cash - RESEARCH.MONTHS * billOf(run) >= gameBill(run) && END_MONTH - run.month >= RUN.BOT_RESEARCH_YEARS * 12;
-/** كل ما انسمح، لين يكمل المحرك. */
-export const alwaysResearch: Researcher = () => true;
-/** نفس الشرط، بس أول بحث بعد 2003. */
-export const lateResearch: Researcher = (run) => yearAt(run.month) > 2003 && run.cash - RESEARCH.MONTHS * billOf(run) >= gameBill(run);
+/** أقل الحاضرين نجوم اللي ينقبلون في المركز، من اللي بقوا بعد الشرط. */
+function sendWeakest(run: Run, may: (m: Member) => boolean = () => true): void {
+  const [who] = run.team.filter((m) => checkSend(run, m.id) === 'ok' && may(m)).sort((a, b) => a.stars - b.stars);
+  if (who) sendToCentre(run, who.id);
+}
+
+/** أقل واحد نجوم له زميل حاضر من لونه. وإذا أرسل أحد للدورة في نفس الزيارة، بس إذا بقى 3 حاضرين. */
+export const timelyResearch: Researcher = (run) => {
+  if (run.team.some((m) => m.training) && presentTeam(run).length <= RUN.BOT_KEEP_PRESENT) return;
+  sendWeakest(run, (m) => presentTeam(run).some((o) => o !== m && o.skill === m.skill));
+};
+/** كل مرة، ولو نقص لون. */
+export const alwaysResearch: Researcher = (run) => sendWeakest(run);
+/** مثل «يلعب كامل»، بس من 2004. */
+export const lateResearch: Researcher = (run) => {
+  if (yearAt(run.month) >= 2004) timelyResearch(run);
+};
 
 /** يصرف كل شي أول ما يقدر، بدون احتياطي: يوسّع، ويوظف أي أحد، ويدرّب كل اللي يقدر عليهم. */
 export const spendManager: Manager = (run) => {
@@ -354,7 +364,7 @@ export const fillManager = ({ skip = [], saver = false }: FillStyle = {}): Manag
 
 export interface RunOptions {
   manager?: Manager;
-  /** متى يبحث (بدونه: ما يبحث أبداً). */
+  /** مين يرسل للمركز (بدونه: ما يرسل أحد). */
   research?: Researcher;
   /** سرعة اليد، ثابتة أو تتغير مع الجولة. */
   hand?: HandSpeed | ((run: Run) => HandSpeed);
@@ -364,23 +374,19 @@ export interface RunOptions {
   onSettle?(run: Run): void;
 }
 
-/** جولة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان، وresearch يقرر: لعبة ولا أبحاث. */
+/** جولة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان، وresearch يرسل للمركز. */
 export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, research, hand = HUMAN_HAND, until = Infinity, onSettle }: RunOptions = {}): Run {
   const run = createRun(seed);
   const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
   const speed = () => (typeof hand === 'function' ? hand(run) : hand);
   for (;;) {
-    if (run.phase === 'choose') {
-      makeByHand(run, genrePolicy(run, rng, speed()), rng, speed());
-      settle(run);
-    } else {
-      playByHand(run.lab!, rng, speed());
-      settleResearch(run);
-    }
+    makeByHand(run, genrePolicy(run, rng, speed()), rng, speed());
+    settle(run);
     onSettle?.(run);
     if (run.outcome || yearAt(run.month) >= until) return run;
     manager?.(run, rng);
-    if (!(checkResearch(run) === 'ok' && research?.(run) && startResearch(run) === 'ok')) nextGame(run);
+    research?.(run);
+    nextGame(run);
   }
 }
 

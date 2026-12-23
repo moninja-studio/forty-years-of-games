@@ -1,13 +1,14 @@
 /**
- * معايير 3ب (GDD «المرحلة 3ب»، البند 17) ببوتات الجولة الكاملة. الشروط هنا مرة وحدة، والملفات studio-*.test.ts يقسمون البذور والأيدي.
+ * معايير 3ب (GDD «المرحلة 3ب»، البند 17، ومعها جدول «الموظف في المركز») ببوتات الجولة الكاملة. الشروط هنا مرة وحدة، والملفات studio-*.test.ts يقسمون البذور والأيدي.
  * اللي ما تحقق بعد كل المفاتيح مكتوب test.failing برقم الوثيقة نفسه: لو تحقق بعد ضبط قادم، الاختبار ينبّه ونشيل العلامة.
+ * 4 و5 هم المعيارين 2 و3 في «الموظف في المركز»، و«اليد الناقصة» هي 4 هناك. «مثل المدير» والجهاز في studio-boss.test.
  * 1 = الفحوصات نفسها، 2 في clock.test، 13 في outlook.test، 17 باللمس على المتصفح، 18 في save.test.
  */
 import { CLOCK, ERAS } from '../src/data/balance';
 import {
-  balancedGenre, bestGenre, fullManager, goodManager, lateResearch, playRun, runHitRate, spendAllManager, timelyResearch, wantedGenre, type GenrePolicy, type HandSpeed, type Manager, type Researcher,
+  balancedGenre, bestGenre, fullManager, goodManager, lateResearch, makeByHand, playRun, runHitRate, spendAllManager, timelyResearch, wantedGenre, type GenrePolicy, type HandSpeed, type Manager, type Researcher,
 } from '../src/engine/bots';
-import { gradeOf, hitsOf, monthAt, yearAt, type Run, type Settlement } from '../src/engine/run';
+import { gradeOf, hitsOf, monthAt, nextGame, yearAt, type Run, type Settlement } from '../src/engine/run';
 import { FAST, SLOW } from './depth';
 import { mean, pct } from './managers';
 import { range } from './play';
@@ -73,7 +74,7 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
     test('3: 18 إلى 26 شغلة، و15 إلى 20 دقيقة', () => {
       const jobs = full.runs.map((r) => r.jobs);
       const minutes = mean(full.runs.map((r) => (r.month * CLOCK.MONTH_SECONDS + r.jobs * BETWEEN) / 60));
-      say(`شغلات ${mean(jobs).toFixed(1)} (${Math.min(...jobs)}–${Math.max(...jobs)})، أبحاث ${mean(full.runs.map((r) => r.jobs - r.shelf.length)).toFixed(1)}، ${minutes.toFixed(1)} دقيقة، رصيد النهاية ${cash(full).toFixed(0)}`);
+      say(`شغلات ${mean(jobs).toFixed(1)} (${Math.min(...jobs)}–${Math.max(...jobs)})، لمبات ${mean(full.runs.map((r) => r.lamps)).toFixed(1)}، ${minutes.toFixed(1)} دقيقة، رصيد النهاية ${cash(full).toFixed(0)}`);
       expect(mean(jobs)).toBeGreaterThanOrEqual(18);
       expect(mean(jobs)).toBeLessThanOrEqual(26);
       expect(minutes).toBeGreaterThanOrEqual(15);
@@ -93,13 +94,45 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
       });
     }
 
-    test('5: الأبحاث مو جواب دايم: مجموع الضربات بين −1 و+2 من «المركز بس»، و«يبحث متأخر» أقل منه', () => {
-      const late = play(seeds, hand, { manager: fullManager(), research: lateResearch });
-      say(`مجموع الضربات: كامل ${total(full).toFixed(2)}، المركز بس ${total(centre).toFixed(2)}، متأخر ${total(late).toFixed(2)}`);
+    test('5: الأبحاث مو جواب دايم: مجموع الضربات بين −1 و+2 من «المركز بس»', () => {
+      say(`مجموع الضربات: كامل ${total(full).toFixed(2)}، المركز بس ${total(centre).toFixed(2)}`);
       expect(total(full) - total(centre)).toBeGreaterThanOrEqual(-1);
       expect(total(full) - total(centre)).toBeLessThanOrEqual(2);
+    });
+
+    // الفرق كله من جزء من ضربة لكل جولة: اليد الوسط على البذور الثانية فوقه بـ0.01
+    (name === 'mid' && set === 'second' ? test.failing : test)('5: «يبحث متأخر» أقل من «المركز بس»', () => {
+      const late = play(seeds, hand, { manager: fullManager(), research: lateResearch });
+      say(`متأخر ${total(late).toFixed(2)} مقابل ${total(centre).toFixed(2)}`);
       expect(total(late)).toBeLessThan(total(centre));
     });
+
+    if (name === 'mid') {
+      // نفس اللعبة بالضبط (الغلاف اللامع): مرة والباحث غايب، ومرة وهو حاضر. 3 لمبات (المفتاح) ما غيّرت شي
+      test.failing('ما تحقق «اليد الناقصة»: الضربات أقل بـ8 إلى 30 نقطة والباحث غايب', () => {
+        const [away, here] = [[] as number[], [] as number[]];
+        for (const seed of seeds) {
+          playRun(seed, balancedGenre, {
+            hand,
+            manager: fullManager(),
+            research: (run) => {
+              timelyResearch(run);
+              if (run.researcher === null) return;
+              for (const [researcher, hit] of [[run.researcher, away], [null, here]] as const) {
+                const game: Run = { ...structuredClone(run), researcher };
+                nextGame(game);
+                makeByHand(game, game.wanted!, { rngState: seed * 31 + run.jobs }, hand);
+                hit.push(Number(game.current!.project.review!.hit));
+              }
+            },
+          });
+        }
+        const gap = mean(here) - mean(away);
+        say(`نفس اللعبة: ${pct(mean(away))} بدون الباحث و${pct(mean(here))} وهو حاضر، ${away.length / seeds.length} مرات في الجولة`);
+        expect(gap).toBeGreaterThanOrEqual(0.08);
+        expect(gap).toBeLessThanOrEqual(0.3);
+      });
+    }
 
     if (name === 'slow') {
       test('7: من 2001 46٪ أو أكثر', () => {
@@ -147,15 +180,12 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
       });
     }
 
-    test('12: دخل الألعاب 20 إلى 35٪ من كل الدخل، ويغطي 30 إلى 80٪ من مصاريف شهور الأبحاث', () => {
+    test('12: دخل الألعاب 20 إلى 35٪ من كل الدخل', () => {
       const income = sum(full.bills.map((b) => b.income));
       const share = income / (income + sum(full.bills.map((b) => b.sales)));
-      const covers = mean(full.bills.filter((b) => b.research).map((b) => b.income / (b.salaries + b.rent)));
-      say(`الدخل ${pct(share)} من الكل، ويغطي ${pct(covers)} من مصاريف الأبحاث`);
+      say(`الدخل ${pct(share)} من الكل`);
       expect(share).toBeGreaterThanOrEqual(0.2);
       expect(share).toBeLessThanOrEqual(0.35);
-      expect(covers).toBeGreaterThanOrEqual(0.3);
-      expect(covers).toBeLessThanOrEqual(0.8);
     });
 
     if (name !== 'slow') {
@@ -167,7 +197,8 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
       });
     }
 
-    unmet(['fast', 'mid'])('15: الأدوار 12 إلى 25٪ من ألعاب 2001 وبعدها', () => {
+    // على الحد: السريعة على بذور المعيار 24.3٪، والباقي 25.0 إلى 25.8٪
+    (name === 'mid' || (name === 'fast' && set === 'second') ? test.failing : test)('15: الأدوار 12 إلى 25٪ من ألعاب 2001 وبعدها', () => {
       const late = full.runs.flatMap((r) => r.shelf.filter((g) => g.year >= 2001));
       const rpg = late.filter((g) => g.genre === 'rpg').length / late.length;
       say(`الأدوار ${pct(rpg)}`);

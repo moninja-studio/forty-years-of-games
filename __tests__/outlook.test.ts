@@ -1,11 +1,10 @@
 /** اللي يعرضه الفنان من المحرك: الخطر قبل القرار، وعنوان النهاية حسب الضربات. */
-import { ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO, TAIL } from '../src/data/balance';
+import { ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO } from '../src/data/balance';
 import { playProject, randomPolicy, smartPolicy } from '../src/engine/bots';
 import { advance, salesFor, step, wantedSales } from '../src/engine/project';
 import { nextFloat, pick } from '../src/engine/rng';
 import {
-  billOf, buyCentre, checkResearch, chooseGenre, createRun, emptyDesks, eraAt, expand, gradeOf, hire, incomeOf, monthAt, nextGame, nextGradeHits, outlook, researchGap, salaryOf, settle, settleResearch,
-  startResearch, train, yearAt, type Run,
+  billOf, buyCentre, chooseGenre, createRun, emptyDesks, eraAt, expand, gradeOf, hire, incomeOf, monthAt, nextGame, nextGradeHits, outlook, salaryOf, sendToCentre, settle, train, type Run,
 } from '../src/engine/run';
 import { goalText, gradeTitle, needText } from '../src/ui/words';
 import { afterGames, openOf, plainCover, range, shelfGame, shopWhen } from './play';
@@ -178,10 +177,10 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect([...texts].sort()).toEqual(['null', 'لازم تبيع # ألف', 'ما يكفي إلا اللامع', 'ما تكفي ضربة'].sort());
   });
 
-  test('التحذير قبل كل لعبة يصدق بعدها: 600 جولة، بتوظيف وتدريب وتوسعة ومركز وأبحاث عشوائية. وولا إفلاس من الأبحاث', () => {
+  test('التحذير قبل كل لعبة يصدق بعدها: 600 جولة، بتوظيف وتدريب وتوسعة ومركز وناس تنرسل له عشوائي. والإرسال ما يغيّر التحذير', () => {
     const seen: Record<string, number> = {};
     let broke = 0;
-    let labs = 0;
+    let sent = 0;
     let covered = 0;
     for (let seed = 1; seed <= 600; seed++) {
       const run = createRun(seed);
@@ -219,47 +218,17 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
         for (const c of run.candidates.slice()) if (nextFloat(rng) < 0.7) hire(run, c.id, pick(rng, emptyDesks(run)));
         for (const m of run.team) if (nextFloat(rng) < 0.5) train(run, m.id);
         if (nextFloat(rng) < 0.5) buyCentre(run);
-        if (checkResearch(run) === 'ok' && nextFloat(rng) < 0.4) {
-          startResearch(run);
-          playProject(run.lab!, seed % 3 ? smartPolicy : () => null, rng, () => 24, 24);
-          settleResearch(run);
-          expect(run.cash).toBeGreaterThanOrEqual(0);
-          labs++;
-        }
         if (seed % 3 === 0) run.cash = 0; // «ما تكفي ضربة» نادرة: نصفّر الصندوق في ثلث الجولات عشان تنفحص
         const shop = outlook(run);
+        if (nextFloat(rng) < 0.4 && sendToCentre(run, pick(rng, run.team).id) === 'ok') sent++;
         nextGame(run);
         expect(outlook(run)).toEqual(shop); // اللي على الزر في الدكّان = اللي في الاختيار
       }
     }
     expect(broke).toBeGreaterThan(50);
-    expect([labs > 100, covered > 0]).toEqual([true, true]);
+    expect([sent > 100, covered > 0]).toEqual([true, true]);
     for (const risk of ['none', 'sell', 'risky', 'hit']) expect(seen[risk]).toBeGreaterThan(30);
     expect(seen.wanted).toBeGreaterThan(0); // نادرة. و«ما تكفي ضربة» صارت أندر (لازم ولا اللامع يكفي)، وكل حالاتها في الاختبار اللي فوق
-  });
-
-  test('الأبحاث: «ناقصك س لرواتبها» صادقة. بـ س تنفتح وما تفلّس حتى لو ما خلّص ولا مهمة، وبأقل منها بألف مقفلة', () => {
-    for (const seed of range(1, 30)) {
-      const run = shopWhen(seed, (r) => yearAt(r.month) >= 1988, 500);
-      buyCentre(run);
-      if (seed % 2) run.shelf = [];
-      run.cash = 0;
-      const gap = researchGap(run);
-      if (!gap) {
-        expect(checkResearch(run)).toBe('ok');
-        continue;
-      }
-      run.cash = gap - 1;
-      expect([researchGap(run), checkResearch(run), startResearch(run), run.phase]).toEqual([1, 'poor', 'poor', 'shop']);
-      run.cash = gap;
-      expect(startResearch(run)).toBe('ok');
-      advance(run.lab!, 1e4);
-      settleResearch(run);
-      expect(run.cash).toBeGreaterThanOrEqual(0);
-      if (seed % 2) expect(run.cash).toBe(0);
-      expect(run.outcome).toBeNull();
-    }
-    expect(TAIL.hit.months).toBeGreaterThan(RESEARCH.MONTHS);
   });
 
   test('أقل مبيعات يقولها صادقة: بها يعيش بالضبط، وبأقل منها بألف يفلس', () => {

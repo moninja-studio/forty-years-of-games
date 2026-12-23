@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import type { Loaded } from '../engine/save';
 import { STUDIO } from '../data/balance';
-import { chooseGenre, createRun, engineOf, eraAt, eraOfYear, nextGame, seatsOf, settle, settleResearch, startResearch, yearAt, type Run, type Seat } from '../engine/run';
+import { chooseGenre, createRun, engineOf, eraAt, eraOfYear, nextGame, seatsOf, settle, yearAt, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
 import { feel } from './feel';
 import { runStore } from './keep';
-import { LabScreen } from './LabScreen';
 import { MakeScreen } from './MakeScreen';
 import { MuteButton } from './MuteButton';
 import { OverScreen } from './OverScreen';
@@ -20,15 +19,13 @@ import { COLORS } from './theme';
 /** وقفة قصيرة بعد آخر مهمة أو آخر ثانية قبل التقييم. */
 const OVER_PAUSE_MS = 700;
 
-/** شغلة على الشاشة: من لمسة الغلاف (أو «ابدأ» أبحاث) لين الخروج من حسابها. */
+/** شغلة على الشاشة: من لمسة الغلاف لين الخروج من حسابها. */
 interface Making {
   runner: ProjectRunner;
   seats: (Seat | null)[];
   /** سنة بدايتها: منها شكل العصر. */
   year: number;
-  /** null = أبحاث. */
-  pick: Pick | null;
-  lab: { level: number; have: number; need: number } | null;
+  pick: Pick;
   /** ترتيب وصول المهام للشريط. */
   order: number[];
   /** شحنات المحرك أول اللعبة. */
@@ -37,7 +34,7 @@ interface Making {
   lesson: boolean;
 }
 
-type Screen = 'start' | 'choose' | 'make' | 'review' | 'lab' | 'shop' | 'over';
+type Screen = 'start' | 'choose' | 'make' | 'review' | 'shop' | 'over';
 
 const store = runStore(() => (globalThis as { localStorage?: globalThis.Storage }).localStorage);
 const UNSAVED = 'جولتك ما تنحفظ هنا. لا تقفل الصفحة';
@@ -54,7 +51,7 @@ function openGame(loaded: Loaded): { run: Run; screen: Screen; updated: boolean 
   return { run, screen: run.phase === 'over' ? 'over' : untouched ? 'choose' : 'start', updated: false };
 }
 
-/** الجولة: اختيار ← صناعة ← تقييم وحساب ← الدكّان ← اختيار (أو أبحاث ← حسابها ← الدكّان) ... ← النهاية. المنطق كله في run.ts. */
+/** الجولة: اختيار ← صناعة ← تقييم وحساب ← الدكّان ← اختيار ... ← النهاية. المنطق كله في run.ts. */
 export function StudioGame() {
   const [opened] = useState(() => openGame(store.load()));
   const [run, setRun] = useState<Run>(opened.run);
@@ -72,6 +69,7 @@ export function StudioGame() {
   const engineHintNeeded = useRef(engineOf(run).level <= 1); // لين أول مهمة على المحرك
   /** اليد المتحركة تسحب الكيس مرة للمركز، ومرة لأول قطعة من الجهاز. */
   const bagHintNeeded = useRef({ centre: !run.centre, part: run.parts === 0 });
+  const sendHintNeeded = useRef(run.lamps === 0 && run.researcher === null); // تسحب موظف للمركز، مرة وحدة بعد ما يشتريه
 
   // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
   const windowH = useWindowDimensions().height;
@@ -104,19 +102,11 @@ export function StudioGame() {
       const seats = seatsOf(run);
       if (chooseGenre(run, pick.genre) !== 'ok') return;
       const { project } = run.current!;
-      setMaking({ runner: new ProjectRunner(project), seats, year: yearAt(run.month), pick, lab: null, order: [], engine: project.charges, lesson: run.shelf.length === 1 });
+      setMaking({ runner: new ProjectRunner(project), seats, year: yearAt(run.month), pick, order: [], engine: project.charges, lesson: run.shelf.length === 1 });
       setScreen('make');
     },
     [run],
   );
-
-  const onResearch = useCallback(() => {
-    const { level, have, need } = engineOf(run);
-    const seats = seatsOf(run);
-    if (startResearch(run) !== 'ok') return;
-    setMaking({ runner: new ProjectRunner(run.lab!), seats, year: yearAt(run.month), pick: null, lab: { level: level + 1, have, need }, order: [], engine: 0, lesson: false });
-    setScreen('make');
-  }, [run]);
 
   const onFirstAssign = useCallback(() => {
     hintNeeded.current = false;
@@ -130,6 +120,10 @@ export function StudioGame() {
     bagHintNeeded.current = { ...bagHintNeeded.current, [to]: false };
   }, []);
 
+  const onSendHint = useCallback(() => {
+    sendHintNeeded.current = false;
+  }, []);
+
   const onFirstHire = useCallback(() => {
     hireHintNeeded.current = false;
   }, []);
@@ -138,7 +132,7 @@ export function StudioGame() {
   useEffect(() => {
     // في الدكّان: أغنية الشغلة اللي خلصت، والجديدة تدخل مع لافتة عصرها
     const era = making ? eraOfYear(making.year) : eraAt(run.month - (run.settlement?.months ?? 0));
-    feel.scene({ screen: screen === 'start' ? 'choose' : screen === 'lab' ? 'review' : screen, era: era.id, first: run.jobs === 0 });
+    feel.scene({ screen: screen === 'start' ? 'choose' : screen, era: era.id, first: run.jobs === 0 });
   }, [screen, run, making]);
 
   const [finished, setFinished] = useState<Making | null>(null);
@@ -146,11 +140,10 @@ export function StudioGame() {
   useEffect(() => {
     if (!finished) return;
     const t = setTimeout(() => {
-      if (finished.lab) settleResearch(run);
-      else settle(run);
+      settle(run);
       keep(run);
       setFinished(null);
-      setScreen(finished.lab ? 'lab' : 'review');
+      setScreen('review');
     }, OVER_PAUSE_MS);
     return () => clearTimeout(t);
   }, [finished, keep, run]);
@@ -163,12 +156,6 @@ export function StudioGame() {
     },
     [run],
   );
-
-  const leaveLab = useCallback(() => {
-    setFlyFrom(null);
-    setMaking(null);
-    setScreen('shop');
-  }, []);
 
   const onNextGame = useCallback(
     (desksTop: number | null) => {
@@ -211,7 +198,6 @@ export function StudioGame() {
           seats={making.seats}
           screenH={screenH}
           pick={making.pick}
-          lab={making.lab}
           order={making.order}
           showHint={hintNeeded.current}
           onFirstAssign={onFirstAssign}
@@ -240,18 +226,6 @@ export function StudioGame() {
           />
         </View>
       )}
-      {making?.lab && screen === 'lab' && (
-        <LabScreen
-          engine={engineOf(run)}
-          done={engineOf(run).level === making.lab.level}
-          settlement={run.settlement!}
-          hq={run.hq}
-          year={making.year}
-          month={run.month}
-          screenH={screenH}
-          onNext={leaveLab}
-        />
-      )}
       {screen === 'shop' && (
         <ShopScreen
           run={run}
@@ -261,9 +235,10 @@ export function StudioGame() {
           onFirstHire={onFirstHire}
           showBagHint={bagHintNeeded.current}
           onBagHint={onBagHint}
+          showSendHint={sendHintNeeded.current}
+          onSendHint={onSendHint}
           onChange={onShopChange}
           onNext={onNextGame}
-          onResearch={onResearch}
         />
       )}
       {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}

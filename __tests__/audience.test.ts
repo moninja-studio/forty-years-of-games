@@ -2,9 +2,9 @@
 import { AUDIENCE, ERAS, STUDIO } from '../src/data/balance';
 import { fullManager, makeByHand, playRun, randomGenre } from '../src/engine/bots';
 import {
-  chooseGenre, createRun, drawWanted, emptyDesks, eraAt, expand, hire, longedGenres, nextGame, openGenres, settle, settleResearch, startResearch, train, type Genre, type Run,
+  chooseGenre, createRun, drawWanted, emptyDesks, eraAt, expand, hire, longedGenres, nextGame, openGenres, recall, sendToCentre, settle, train, type Genre, type Run,
 } from '../src/engine/run';
-import { openOf, shelfGame, work } from './play';
+import { openOf, shelfGame } from './play';
 
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const [PIXEL, MUSIC, DEPTH] = ERAS;
@@ -46,23 +46,22 @@ describe('من يلمع', () => {
     }
   });
 
-  test('مشروع الأبحاث ما يبدّل اللامع ولا الأغلفة ما دام العصر نفسه: ما أحد يبحث عشان يغيّر حظه', () => {
+  test('اللي ينرسل للمركز (أو يرجع منه) ما يبدّل اللامع ولا الأغلفة: ما أحد يبحث عشان يغيّر حظه', () => {
     let same = 0;
     for (const seed of seeds(40)) {
       playRun(seed, randomGenre, {
         manager: (run, rng) => {
           fullManager()(run, rng);
           run.cash += 500;
-          const lab: Run = JSON.parse(JSON.stringify(run));
-          if (startResearch(lab) !== 'ok') return;
-          work(lab.lab!);
-          settleResearch(lab);
-          if (eraAt(lab.month) !== eraAt(run.month)) return;
-          expect(lab.wanted).toBe(run.wanted);
           const now: Run = JSON.parse(JSON.stringify(run));
           nextGame(now);
-          nextGame(lab);
-          expect(lab.covers).toEqual(now.covers);
+          for (const back of [false, true]) {
+            const sent: Run = JSON.parse(JSON.stringify(run));
+            if (sendToCentre(sent, 0) !== 'ok') return;
+            if (back) recall(sent);
+            nextGame(sent);
+            expect(sent).toEqual({ ...now, researcher: back ? null : 0 });
+          }
           same++;
         },
       });
@@ -108,14 +107,14 @@ describe('من يلمع', () => {
 });
 
 describe('كم يبيع', () => {
-  test('مرة ونص بالضبط، ضرب أو ما ضرب، وفوقها 5٪ لكل قطعة من جهازه، والدرجة والنقاد ما يتغيرون', () => {
+  test('مرة ونص بالضبط، ضرب أو ما ضرب، وفوقها 3٪ لكل قطعة من جهازه، والدرجة والنقاد ما يتغيرون', () => {
     expect(AUDIENCE.SALES_MULT).toBe(1.5);
     const seen = { hit: 0, miss: 0 };
     const owned = [0, 0, 0, 0, 0];
     for (const seed of seeds(60)) {
       eachChoice(seed, (run) => {
         // بأرقام مكتوبة هنا مو من الكود: القطع بعد نطة الجمهور
-        const withParts = (sales: number) => Math.round(sales * (1 + 0.05 * run.parts));
+        const withParts = (sales: number) => Math.round(sales * (1 + 0.03 * run.parts));
         const play = (glow: boolean) => {
           const copy: Run = JSON.parse(JSON.stringify(run));
           const genre = run.wanted!;

@@ -5,8 +5,7 @@ import { bestGenre, fullManager, HUMAN_HAND, playRun, randomGenre, runHitRate, t
 import { pick } from '../src/engine/rng';
 import { advance, assign, feedEngine, SKILLS, step, type Project } from '../src/engine/project';
 import {
-  buyCentre, buyPart, checkTrain, chooseGenre, createRun, eraAt, expand, hire, hitsOf, incomeOf, isLastGame, mixCounts, monthAt, nextGame, presentTeam, salariesOf, seatsOf, settle, settleResearch,
-  startResearch, train, yearAt,
+  buyCentre, buyPart, checkTrain, chooseGenre, createRun, eraAt, expand, hire, hitsOf, incomeOf, isLastGame, mixCounts, monthAt, nextGame, presentTeam, salariesOf, seatsOf, sendToCentre, settle, train, yearAt,
   type Genre, type Run,
 } from '../src/engine/run';
 import { afterGames, idle, openOf, play, range, shelfGame, shopWhen } from './play';
@@ -30,15 +29,15 @@ describe('بداية الجولة', () => {
 });
 
 describe('المعيار 2: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف', () => {
-  test('إعادة الجولة كاملة من سجل الاختيارات والسحبات والتوسعة والتوظيف والتدريب والمركز والأبحاث وقطع الجهاز', () => {
+  test('إعادة الجولة كاملة من سجل الاختيارات والسحبات والتوسعة والتوظيف والتدريب والمركز واللي فيه وقطع الجهاز', () => {
     let hired = 0;
     let floors = 0;
-    let labs = 0;
+    let sent = 0;
     let bought = 0;
     for (const seed of [1, 7, 42, 99, 1234]) {
-      /** كل شغلة: نوعها (null = أبحاث)، ومشروعها بسجله، واللي صار في الدكّان بعدها. */
-      const jobs: { genre: Genre | null; project: Project }[] = [];
-      const shops: { hq: number; hired: [name: string, desk: number][]; trained: number[]; centre: boolean; parts: number }[] = [];
+      /** كل لعبة: مشروعها بسجله، واللي صار في الدكّان بعدها. */
+      const jobs: Project[] = [];
+      const shops: { hq: number; hired: [name: string, desk: number][]; trained: number[]; centre: boolean; parts: number; researcher: number | null }[] = [];
       const choices: Genre[] = [];
       const spy: GenrePolicy = (run, rng, hand) => {
         const g = randomGenre(run, rng, hand);
@@ -47,8 +46,11 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
       };
       const manage = fullManager();
       const played = playRun(seed, spy, {
-        research: timelyResearch,
-        onSettle: (run) => jobs.push(run.settlement!.research ? { genre: null, project: run.lab! } : { genre: choices[run.shelf.length - 1], project: run.current!.project }),
+        research: (run) => {
+          timelyResearch(run);
+          shops.at(-1)!.researcher = run.researcher;
+        },
+        onSettle: (run) => jobs.push(run.current!.project),
         manager: (run, rng) => {
           const before = run.team.length;
           const owned = run.centre;
@@ -60,18 +62,15 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
             trained: run.team.filter((m) => m.training).map((m) => m.id),
             centre: run.centre && !owned,
             parts: run.parts - had,
+            researcher: null,
           });
         },
       });
 
       const again = createRun(seed);
-      jobs.forEach(({ genre, project }, i) => {
-        if (genre) expect(chooseGenre(again, genre)).toBe('ok');
-        else {
-          expect(startResearch(again)).toBe('ok');
-          labs++;
-        }
-        const p = genre ? again.current!.project : again.lab!;
+      jobs.forEach((project, i) => {
+        expect(chooseGenre(again, choices[i])).toBe('ok');
+        const p = again.current!.project;
         let k = 0;
         while (!p.over) {
           for (; k < project.log.length && project.log[k].tick === p.tick; k++) {
@@ -80,8 +79,7 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
           }
           step(p);
         }
-        if (genre) settle(again);
-        else settleResearch(again);
+        settle(again);
         if (again.outcome) return;
         const shop = shops[i];
         if (shop.hq > again.hq) expect(expand(again)).toBe('ok');
@@ -95,7 +93,11 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
           expect(buyPart(again)).toBe('ok');
           bought++;
         }
-        if (jobs[i + 1].genre) nextGame(again);
+        if (shop.researcher !== null) {
+          expect(sendToCentre(again, shop.researcher)).toBe('ok');
+          sent++;
+        }
+        nextGame(again);
       });
       expect(again.outcome).toBe('finished');
       expect(JSON.stringify(again)).toBe(JSON.stringify(played));
@@ -104,7 +106,7 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
     // المحل باثنين في كل جولة، والدور في بعضها
     expect(hired).toBeGreaterThan(5 * 2);
     expect(floors).toBeGreaterThan(0);
-    expect(labs).toBeGreaterThan(5);
+    expect(sent).toBe(5 * 6); // المحرك يكمل بست غيبات في كل جولة
     expect(bought).toBeGreaterThan(5);
   });
 
@@ -225,7 +227,7 @@ describe('الحساب', () => {
       const s = run.settlement!;
       const stars = run.team.reduce((n, m) => n + m.stars, 0);
       const income = incomeOf(shelf, from, run.month);
-      expect(s).toMatchObject({ research: false, months: run.month - from, income, cashBefore: cashBefore + income, salaries: Math.round(s.months * RUN.SALARY_PER_STAR * stars), rent: 0, lamps: 0 });
+      expect(s).toMatchObject({ researcher: null, months: run.month - from, income, cashBefore: cashBefore + income, salaries: Math.round(s.months * RUN.SALARY_PER_STAR * stars), rent: 0, lamps: 0 });
       expect(s.sales).toBe(run.shelf.at(-1)!.sales);
       expect(run.cash).toBe(cashBefore + income + s.sales - s.salaries);
       expect(s.cashAfter).toBe(run.cash);
@@ -402,7 +404,7 @@ describe('النهاية', () => {
       expect(nextGame(run)).toBe(false);
       expect(train(run, 0)).toBe('invalid');
       expect(expand(run)).toBe('invalid');
-      expect(startResearch(run)).toBe('invalid');
+      expect(sendToCentre(run, 0)).toBe('invalid');
       expect(run.candidates).toEqual([]);
     }
   });

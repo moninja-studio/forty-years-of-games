@@ -1,15 +1,21 @@
 /**
- * قطع الأبحاث (3ب): المحرك جنب حلقة الوقت وهو ينبني في وسطها، والكيس ونص اللوحة في الدكّان.
+ * قطع الأبحاث (3ب): المحرك جنب حلقة الوقت، والكيس ونص المركز من اللوحة في الدكّان: فاضي، وفيه موظف، ووقت ما تختار بينه وبين الدورة.
  * المحرك له فم مفتوح فوق، واللمبة مدوّرة على قرص حبر: ولا واحد منهم مربع، فما ينقرون «مهمة».
  */
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View, type HostInstance, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { LampIcon } from './icons';
+import type { Skill } from '../engine/project';
+import type { Member } from '../engine/run';
+import { LampIcon, Stars } from './icons';
+import { Figure } from './People';
+import { TaskSquare } from './TaskTile';
 import { COLORS, FONTS, LINE, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { money, moneyParts } from './numbers';
+import { useFingerDrag } from './useFingerDrag';
+import { gapText, lampsText, researchVerb, SEND_INVITE } from './words';
 
-/** لمبة منوّرة على قرصها: تطلع من مكتب اللي خلّص مهمة بحث وتطير للمحرك. */
+/** لمبة منوّرة على قرصها: تطلع من مكتب اللي رجع من المركز وتطير للمحرك. */
 export function LampDisc({ size }: { size: number }) {
   return (
     <View style={[styles.lamp, { width: size, height: size, borderRadius: size / 2 }]}>
@@ -249,22 +255,6 @@ function useLampPop(have: number, from: number): Animated.Value {
   return pop;
 }
 
-/** وسط الحلقة في مشروع الأبحاث: المحرك الجاي ينبني، وكل لمبة تعبّيه. اكتمل = المحرك نفسه بلونه. */
-export function LabBench({ level, have, need, size }: { level: number; have: number; need: number; size: number }) {
-  const pop = useLampPop(have, 1.18);
-  const art = Math.round(size * 0.58);
-  return (
-    <View testID="lab-bench" accessibilityLabel={`المحرك ينبني: ${have} من ${need}`} style={[styles.bench, { width: size, height: size, borderRadius: size * 0.12 }]}>
-      <Animated.View style={{ transform: [{ scale: pop }] }}>
-        {have >= need ? <Machine level={level} charges={level} size={art} /> : <MachineFill level={level} have={have} need={need} size={art} />}
-      </Animated.View>
-      <Text testID="lab-count" style={[styles.count, { fontSize: size * 0.2, lineHeight: size * 0.27 }]}>
-        {have} من {need}
-      </Text>
-    </View>
-  );
-}
-
 /** نص اللوحة قبل الشراء: المركز وسعره. ينسحب عليه كيس الفلوس. */
 export function CentreHalf({ price, tight }: { price: number; tight: boolean }) {
   return (
@@ -280,7 +270,7 @@ export function CentreHalf({ price, tight }: { price: number; tight: boolean }) 
   );
 }
 
-/** نص اللوحة بعد الشراء: كم لمبة وصلت من كم. need صفر = المحرك كامل. invite = «ابدأ أبحاث» ينبض، قبل أول مرة. */
+/** نص اللوحة بعد الشراء: كم لمبة وصلت من كم. need صفر = المحرك كامل. invite = «اسحب موظف» ينبض، قبل أول مرة. */
 export function ResearchHalf({ level, have, need, tight, invite }: { level: number; have: number; need: number; tight: boolean; invite: boolean }) {
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -293,6 +283,7 @@ export function ResearchHalf({ level, have, need, tight, invite }: { level: numb
       pulse.setValue(1);
     };
   }, [invite, pulse]);
+  const pop = useLampPop(have, 1.18);
   const size = tight ? 32 : 42;
   if (!need)
     return (
@@ -304,15 +295,114 @@ export function ResearchHalf({ level, have, need, tight, invite }: { level: numb
       </View>
     );
   return (
-    <Animated.View testID="research" style={[styles.half, tight && styles.halfTight, { transform: [{ scale: pulse }] }, invite && styles.halfInvite]}>
-      <View style={styles.halfWords}>
-        <Text style={[styles.halfTitle, tight && styles.halfTitleTight, invite && tight && styles.inviteTight]}>{invite ? 'ابدأ أبحاث' : 'الأبحاث'}</Text>
+    <Animated.View testID="research" accessibilityLabel={`الأبحاث: ${have} من ${need}. اسحب موظف هنا`} style={[styles.half, tight && styles.halfTight, { transform: [{ scale: pulse }] }, invite && styles.halfInvite, invite && styles.halfStack]}>
+      {invite && <Text style={[styles.halfTitle, tight && styles.halfTitleTight]}>{SEND_INVITE}</Text>}
+      <View style={invite ? styles.gap : styles.halfWords}>
+        {!invite && <Text style={[styles.halfTitle, tight && styles.halfTitleTight]}>الأبحاث</Text>}
         <Text testID="lamps" style={[styles.count, tight && styles.countTight]} numberOfLines={1}>
           {have} من {need}
         </Text>
+        {invite && <MachineFill level={level + 1} have={have} need={need} size={tight ? 24 : 32} />}
       </View>
-      <MachineFill level={level + 1} have={have} need={need} size={size} />
+      {!invite && (
+        <Animated.View style={{ transform: [{ scale: pop }] }}>
+          <MachineFill level={level + 1} have={have} need={need} size={size} />
+        </Animated.View>
+      )}
     </Animated.View>
+  );
+}
+
+/** «‎+4 لمبات»، أو اللون اللي ما يبقى له أحد: مربعه و«بدون رسم». */
+function Brings({ lamps, gap, tight, onGlow = false }: { lamps: number; gap: Skill | null; tight: boolean; onGlow?: boolean }) {
+  const text = [styles.brings, tight && styles.bringsTight, onGlow && styles.onGlow];
+  if (!gap) return <Text testID="brings" style={text} numberOfLines={1}>{lampsText(lamps)}</Text>;
+  return (
+    <View testID="gap" style={styles.gap}>
+      <TaskSquare skill={gap} size={tight ? 16 : 20} />
+      <Text style={[...text, styles.gapText, tight && styles.gapTextTight]} numberOfLines={1}>
+        {gapText(gap)}
+      </Text>
+    </View>
+  );
+}
+
+/** نص المركز وفيه موظف: وجهه، ووش يرجع به. ينسحب منه برا اللوحة ويرجع لمكتبه. ما ينشال وقت السحب، وإلا تضيع حركة الإصبع. */
+export function ResearcherHalf({ person, lamps, gap, tight, lifted, onGrab, onMove, onDrop }: {
+  person: Member;
+  lamps: number;
+  gap: Skill | null;
+  tight: boolean;
+  lifted: boolean;
+  onGrab(view: HostInstance | null): void;
+  onMove(dx: number, dy: number, x: number, y: number): void;
+  onDrop(x: number, y: number, moved: boolean): void;
+}) {
+  const ref = useRef<HostInstance>(null);
+  const pan = useFingerDrag({ onGrab: () => onGrab(ref.current), onMove, onDrop });
+  const verb = researchVerb(person.name);
+  const verbText = <Text style={[styles.halfTitle, tight && styles.halfTitleTight]}>{verb}</Text>;
+  return (
+    <View testID="researcher" accessibilityLabel={`${person.name} ${verb} في المركز. اسحبه برا اللوحة يرجع لمكتبه`} style={[styles.half, tight && styles.halfTight, styles.halfBusy, gap && styles.halfStack]} {...pan}>
+      {/* التحذير أعرض من «+4 لمبات»: سطر لحاله تحت */}
+      <View style={styles.gap}>
+        <View ref={ref} style={lifted && styles.gone}>
+          <Figure name={person.name} skill={person.skill} size={tight ? (gap ? 22 : 28) : 38} />
+        </View>
+        {gap && verbText}
+      </View>
+      {gap ? (
+        <Brings lamps={lamps} gap={gap} tight={tight} />
+      ) : (
+        <View style={styles.halfWords}>
+          {verbText}
+          <Brings lamps={lamps} gap={null} tight={tight} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** نصين متساويين وأنت شايل موظف. اللي تحت الإصبع يكبر، والثاني يبهت. closed = ما يقبله: باهت من لحظة المسك. */
+function Choice({ testID, over, other, closed, style, children }: { testID: string; over: boolean; other: boolean; closed: boolean; style: ViewStyle; children: ReactNode }) {
+  const grow = useRef(new Animated.Value(1)).current;
+  const big = over && !closed;
+  useEffect(() => {
+    Animated.spring(grow, { toValue: big ? 1.06 : 1, speed: 40, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [big, grow]);
+  return (
+    <Animated.View testID={testID} style={[styles.choice, style, big && styles.choiceOver, { opacity: closed ? 0.4 : other ? 0.6 : 1, transform: [{ scale: grow }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** الدورة يمين (نجمة، أخضر) والمركز يسار (لمبة، ليموني). الأول في الصف هو اليمين. */
+export function SendOrTrain({ name, cost, lamps, gap, over, canTrain, canSend, tight }: {
+  name: string;
+  /** سعر الدورة. */
+  cost: number;
+  lamps: number;
+  gap: Skill | null;
+  over: 'train' | 'centre' | null;
+  canTrain: boolean;
+  canSend: boolean;
+  tight: boolean;
+}) {
+  const icon = tight ? 20 : 26;
+  return (
+    <>
+      <Choice testID="train-choice" over={over === 'train'} other={over === 'centre'} closed={!canTrain} style={styles.choiceTrain}>
+        <Stars stars={1} max={1} size={icon} color={COLORS.card} />
+        <Text style={[styles.halfTitle, tight && styles.halfTitleTight, styles.onGreen]}>دورة</Text>
+        <Text style={[styles.brings, tight && styles.bringsTight, styles.onGreen]} numberOfLines={1}>{money(cost)}</Text>
+      </Choice>
+      <Choice testID="centre-choice" over={over === 'centre'} other={over === 'train'} closed={!canSend} style={styles.choiceCentre}>
+        <LampIcon size={icon} />
+        <Text style={[styles.halfTitle, tight && styles.halfTitleTight, styles.onGlow]}>{researchVerb(name)}</Text>
+        <Brings lamps={lamps} gap={gap} tight={tight} onGlow />
+      </Choice>
+    </>
   );
 }
 
@@ -333,7 +423,6 @@ export function MachineArrives({ level, size }: { level: number; size: number })
 
 const styles = StyleSheet.create({
   lamp: { alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.glow, backgroundColor: COLORS.ink, boxShadow: `0px 0px 0px 2px ${COLORS.ink}` },
-  bench: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
   puff: { position: 'absolute', borderWidth: 6, borderColor: COLORS.glow, boxShadow: `0px 0px 0px 2px ${COLORS.ink}`, pointerEvents: 'none' },
   bagArt: { overflow: 'visible' },
   bagPrice: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
@@ -348,7 +437,20 @@ const styles = StyleSheet.create({
   finishedTight: { fontSize: 11.5, lineHeight: 16 },
   count: { fontFamily: FONTS.display, fontSize: 18, lineHeight: 27, color: COLORS.card },
   halfInvite: { borderColor: COLORS.glow },
-  inviteTight: { fontSize: 12.5 },
+  halfStack: { flexDirection: 'column', gap: 1 },
+  halfBusy: { borderColor: COLORS.glow },
+  gone: { opacity: 0 },
+  brings: { fontFamily: FONTS.display, fontSize: 17, lineHeight: 25, color: COLORS.card },
+  bringsTight: { fontSize: 14, lineHeight: 20 },
+  gap: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  gapText: { fontSize: 15 },
+  gapTextTight: { fontSize: 12 },
+  choice: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
+  choiceTrain: { backgroundColor: COLORS.brand },
+  choiceCentre: { backgroundColor: COLORS.glow },
+  choiceOver: { borderColor: COLORS.card, boxShadow: `0px 0px 0px 2px ${COLORS.ink}`, zIndex: 1 },
+  onGreen: { color: COLORS.onBrand },
+  onGlow: { color: COLORS.ink },
   countTight: { fontSize: 14, lineHeight: 22 },
   plate: { flexShrink: 0, paddingHorizontal: 4, paddingTop: 3, paddingBottom: 1, borderRadius: 9, backgroundColor: COLORS.glow },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },

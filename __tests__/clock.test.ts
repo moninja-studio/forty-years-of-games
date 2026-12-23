@@ -1,5 +1,5 @@
 /** الساعة والدخل (3ب): الشهر 40 خطوة، والتقويم، والعصور والنهاية من التاريخ، والألعاب اللي تكمّل تبيع. */
-import { CLOCK, ERAS, HQS, RESEARCH, RUN, STUDIO, TAIL } from '../src/data/balance';
+import { CLOCK, ERAS, HQS, RUN, STUDIO, TAIL } from '../src/data/balance';
 import { balancedGenre, fullManager, playRun, randomGenre, timelyResearch } from '../src/engine/bots';
 import { advance, assign, createProject, deadlineOf, MONTH_TICKS, monthsOf, step } from '../src/engine/project';
 import { chooseGenre, createRun, END_MONTH, eraAt, incomeOf, isLastGame, monthAt, sellingGames, settle, yearAt, type ShelfGame } from '../src/engine/run';
@@ -19,7 +19,6 @@ describe('المعيار 2: الشهر', () => {
       expect([p.over, monthsOf(p)]).toEqual([true, era.months]);
     }
     expect(ERAS.map((e) => [e.from, e.months])).toEqual([[1985, 11], [1991, 14], [2001, 16]]);
-    expect(RESEARCH.MONTHS).toBe(10);
   });
 
   test('اللي يخلّص بدري: شهره اللي بدا ينحسب كامل، والساعة توقف، ويدفع شهوره بس', () => {
@@ -88,7 +87,7 @@ describe('الدخل اللي يمشي', () => {
   });
 
   test('اللي يبان وهو يشتغل (شهر شهر) = اللي ينحسب في النهاية، في كل شغلة من 60 جولة', () => {
-    let research = 0;
+    let sent = 0;
     for (const seed of range(1, 60)) {
       let before = { cash: 100, month: 0, shelf: [] as ShelfGame[] };
       playRun(seed, randomGenre, {
@@ -98,7 +97,7 @@ describe('الدخل اللي يمشي', () => {
           let cash = before.cash;
           for (let m = before.month; m < run.month; m++) cash += incomeOf(before.shelf, m, m + 1);
           expect([cash, cash - before.cash, run.month - before.month]).toEqual([s.cashBefore, s.income, s.months]);
-          research += Number(s.research);
+          sent += Number(s.researcher !== null);
         },
         manager: (run, rng) => {
           fullManager()(run, rng);
@@ -106,7 +105,7 @@ describe('الدخل اللي يمشي', () => {
         },
       });
     }
-    expect(research).toBeGreaterThan(20);
+    expect(sent).toBeGreaterThan(20);
   });
 
   test('ما يدخل دخل على لعبة وهي تنصنع: أول لعبة رصيدها ثابت', () => {
@@ -116,7 +115,7 @@ describe('الدخل اللي يمشي', () => {
   });
 });
 
-test('المعيار 2: نفس البذرة = نفس الجولة بالحرف، بالساعة والمركز والأبحاث', () => {
+test('المعيار 2: نفس البذرة = نفس الجولة بالحرف، بالساعة والمركز واللي فيه', () => {
   for (const seed of [3, 8, 21]) {
     const once = () => JSON.stringify(playRun(seed, balancedGenre, { manager: fullManager(), research: timelyResearch }));
     expect(once()).toBe(once());

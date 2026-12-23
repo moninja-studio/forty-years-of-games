@@ -3,7 +3,7 @@
  *
  * منطق نقي فوق project.ts. الدورة:
  *   choose (تلمس غلاف) ← making (المشروع يمشي بـ step) ← settle (الدخل والمبيعات والمصاريف والرف)
- *   ← shop (تدريب وتوظيف وتوسعة ومركز وقطع جهازه) ← nextGame ← choose ...  أو startResearch ← research ← settleResearch ← shop.
+ *   ← shop (تدريب وتوظيف وتوسعة ومركز وموظف يبحث فيه وقطع جهازه) ← nextGame ← choose ...
  *   وآخرها over (إفلاس، أو كمّل الجولة).
  *
  * التاريخ (Run.month) = كم شهر من يناير 1985. ما يتحرك إلا بالشغل: كل شغلة تزيده بشهورها (monthsOf).
@@ -62,10 +62,8 @@ export interface ShelfGame {
   sales: number;
 }
 
-/** حساب آخر شغلة. */
+/** حساب آخر لعبة. */
 export interface Settlement {
-  /** لعبة، ولا أبحاث (ما لها مبيعات). */
-  research: boolean;
   /** كم شهر أخذت. */
   months: number;
   /** دخل الألعاب القديمة في شهورها. دخل الرصيد وأنت تشتغل، فهو داخل في cashBefore. */
@@ -79,11 +77,13 @@ export interface Settlement {
   cashAfter: number;
   /** موظفين رجعوا من الدورة بنجمة زيادة. */
   graduates: number[];
-  /** لمبات نوّرت في الأبحاث. */
+  /** الموظف اللي رجع من مركز الأبحاث، أو null. */
+  researcher: number | null;
+  /** اللمبات اللي رجع بها. */
   lamps: number;
 }
 
-export type RunPhase = 'choose' | 'making' | 'shop' | 'research' | 'over';
+export type RunPhase = 'choose' | 'making' | 'shop' | 'over';
 export type RunOutcome = 'finished' | 'bankrupt';
 
 export interface Run extends RngHolder {
@@ -91,7 +91,7 @@ export interface Run extends RngHolder {
   phase: RunPhase;
   /** التاريخ: كم شهر من يناير 1985. وقت الشغلة = شهر بدايتها، ويزيد لما تنحسب. */
   month: number;
-  /** كم شغلة خلصت (ألعاب وأبحاث). للبذرة بس. */
+  /** كم لعبة خلصت. */
   jobs: number;
   cash: number;
   /** رقم المقر في HQS: دكّان، ثم محل، ثم دور. */
@@ -106,11 +106,11 @@ export interface Run extends RngHolder {
   wanted: Genre | null;
   /** اللعبة الحالية من لمسة الغلاف لين اللي بعدها. */
   current: { genre: Genre; name: string; project: Project } | null;
-  /** مشروع الأبحاث الحالي لين الشغلة اللي بعده. */
-  lab: Project | null;
   settlement: Settlement | null;
   /** اشترى مركز الأبحاث (ومعه المحرك). */
   centre: boolean;
+  /** رقم الموظف اللي في المركز: يغيب اللعبة الجاية، ويرجع بلمبات. رقم واحد، فالكرسي واحد. */
+  researcher: number | null;
   /** كل لمبات الجولة. مستوى المحرك منها (engineOf). */
   lamps: number;
   /** كم قطعة من جهازك اشترى. الترتيب ثابت، فالعدد يكفي. */
@@ -119,7 +119,7 @@ export interface Run extends RngHolder {
 }
 
 export type ChooseResult = 'ok' | 'locked' | 'invalid';
-/** max = وصل أعلى نجوم، poor = الرصيد ما يكفي، away = في دورة أصلاً، last = آخر واحد باقي في الدكّان. */
+/** max = وصل أعلى نجوم، poor = الرصيد ما يكفي، away = في دورة أو في المركز، last = آخر واحد باقي في الدكّان. */
 export type TrainResult = 'ok' | 'max' | 'poor' | 'away' | 'last' | 'invalid';
 /** taken = المكتب مو فاضي. */
 export type HireResult = 'ok' | 'taken' | 'invalid';
@@ -127,8 +127,8 @@ export type HireResult = 'ok' | 'taken' | 'invalid';
 export type ExpandResult = 'ok' | 'max' | 'early' | 'poor' | 'invalid';
 /** own = عنده، early = ما ينعرض لسه، poor = الرصيد ما يكفي. */
 export type CentreResult = 'ok' | 'own' | 'early' | 'poor' | 'invalid';
-/** none = ما عنده مركز، max = المحرك كامل، late = ما يبقى بعدها وقت لعبة، poor = ما يغطي رواتبها. */
-export type ResearchResult = 'ok' | 'none' | 'max' | 'late' | 'poor' | 'invalid';
+/** none = ما عنده مركز، max = المحرك كامل، late = الجاية آخر لعبة، taken = الكرسي مشغول، away = في دورة، last = آخر واحد حاضر. */
+export type SendResult = 'ok' | 'none' | 'max' | 'late' | 'taken' | 'away' | 'last' | 'invalid';
 
 /** none = ما عنده مركز، done = كل القطع معه، early = ما فتحت لسه (ConsolePart.opens)، poor = الرصيد ما يكفي. */
 export type PartResult = 'ok' | 'none' | 'done' | 'early' | 'poor' | 'invalid';
@@ -206,7 +206,7 @@ export function longedGenres(shelf: readonly ShelfGame[], era: Era): Genre[] {
 
 /**
  * النوع اللي يلمع في اللعبة الجاية على الرف. عشوائيته من البذرة وعدد الألعاب بس، بعيد عن حالة الجولة:
- * نفس الرف ونفس العصر = نفس الجواب، فمشروع الأبحاث ما يبدّله.
+ * نفس الرف ونفس العصر = نفس الجواب.
  */
 export function drawWanted(seed: number, shelf: readonly ShelfGame[], era: Era): Genre {
   const rng = streamOf(seed, shelf.length, 1);
@@ -217,7 +217,7 @@ export function drawWanted(seed: number, shelf: readonly ShelfGame[], era: Era):
 
 /**
  * أغلفة اللعبة الجاية بترتيبها على الشاشة. ولا غلافين بنفس الخلطة، وإلا الاختيار بينهم بلا معنى.
- * مثل اللامع، من البذرة والرف والعصر بس: تنتظرك مثل ما هي، وما أحد يبحث عشان يبدّل أغلفته.
+ * مثل اللامع، من البذرة والرف والعصر بس: تنتظرك مثل ما هي، وما يبدّلها أي شي في الدكّان.
  */
 function dealCovers({ seed, shelf, month }: Run): Cover[] {
   const rng = streamOf(seed, shelf.length, 2);
@@ -258,9 +258,9 @@ export function createRun(seed: number): Run {
     covers: [],
     wanted: drawWanted(seed, [], ERAS[0]),
     current: null,
-    lab: null,
     settlement: null,
     centre: false,
+    researcher: null,
     lamps: 0,
     parts: 0,
     outcome: null,
@@ -271,31 +271,38 @@ export function createRun(seed: number): Run {
   return run;
 }
 
-/** الحاضرين في هذي الشغلة (الباقي في دورة). ترتيبهم = رقم الموظف داخل Project. */
+/** وين الموظف اللعبة الجاية: حاضر، أو في دورة، أو يبحث في المركز. */
+export type Whereabouts = 'here' | 'training' | 'centre';
+export const whereIs = (run: Pick<Run, 'researcher'>, m: Pick<Member, 'id' | 'training'>): Whereabouts => (m.training ? 'training' : run.researcher === m.id ? 'centre' : 'here');
+
+/** الحاضرين في هذي الشغلة (الباقي في دورة أو في المركز). ترتيبهم = رقم الموظف داخل Project. */
 export function presentTeam(run: Run): Member[] {
-  return run.team.filter((m) => !m.training);
+  return run.team.filter((m) => whereIs(run, m) === 'here');
 }
 
 export function hqOf(run: Run): Hq {
   return HQS[run.hq];
 }
 
-/** أرقام المكاتب الفاضية (ما لها صاحب). مكتب اللي في دورة محجوز له. */
+/** أرقام المكاتب الفاضية (ما لها صاحب). مكتب الغايب محجوز له. */
 export function emptyDesks(run: Run): number[] {
   return Array.from({ length: hqOf(run).desks }, (_, i) => i).filter((i) => !run.team.some((m) => m.desk === i));
 }
 
-/** مكتب له صاحب في مشروع، ورقمه داخل Project (أو null إذا هو في دورة). */
+/** مكتب له صاحب في مشروع، ورقمه داخل Project (أو null إذا هو غايب، وwhere تقول وين). */
 export interface Seat extends Member {
+  where: Whereabouts;
   employeeId: number | null;
 }
 
-/** كل مكاتب المقر بترتيبها الثابت، وnull = مكتب فاضي. نسخة: ما تتغير لما يرجع المتدرب بعد الحساب. */
+/** كل مكاتب المقر بترتيبها الثابت، وnull = مكتب فاضي. نسخة: ما تتغير لما يرجع الغايب بعد الحساب. */
 export function seatsOf(run: Run): (Seat | null)[] {
   const present = presentTeam(run);
   return Array.from({ length: hqOf(run).desks }, (_, desk) => {
     const m = run.team.find((x) => x.desk === desk);
-    return m ? { ...m, employeeId: m.training ? null : present.indexOf(m) } : null;
+    if (!m) return null;
+    const where = whereIs(run, m);
+    return { ...m, where, employeeId: where === 'here' ? present.indexOf(m) : null };
   });
 }
 
@@ -444,7 +451,7 @@ function dealCandidates(run: Run): Candidate[] {
 
 /**
  * الشغلة خلصت: التاريخ يمشي بشهورها، ودخل الألعاب القديمة فيها ثم مبيعاتها يدخلون، وبعدها تنخصم الرواتب (على نجوم وقتها،
- * حتى اللي في دورة) والإيجار مرة وحدة، والمتدرب يرجع بنجمة.
+ * حتى الغايب) والإيجار مرة وحدة، والمتدرب يرجع بنجمة، والباحث بلمباته.
  */
 function close(run: Run, project: Project, sales: number, baseSales: number): Settlement {
   const months = monthsOf(project);
@@ -462,8 +469,12 @@ function close(run: Run, project: Project, sales: number, baseSales: number): Se
     m.stars = Math.min(STUDIO.STARS_MAX, m.stars + 1);
     graduates.push(m.id);
   }
+  const { researcher } = run;
+  const lamps = researcher === null ? 0 : lampsToBring(run);
+  run.researcher = null;
+  run.lamps += lamps;
   run.covers = [];
-  run.settlement = { research: project.research, months, income, sales, baseSales, salaries, rent, cashBefore, cashAfter: run.cash, graduates, lamps: 0 };
+  run.settlement = { months, income, sales, baseSales, salaries, rent, cashBefore, cashAfter: run.cash, graduates, researcher, lamps };
   return run.settlement;
 }
 
@@ -496,7 +507,7 @@ export function settle(run: Run): Settlement {
 export function checkTrain(run: Run, memberId: number): TrainResult {
   const m = run.team.find((x) => x.id === memberId);
   if (run.phase !== 'shop' || !m) return 'invalid';
-  if (m.training) return 'away';
+  if (whereIs(run, m) !== 'here') return 'away';
   if (m.stars >= STUDIO.STARS_MAX) return 'max';
   if (run.cash < RUN.TRAIN_COST) return 'poor';
   if (presentTeam(run).length <= 1) return 'last'; // لازم يبقى أحد يصنع اللعبة الجاية
@@ -518,7 +529,7 @@ export interface LastDeskWarning {
 }
 
 /**
- * تحذير آخر مكتب: باقي مكتب فاضي واحد، وفيه تخصص من عصر اللعبة الجاية أو اللي بعده ما عندك له أحد (اللي في دورة موجود)،
+ * تحذير آخر مكتب: باقي مكتب فاضي واحد، وفيه تخصص من عصر اللعبة الجاية أو اللي بعده ما عندك له أحد (الغايب موجود)،
  * والمرشّح نفسه مو من تخصص ناقص. إذا الناقص أكثر من واحد يقول الأقرب. تحذير بس: التوظيف ينقبل مثل ما هو (قرار المدير، GDD 3أ).
  */
 export function lastDeskWarning(run: Run, candidate: Pick<Candidate, 'skill'>): LastDeskWarning | null {
@@ -562,44 +573,44 @@ export function buyCentre(run: Run): CentreResult {
   return 'ok';
 }
 
-/** كم ينقص الرصيد ودخل ألعابك عن رواتب مشروع أبحاث كامل. صفر = الأبحاث ما تفلّسه. */
-export const researchGap = (run: Run): number => shortfall(run, run.cash, billOf(run), RESEARCH.MONTHS);
+/** كم لمبة يرجع بها اللي ينرسل الحين: الباقي على المحرك الكامل إذا كان أقل. */
+export const lampsToBring = (run: Pick<Run, 'lamps'>): number => Math.min(RESEARCH.LAMPS, LAMPS_MAX - run.lamps);
 
-/** هل يبدأ مشروع أبحاث؟ (بدون ما تغيّر شي) */
-export function checkResearch(run: Run): ResearchResult {
-  if (run.phase !== 'shop') return 'invalid';
+/** هل المركز ينتظر أحد؟ عنده مركز، والكرسي فاضي، والمحرك ناقص، وبعد اللعبة الجاية لعبة تستفيد. */
+export const centreOpen = (run: Run): boolean => run.phase === 'shop' && run.centre && run.researcher === null && run.lamps < LAMPS_MAX && !isLastGame(run);
+
+/** هل ينقبل في المركز؟ (بدون ما تغيّر شي) */
+export function checkSend(run: Run, memberId: number): SendResult {
+  const m = run.team.find((x) => x.id === memberId);
+  if (run.phase !== 'shop' || !m) return 'invalid';
   if (!run.centre) return 'none';
   if (run.lamps >= LAMPS_MAX) return 'max';
-  if (run.month + RESEARCH.MONTHS >= END_MONTH) return 'late';
-  return researchGap(run) > 0 ? 'poor' : 'ok';
-}
-
-/** سنة بدون لعبة: مهام بعدد اللمبات الباقية (10 بالكثير)، ألوانها من ألوان ناسك الحاضرين. المحرك هو اللي على الطاولة، فما يشتغل. */
-export function startResearch(run: Run): ResearchResult {
-  const res = checkResearch(run);
-  if (res !== 'ok') return res;
-  const { have, need } = engineOf(run);
-  const rng = streamOf(run.seed, run.jobs, 3);
-  const team = presentTeam(run);
-  const count = Math.min(RESEARCH.TASKS, need - have);
-  // كل واحد ياخذ دوره، فالألوان على قد الفريق
-  const tasks = shuffle(rng, Array.from({ length: Math.ceil(count / team.length) }, () => shuffle(rng, team.map((m) => m.skill))).flat().slice(0, count));
-  run.lab = createProject(randInt(rng, 1, 0x7fffffff), { seconds: RESEARCH.MONTHS * CLOCK.MONTH_SECONDS, taskLength: eraAt(run.month).taskLength, research: true, team, tasks });
-  run.current = null;
-  run.settlement = null;
-  run.candidates = [];
-  run.phase = 'research';
+  if (isLastGame(run)) return 'late';
+  if (run.researcher !== null) return 'taken';
+  if (m.training) return 'away';
+  if (presentTeam(run).length <= 1) return 'last'; // لازم يبقى أحد يصنع اللعبة الجاية
   return 'ok';
 }
 
-/** خلص مشروع الأبحاث: كل مهمة خلصت لمبة، والحساب، ونرجع للدكّان. */
-export function settleResearch(run: Run): Settlement {
-  if (run.phase !== 'research' || !run.lab?.over) throw new Error('settleResearch قبل ما تخلص الأبحاث');
-  const settlement = close(run, run.lab, 0, 0);
-  settlement.lamps = run.lab.tasks.filter((t) => t.status === 'done').length;
-  run.lamps += settlement.lamps;
-  openShop(run);
-  return settlement;
+/** يغيب اللعبة الجاية ويرجع بلمبات. ما له سعر: الثمن يده الناقصة، وراتبه يمشي. */
+export function sendToCentre(run: Run, memberId: number): SendResult {
+  const res = checkSend(run, memberId);
+  if (res === 'ok') run.researcher = memberId;
+  return res;
+}
+
+/** يرجع لمكتبه قبل «لعبة جديدة»: كأنه ما انرسل. */
+export function recall(run: Run): boolean {
+  if (run.phase !== 'shop' || run.researcher === null) return false;
+  run.researcher = null;
+  return true;
+}
+
+/** لون هذا الموظف إذا ما يبقى له أحد حاضر في اللعبة الجاية بدونه (وعصرها يطلبه)، وإلا null. تحذير بس، ما يمنع. */
+export function skillGap(run: Run, memberId: number): Skill | null {
+  const m = run.team.find((x) => x.id === memberId);
+  if (!m || !eraSkills(eraAt(run.month)).includes(m.skill)) return null;
+  return presentTeam(run).some((o) => o !== m && o.skill === m.skill) ? null : m.skill;
 }
 
 // ----- جهازك -----
@@ -654,7 +665,6 @@ export function expand(run: Run): ExpandResult {
 export function nextGame(run: Run): boolean {
   if (run.phase !== 'shop') return false;
   run.current = null;
-  run.lab = null;
   run.settlement = null;
   run.candidates = [];
   run.covers = dealCovers(run);

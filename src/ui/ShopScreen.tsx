@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Animated, Easing, I18nManager, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { CONSOLE, RESEARCH, RUN } from '../data/balance';
 import {
-  billOf, buyCentre, buyPart, checkCentre, checkExpand, checkPart, checkResearch, checkTrain, emptyDesks, engineOf, eraAt, expand, hire, hqOf, isLastGame, lastDeskWarning, nextHq, nextPart, outlook, presentTeam,
-  researchGap, salaryOf, train, yearAt,
-  type Candidate, type Member, type Run, type TrainResult,
+  billOf, buyCentre, buyPart, centreOpen, checkCentre, checkExpand, checkPart, checkSend, checkTrain, emptyDesks, engineOf, eraAt, expand, hire, hqOf, isLastGame, lampsToBring, lastDeskWarning, nextHq, nextPart, outlook, presentTeam,
+  recall, salaryOf, sendToCentre, skillGap, train, whereIs, yearAt,
+  type Candidate, type Member, type Run, type SendResult, type TrainResult,
 } from '../engine/run';
 import { BIG_BUTTON_H, BigButton, ExpandButton } from './BigButton';
 import { AwayDesk, deskHeight, deskPadTop, EmptyDesk, personLabel, ShopDesk } from './Desk';
@@ -16,16 +16,16 @@ import { rectAt } from './finger';
 import { ShopTop, Stars } from './icons';
 import { EraBanner, MoveInSign, OpeningWalls } from './Moments';
 import { Avatar, Figure, figureHeight } from './People';
-import { Bag, BagRise, CentreHalf, MachineArrives, MachineShade, ResearchHalf } from './Research';
+import { Bag, BagRise, CentreHalf, LampDisc, MachineArrives, MachineShade, ResearcherHalf, ResearchHalf, SendOrTrain } from './Research';
 import { isGrave, RiskTag } from './Risk';
 import { Shelf, shelfLayout } from './Shelf';
 import { WantedIcon } from './Shine';
 import { Backdrop, BillTag, CalendarPage, CashBox, ShopWindow } from './ShopParts';
 import { calendarBox, HEAD_PEEK, inRows, shopLayout, stageLayout, WALL_GAP, type Rect } from './stage';
 import { TaskSquare } from './TaskTile';
-import { COLORS, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, FONTS, GENRE_NAME, HQ_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
-import { awayHint, CONSOLE_GOAL, consoleLabel, earlyHq, isFemale, lastDeskText, monthsText, PART_GIVES, partDone, partShort, partTitle, placeHint, salaryHint, trainHint } from './words';
+import { awayHint, broughtText, CONSOLE_GOAL, consoleLabel, earlyHq, engineNews, gapText, isFemale, lastDeskText, PART_GIVES, partDone, partShort, partTitle, placeHint, salaryHint, trainHint } from './words';
 
 interface Props {
   run: Run;
@@ -39,16 +39,17 @@ interface Props {
   /** اليد المتحركة تسحب الكيس: مرة للمركز، ومرة لأول قطعة من الجهاز. */
   showBagHint: { centre: boolean; part: boolean };
   onBagHint(to: 'centre' | 'part'): void;
-  /** تغيّرت الجولة (توظيف، دورة، توسعة، مركز، قطعة): تنحفظ بنفس اللحظة. */
+  /** اشترى المركز وما أرسل أحد لسه: يد متحركة تسحب موظف له، مرة وحدة. */
+  showSendHint: boolean;
+  onSendHint(): void;
+  /** تغيّرت الجولة (توظيف، دورة، إرسال للمركز، توسعة، مركز، قطعة): تنحفظ بنفس اللحظة. */
   onChange(): void;
   /** desksTop = وين حافة المكاتب الحين، ومنه تنزل لمكانها في الاختيار. */
   onNext(desksTop: number | null): void;
-  /** «ابدأ» أبحاث. */
-  onResearch(): void;
 }
 
-/** ليش ما انقبل في الدورة. */
-const REFUSAL: Partial<Record<TrainResult, string>> = {
+/** ليش ما انقبل في الدورة أو المركز. */
+const REFUSAL: Partial<Record<TrainResult | SendResult, string>> = {
   max: '3 نجوم هي الأعلى',
   poor: 'الرصيد ما يكفي',
   last: 'لازم يبقى أحد يشتغل',
@@ -64,6 +65,8 @@ const BUTTON_GAP = 8;
 /** المتدرب يبدأ يرجع والغلاف لسه يطير: اللحظتين تتداخلون وما تطول. */
 const COME_BACK_DELAY = 420;
 const BUBBLE_MS = 3200;
+/** رجع معه متدربين؟ اللي في المركز بعدهم، لين تنقرا نجومهم. */
+const AFTER_STARS = 1000;
 /** اليد المتحركة تنتظر اللاعب شوي، وتطلع بعد ما تهدى الشاشة. */
 const HINT_DELAY = 1300;
 const HINT_FIGURE = 34;
@@ -73,6 +76,12 @@ const NEWS_MS = 3400;
 /** مكان مسك الكيس ينزل عن الصندوق كذا: 36 + 12 = 48 على أصغر شاشة. ما تحته شي ينلمس. */
 const GRAB_BELOW = 12;
 const BAG = 58;
+/** كل لمبة ورا الثانية، ومدة طيرانها، وحجمها. */
+const LAMP_GAP_MS = 130;
+const LAMP_FLY_MS = 480;
+const LAMP = 24;
+/** خبر المحرك بعد آخر لمبة بشوي. */
+const NEWS_DELAY = 350;
 /** ما بين نصّين اللوحة. */
 const HALF_GAP = 6;
 
@@ -82,20 +91,29 @@ const HALF_GAP = 6;
  */
 const overlap = (by: number) => (I18nManager.isRTL ? { marginStart: -by } : { marginRight: -by });
 
-/** اللي تحت إصبعك: موظف (لوحة الدورة)، أو مرشّح (لمكتب فاضي)، أو كيس فلوس (المركز، وبعده الجهاز). */
-type Lift = ({ kind: 'member'; person: Member } | { kind: 'candidate'; person: Candidate } | { kind: 'bag' }) & {
+/** اللي تحت إصبعك: موظف (الدورة أو المركز)، أو اللي في المركز (يرجع)، أو مرشّح (لمكتب فاضي)، أو كيس فلوس (المركز، وبعده الجهاز). */
+type Lift = ({ kind: 'member' | 'researcher'; person: Member } | { kind: 'candidate'; person: Candidate } | { kind: 'bag' }) & {
   /** نص الشكل، وتحت رجوله (أو نص الكيس)، داخل الشاشة نفسها. */
   x: number;
   foot: number;
 };
 
-type Over = 'board' | 'console' | number | null;
+/** 'board' = اللوحة كلها، أو نص الدورة لما تنقسم. */
+type Over = 'board' | 'centre' | 'console' | number | null;
 
-/** متدرب راجع: من مقعد الدورة لمكتبه. */
+/** راجع لمكتبه: من مقعد الدورة، أو من نص المركز. */
 interface Return {
   member: Member;
   from: { x: number; y: number };
   to: { x: number; y: number };
+  t: Animated.Value;
+}
+
+/** لمبة تطير من مكتب اللي جابها للمحرك على اللوحة. */
+interface LampFlight {
+  k: number;
+  from: Point;
+  to: Point;
   t: Animated.Value;
 }
 
@@ -112,14 +130,15 @@ interface DeskAnims {
 }
 
 /** مكتب تسحب منه الموظف. */
-function DraggableDesk({ member, width, compact, circle, empty, bubble, graduate, anims, drag, onView }: {
+function DraggableDesk({ member, width, compact, circle, empty, bubble, said, graduate, anims, drag, onView }: {
   member: Member;
   width: number;
   compact: boolean;
   circle: number;
   empty: boolean;
-  /** «رجعت بنجمة» فوقه. طرف الصف: الكلام يميل للداخل عشان ما ينقص على حافة الشاشة. */
+  /** «رجعت بنجمة» أو «جابت 4 لمبات» فوقه (said). طرف الصف: الكلام يميل للداخل عشان ما ينقص على حافة الشاشة. */
   bubble: 'first' | 'last' | 'middle' | null;
+  said: string;
   graduate: boolean;
   anims: DeskAnims;
   drag: DeskDrag;
@@ -144,7 +163,7 @@ function DraggableDesk({ member, width, compact, circle, empty, bubble, graduate
           {bubble && (
             <View style={[styles.bubbleWrap, bubble === 'first' && styles.bubbleFirst, bubble === 'last' && styles.bubbleLast]}>
               <View style={styles.bubble}>
-                <Text style={styles.bubbleText}>{isFemale(member.name) ? 'رجعت بنجمة' : 'رجع بنجمة'}</Text>
+                <Text style={styles.bubbleText}>{said}</Text>
               </View>
             </View>
           )}
@@ -161,8 +180,8 @@ function CashGrab({ onGrab, onMove, onDrop }: { onGrab(view: HostInstance | null
   return <View ref={ref} testID="bag" accessibilityLabel="الرصيد: اسحب منه كيس فلوس" style={styles.cashGrab} {...pan} />;
 }
 
-/** الدكّان (أو المحل) بين شغلتين: التاريخ والرصيد والمصاريف، والرف، ولوحة الدورة والأبحاث، والباب، والمكاتب بموظفينك. */
-export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showBagHint, onBagHint, onChange, onNext, onResearch }: Props) {
+/** الدكّان (أو المحل) بين شغلتين: التاريخ والرصيد والمصاريف، والرف، ولوحة الدورة والمركز، والباب، والمكاتب بموظفينك. */
+export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showBagHint, onBagHint, showSendHint, onSendHint, onChange, onNext }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const L = shopLayout(W, screenH, pad, hqOf(run).desks, deskHeight, BIG_BUTTON_H);
@@ -177,6 +196,11 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   };
   const graduates = run.settlement?.graduates ?? [];
   const lastGame = isLastGame(run);
+  /** اللي جاب لمبات من المركز بآخر لعبة. إذا انرسل من جديد وانفتحت الجولة بعدها، ما تنعاد رجعته. */
+  const [back] = useState(() => {
+    const id = run.settlement?.researcher ?? null;
+    return id !== null && whereIs(run, run.team[id]) === 'here' ? { id, lamps: run.settlement!.lamps } : null;
+  });
   const bigger = nextHq(run);
   const desks = Array.from({ length: hqOf(run).desks }, (_, desk) => run.team.find((m) => m.desk === desk) ?? null);
   const calendar = calendarBox(screenH);
@@ -188,6 +212,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   const boardRef = useRef<HostInstance>(null);
   const cashRef = useRef<HostInstance>(null);
   const seatRef = useRef<HostInstance>(null);
+  const centreRef = useRef<HostInstance>(null);
   const deskViews = useRef<Record<number, HostInstance | null>>({});
   const root = useRef({ x: 0, y: 0 });
   const board = useRef<Rect | null>(null);
@@ -231,8 +256,6 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     // أول زيارة للتوظيف، والثانية تعرّفه بهدفه
     run.jobs === 2 && run.parts === 0 ? { text: CONSOLE_GOAL, ms: NEWS_MS } : null,
   );
-  /** لمست نص الأبحاث: اللوحة كلها له، «ابدأ» وثمنه. لمسة برا ترجّعها. */
-  const [labOpen, setLabOpen] = useState(false);
   const [spent, setSpent] = useState<{ id: number; amount: number } | null>(null);
 
   useEffect(() => {
@@ -241,8 +264,41 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     return () => clearTimeout(t);
   }, [notice]);
 
-  // ----- رجعة المتدرب: ينط من لوحة الدورة لمكتبه، وبعدها نجمته الجديدة تنط -----
-  const [away, setAway] = useState<readonly number[]>(graduates);
+  // ----- اللمبات: تطلع من مكتب اللي جابها، والمحرك على اللوحة يتعبى وحدة وحدة -----
+  /** لمبات محسوبة في الجولة وما وصلت المحرك على الشاشة لسه. */
+  const [pending, setPending] = useState(back?.lamps ?? 0);
+  const [lampFlights, setLampFlights] = useState<LampFlight[]>([]);
+  const lampSpot = useRef<Point | null>(null);
+  const lampRuns = useRef<Animated.CompositeAnimation[]>([]);
+  useEffect(() => () => lampRuns.current.forEach((a) => a.stop()), []);
+  const sendLamps = useCallback(() => {
+    const to = lampSpot.current;
+    const desk = back && deskSlots.current[run.team[back.id].desk];
+    if (!back || !to || !desk || !rootRef.current) {
+      setPending(0);
+      return;
+    }
+    rootRef.current.measureInWindow((ox, oy) => {
+      desk.measureInWindow((x, y, w) => {
+        const from = { x: x + w / 2 - ox, y: y - oy + padTop };
+        const flights = Array.from({ length: back.lamps }, (_, k): LampFlight => ({ k, from, to, t: new Animated.Value(0) }));
+        setLampFlights(flights);
+        lampRuns.current = flights.map(({ k, t }) => {
+          const fly = Animated.timing(t, { toValue: 1, delay: k * LAMP_GAP_MS, duration: LAMP_FLY_MS, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
+          fly.start(({ finished }) => {
+            if (!finished) return;
+            setLampFlights((fs) => fs.filter((f) => f.k !== k));
+            setPending((n) => Math.max(0, n - 1));
+            feel.lampOn();
+          });
+          return fly;
+        });
+      });
+    });
+  }, [back, padTop, run]);
+
+  // ----- رجعة الغايب: ينط من اللوحة لمكتبه، وبعدها نجمته الجديدة تنط، أو لمباته تطير -----
+  const [away, setAway] = useState<readonly number[]>(() => [...graduates.filter((id) => whereIs(run, run.team[id]) === 'here'), ...(back ? [back.id] : [])]);
   const awayRef = useRef(away);
   const [bubbles, setBubbles] = useState<readonly number[]>([]);
   const [returns, setReturns] = useState<Return[]>([]);
@@ -252,22 +308,26 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       awayRef.current = awayRef.current.filter((x) => x !== id);
       setAway(awayRef.current);
       setReturns((rs) => rs.filter((r) => r.member.id !== id));
-      setBubbles((b) => [...b, id]);
+      setBubbles((b) => (id === back?.id ? [id] : [...b, id])); // كلام الراجع من المركز لحاله: مكاتبهم ممكن تكون جنب بعض
+      if (id === back?.id) sendLamps();
       feel.graduate();
       const { hop, star } = animsOf(id);
       hop.setValue(0.82);
       Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
       Animated.timing(star, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }).start();
     },
-    [animsOf],
+    [animsOf, back, sendLamps],
   );
   useEffect(() => {
-    if (!graduates.length) return;
+    if (!away.length) return;
     const running: Animated.CompositeAnimation[] = [];
     const start = setTimeout(() => {
       rootRef.current?.measureInWindow((ox, oy) => {
-        seatRef.current?.measureInWindow((sx, sy, sw, sh) => {
-          graduates.forEach((id, k) => {
+        centreRef.current?.measureInWindow((x, y, w, h) => {
+          lampSpot.current = { x: x + w / 2 - ox, y: y + h / 2 - oy };
+        });
+        away.forEach((id, k) => {
+          (id === back?.id ? centreRef : seatRef).current?.measureInWindow((sx, sy, sw, sh) => {
             deskViews.current[id]?.measureInWindow((x, y, w) => {
               if (!awayRef.current.includes(id)) return;
               const t = new Animated.Value(0);
@@ -280,7 +340,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                   t,
                 },
               ]);
-              const fly = Animated.timing(t, { toValue: 1, delay: k * 160, duration: MOTION.comeBack, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
+              const fly = Animated.timing(t, { toValue: 1, delay: k * 160 + (id === back?.id && k > 0 ? AFTER_STARS : 0), duration: MOTION.comeBack, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
               running.push(fly);
               fly.start(({ finished }) => finished && arrive(id));
             });
@@ -289,7 +349,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       });
     }, COME_BACK_DELAY);
     // لو ما قدرنا نقيس، يوصل على أي حال
-    const late = setTimeout(() => [...awayRef.current].forEach(arrive), COME_BACK_DELAY + MOTION.comeBack + 900);
+    const late = setTimeout(() => [...awayRef.current].forEach(arrive), COME_BACK_DELAY + MOTION.comeBack + 900 + (back && away.length > 1 ? AFTER_STARS : 0));
     return () => {
       clearTimeout(start);
       clearTimeout(late);
@@ -304,7 +364,22 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     return () => clearTimeout(t);
   }, [bubbles]);
 
-  // ----- السحب: موظف للدورة، ومرشّح لمكتب فاضي -----
+  // المحرك كمّل مستوى: خبره على اللوحة بعد آخر لمبة، ولما تكون يدك فاضية
+  const [news, setNews] = useState(() => back !== null && engineOf({ ...run, lamps: run.lamps - back.lamps }).level < engineOf(run).level);
+  const tellNews = news && pending === 0 && lift === null && notice === null;
+  useEffect(() => {
+    if (!tellNews) return;
+    const t = setTimeout(() => {
+      const { level } = engineOf(run);
+      const [text, more] = engineNews(level);
+      setNews(false);
+      setNotice({ text, more, ms: NEWS_MS, engine: level });
+      feel.research();
+    }, NEWS_DELAY);
+    return () => clearTimeout(t);
+  }, [run, tellNews]);
+
+  // ----- السحب: موظف للدورة أو المركز، واللي في المركز لبرا، ومرشّح لمكتب فاضي -----
   const hover = useCallback((on: Over) => {
     if (overRef.current === on) return;
     overRef.current = on;
@@ -313,6 +388,15 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
 
   const spend = (amount: number) => setSpent((s) => ({ id: (s?.id ?? 0) + 1, amount: -amount }));
   const onBoard = (x: number, y: number) => board.current !== null && rectAt([board.current], x, y, DROP_SLOP) !== null;
+  /** اللوحة نصين وأنت شايل موظف: الدورة يمين، والمركز يسار. */
+  const boardSide = (x: number, y: number): 'board' | 'centre' | null => {
+    if (!board.current) return null;
+    if (!centreOpen(run)) return onBoard(x, y) ? 'board' : null;
+    const b = board.current;
+    const w = (b.w - HALF_GAP) / 2;
+    const half = rectAt([{ ...b, w, x: b.x + w + HALF_GAP }, { ...b, w }], x, y, DROP_SLOP);
+    return half === null ? null : half === 0 ? 'board' : 'centre';
+  };
   const onConsole = (x: number, y: number) => consoleSpot.current !== null && rectAt([consoleSpot.current], x, y, DROP_SLOP) !== null;
   /** المكتب الفاضي تحت الإصبع. */
   const deskAt = (x: number, y: number) => rectAt(spots.current, x, y, DROP_SLOP);
@@ -323,7 +407,6 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     grabbed.current = who;
     hover(null);
     setNotice(null);
-    setLabOpen(false);
     feel.pick();
     rootRef.current?.measureInWindow((x, y) => {
       root.current = { x, y };
@@ -366,18 +449,20 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     },
     onMove(dx, dy, x, y) {
       pan.setValue({ x: dx, y: dy });
-      if (grabbed.current !== null) hover(onBoard(x, y) ? 'board' : null);
+      if (grabbed.current !== null) hover(boardSide(x, y));
     },
     onDrop(member, x, y, moved) {
       if (grabbed.current !== member) return;
       release();
-      if (moved && onBoard(x, y)) {
-        const res = train(run, member.id);
+      const side = moved ? boardSide(x, y) : null;
+      if (side) {
+        const res = side === 'centre' ? sendToCentre(run, member.id) : train(run, member.id);
         if (res === 'ok') {
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
           feel.train();
-          spend(RUN.TRAIN_COST);
+          if (side === 'board') spend(RUN.TRAIN_COST);
+          else setSendHinting(false);
           popBoard();
           refresh();
           return;
@@ -389,6 +474,39 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         Animated.sequence([step(8), step(-8), step(6), step(-6), step(0)]).start();
       }
       goBack();
+    },
+  };
+
+  /** من المركز لبرا اللوحة = يرجع لمكتبه. على اللوحة نفسها يبقى: ما يروح للدورة بالغلط. */
+  const recallDrag = {
+    onGrab(view: HostInstance | null) {
+      const who = run.team[run.researcher!];
+      grab(who);
+      measureBoard();
+      view?.measureInWindow((x, y, w, h) => {
+        if (grabbed.current !== who) return;
+        setLift({ kind: 'researcher', person: who, x: x - root.current.x + w / 2, foot: y - root.current.y + h });
+      });
+    },
+    onMove(dx: number, dy: number) {
+      pan.setValue({ x: dx, y: dy });
+    },
+    onDrop(x: number, y: number, moved: boolean) {
+      const who = grabbed.current;
+      if (who === null || run.researcher === null || who !== run.team[run.researcher]) return;
+      release();
+      const inside = board.current === null || rectAt([board.current], x, y, 0) !== null;
+      if (!moved || inside || !recall(run)) {
+        goBack();
+        return;
+      }
+      pan.setValue({ x: 0, y: 0 });
+      setLift(null);
+      feel.land();
+      const { hop } = animsOf(run.team.indexOf(who as Member));
+      hop.setValue(0.82);
+      Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
+      refresh();
     },
   };
 
@@ -525,28 +643,34 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     });
   }, [opening, moveIn]);
 
-  const canTrain = lift?.kind === 'member' && checkTrain(run, lift.person.id) === 'ok';
-  const dimBoard = lift?.kind === 'member' && !canTrain && notice === null;
+  const lifted = lift?.kind === 'member' ? lift.person : null;
+  /** دورة ولا مركز؟ اللوحة نصين من لحظة المسك، والرصيد ما ينزل إلا فوق نص الدورة. */
+  const choice = lifted !== null && centreOpen(run);
+  /** سبب الرفض ياخذ اللوحة كلها والموظف راجع لمكتبه. */
+  const choosing = choice && notice === null;
+  const canTrain = lifted !== null && checkTrain(run, lifted.id) === 'ok' && (!choice || over === 'board');
+  const dimBoard = lifted !== null && !choice && !canTrain && notice === null;
   /** المرشّح اللي بيدك: اسمه وراتبه على اللوحة، والمصاريف الجديدة فوق. */
   const hiring = lift?.kind === 'candidate' ? lift.person : null;
   /** آخر مكتب وفيه تخصص ناقص: يبان من لحظة المسك لين الإفلات، وما يمنع شي. */
   const warn = hiring && lastDeskWarning(run, hiring);
   /** الحساب بعد اللعبة الجاية، على اللي بيدك لو أفلته (توظيف أو دورة). الخطر يبان قبل القرار مو بعده. */
   const bagging = lift?.kind === 'bag';
-  /** المركز معروض للبيع (من 1987)، أو عندك وباقي وقت لأبحاث. */
+  /** المركز معروض للبيع (من 1987)، أو عندك والجاية مو آخر لعبة (أو لمباتك لسه تطير). */
   const offered = centre === 'ok' || centre === 'poor';
   const canBag = bagging && !!goods?.payable;
   const buying = bagging ? goods : null;
-  const lab = checkResearch(run);
-  const research = offered || (run.centre && lab !== 'late');
-  const engine = engineOf(run);
-  /** أول زيارة بعد ما اشتراه وما بحث لسه: «ابدأ أبحاث» ينبض. */
-  const [hadCentre] = useState(run.centre);
-  const invite = hadCentre && run.lamps === 0 && lab === 'ok';
-  /** اللوحة نصين (دورة وأبحاث) لما ما بيدك شي وما فيه خبر. إذا مسكت شي، كلها تصير له. */
-  const split = research && lift === null && notice === null && !labOpen;
+  const research = offered || (run.centre && (!lastGame || pending > 0));
+  const researcher = run.researcher === null ? null : run.team[run.researcher];
+  const engine = engineOf({ ...run, lamps: run.lamps - pending });
+  /** اشتراه وما أرسل أحد لسه: «اسحب موظف» ينبض. */
+  const invite = run.lamps === 0 && centreOpen(run);
+  /** اللوحة نصين (دورة ومركز) لما ما بيدك شي وما فيه خبر، أو بيدك اللي في المركز: مكان مسكته ما ينشال. */
+  const split = research && notice === null && (lift === null || lift.kind === 'researcher');
+  /** المركز مشغول وسحبت للدورة آخر واحد من لونه. */
+  const gap = lifted && !choice && canTrain && run.researcher !== null ? skillGap(run, lifted.id) : null;
   const ready = canTrain || canBag;
-  const boardTarget = canTrain || (canBag && !goods?.part);
+  const boardTarget = (canTrain && !choice) || (canBag && !goods?.part);
   const look = outlook(run, hiring ? { bill: salaryOf(hiring) } : canTrain ? { cash: -RUN.TRAIN_COST } : buying?.payable ? { cash: -buying.price, parts: Number(!!buying.part) } : {});
   const holding = hiring !== null || ready;
   const grave = holding && isGrave(look);
@@ -564,6 +688,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     // على الضيق السعر مكتوب على الكيس نفسه جنبها
     if (buying?.part) return partTitle(buying.part);
     if (bagging) return L.tight ? 'مركز الأبحاث' : `${RESEARCH.PRICE} ألف = مركز أبحاث`;
+    if (gap && look.risk !== 'none') return gapText(gap); // الخطر ياخذ السطر الثاني
     if (trainees.length && !lift) return 'في الدورة';
     return L.tight ? 'اسحب موظف هنا' : 'اسحب موظف للدورة';
   };
@@ -572,6 +697,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     if (hiring) return salaryHint(hiring.name, salaryOf(hiring));
     if (buying?.part) return canBag ? PART_GIVES : partShort(buying.part, buying.price - run.cash);
     if (bagging) return canBag ? 'معه محرك يخلّص عنك مهمة' : `ناقصك ${RESEARCH.PRICE - run.cash} ألف`;
+    if (gap) return gapText(gap);
     return trainees.length && !lift ? awayHint(trainees.map((m) => m.name), lastGame) : trainHint(lastGame);
   };
 
@@ -595,12 +721,34 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     return () => clearTimeout(timer);
   }, [canHint, run, run.hq, L.circle, padTop]);
 
+  // ----- أول إرسال للمركز: يد تسحب أقل واحد نجوم له زميل حاضر من لونه -----
+  const [sendHinting, setSendHinting] = useState(showSendHint);
+  const [sendPath, setSendPath] = useState<{ from: Point; to: Point; who: Member } | null>(null);
+  const here = presentTeam(run);
+  const spare = here.filter((m) => here.some((o) => o !== m && o.skill === m.skill)).reduce<Member | null>((a, m) => (a && a.stars <= m.stars ? a : m), null);
+  const canSendHint = sendHinting && invite && spare !== null && !canHint && lift === null && notice === null;
+  useEffect(() => {
+    setSendPath(null);
+    if (!canSendHint || !spare) return;
+    const timer = setTimeout(() => {
+      rootRef.current?.measureInWindow((ox, oy) => {
+        deskSlots.current[spare.desk]?.measureInWindow((x, y, w) => {
+          centreRef.current?.measureInWindow((cx, cy, cw, ch) => {
+            onSendHint();
+            setSendPath({ who: spare, from: { x: x + w / 2 - ox, y: y + padTop + L.circle / 2 - oy }, to: { x: cx + cw / 2 - ox, y: cy + ch / 2 - oy } });
+          });
+        });
+      });
+    }, HINT_DELAY);
+    return () => clearTimeout(timer);
+  }, [canSendHint, spare, onSendHint, L.circle, padTop]);
+
   // ----- المركز (أو أول قطعة) انعرض والرصيد مرتاح: يد تسحب الكيس عليه، زيارة وحدة لكل واحد -----
   const [bagHinting] = useState(showBagHint);
   const [bagPath, setBagPath] = useState<{ from: Point; to: Point } | null>(null);
   const bagTo = goods?.part ? 'part' : 'centre';
   const canBagHint =
-    !!goods?.payable && bagHinting[bagTo] && run.parts === 0 && !canHint && lift === null && notice === null && !labOpen && run.cash - goods.price >= RESEARCH.SPARE_MONTHS * billOf(run);
+    !!goods?.payable && bagHinting[bagTo] && run.parts === 0 && !canHint && !canSendHint && lift === null && notice === null && run.cash - goods.price >= RESEARCH.SPARE_MONTHS * billOf(run);
   useEffect(() => {
     setBagPath(null);
     if (!canBagHint) return;
@@ -631,7 +779,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   }, [ready, seatPulse]);
 
   const next = () => {
-    const view = deskViews.current[run.team[0].id];
+    const view = deskSlots.current[run.team[0].desk]; // مكان المكتب مو الموظف: ممكن يكون غايب
     if (!view || !rootRef.current) onNext(null);
     else rootRef.current.measureInWindow((_, oy) => view.measureInWindow((__, y) => onNext(y - oy)));
   };
@@ -653,10 +801,6 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       ref={rootRef}
       style={styles.root}
       testID="shop"
-      onStartShouldSetResponderCapture={({ nativeEvent: { pageX, pageY } }) => {
-        if (labOpen && board.current && rectAt([board.current], pageX, pageY, 0) === null) setLabOpen(false);
-        return false; // ما ناخذ اللمسة: تكمّل للي تحتها
-      }}
     >
       <Backdrop {...room} hq={opening && !opened ? run.hq - 1 : run.hq} />
       {opening && !opened && (
@@ -718,7 +862,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               { width: L.boardW, height: L.board, opacity: dimBoard ? 0.5 : 1, transform: [{ scale: boardPop }] },
               boardTarget && styles.boardReady,
               boardTarget && over === 'board' && styles.boardOver,
-              split && styles.boardSplit,
+              (split || choosing) && styles.boardSplit,
             ]}
           >
             {split ? (
@@ -745,43 +889,27 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                     </View>
                   )}
                 </View>
-                {offered ? (
-                  <CentreHalf price={RESEARCH.PRICE} tight={L.tight} />
-                ) : (
-                  <Pressable
-                    testID="open-lab"
-                    accessibilityRole="button"
-                    accessibilityLabel={engine.need ? `الأبحاث: ${engine.have} من ${engine.need}. اضغط تشوف ثمن مشروع أبحاث` : 'المحرك كامل'}
-                    disabled={engine.need === 0}
-                    style={styles.researchHalf}
-                    onPress={() => {
-                      feel.tap();
-                      measureBoard();
-                      setLabOpen(true);
-                    }}
-                  >
+                <View ref={centreRef} testID="centre-half" collapsable={false} style={styles.researchHalf}>
+                  {offered ? (
+                    <CentreHalf price={RESEARCH.PRICE} tight={L.tight} />
+                  ) : researcher ? (
+                    <ResearcherHalf person={researcher} lamps={lampsToBring(run)} gap={skillGap(run, researcher.id)} tight={L.tight} lifted={lift?.kind === 'researcher'} {...recallDrag} />
+                  ) : (
                     <ResearchHalf level={engine.level} have={engine.have} need={engine.need} tight={L.tight} invite={invite} />
-                  </Pressable>
-                )}
-              </>
-            ) : labOpen ? (
-              <>
-                <View testID="lab-offer" style={styles.boardText}>
-                  <Text style={[styles.boardTitle, L.tight && styles.boardNewsSmall]}>{monthsText(RESEARCH.MONTHS)} بالكثير</Text>
-                  <Text testID="lab-cost" style={[styles.boardHint, L.tight && styles.boardHintSmall]}>
-                    {lab === 'poor' ? `ناقصك ${researchGap(run)} ألف لرواتبها` : `رواتبها ${billOf(run) * RESEARCH.MONTHS} ألف`}
-                  </Text>
+                  )}
                 </View>
-                {lab === 'ok' && (
-                  <Pressable testID="start-research" accessibilityRole="button" accessibilityLabel="ابدأ الأبحاث" onPress={onResearch}>
-                    {({ pressed }) => (
-                      <View style={[styles.start, pressed && styles.startPressed]}>
-                        <Text style={styles.startText}>ابدأ</Text>
-                      </View>
-                    )}
-                  </Pressable>
-                )}
               </>
+            ) : choosing && lifted ? (
+              <SendOrTrain
+                name={lifted.name}
+                cost={RUN.TRAIN_COST}
+                lamps={lampsToBring(run)}
+                gap={skillGap(run, lifted.id)}
+                over={over === 'board' ? 'train' : over === 'centre' ? 'centre' : null}
+                canTrain={checkTrain(run, lifted.id) === 'ok'}
+                canSend={checkSend(run, lifted.id) === 'ok'}
+                tight={L.tight}
+              />
             ) : (
               <>
             <View style={styles.boardText}>
@@ -810,6 +938,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             {notice?.engine && <MachineArrives level={notice.engine} size={L.tight ? 34 : 46} />}
             {/* آخر مكتب: التخصص الناقص نفسه اللي على المكتب، عشان الكلام والمكان ينربطون */}
             {warn && <TaskSquare skill={warn.skill} size={L.tight ? 30 : 36} />}
+            {gap && <TaskSquare skill={gap} size={L.tight ? 24 : 30} />}
             <View ref={seatRef} style={[styles.seats, !showSeats && styles.hidden, warn && styles.gone]}>
               {(canTrain ? [] : trainees).map((m, k) => (
                 <View key={m.id} style={k > 0 && overlap(seat * 0.35)}>
@@ -876,8 +1005,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                   >
                     {m === null ? (
                       <EmptyDesk desk={desk} width={L.deskW} inside={L.circle} target={hiring !== null} hovered={over === desk} compact={compact} warn={warn?.skill} />
-                    ) : m.training ? (
-                      <AwayDesk person={m} width={L.deskW} compact={compact} inside={L.circle} />
+                    ) : whereIs(run, m) !== 'here' ? (
+                      <AwayDesk person={m} where={whereIs(run, m)} width={L.deskW} compact={compact} inside={L.circle} />
                     ) : (
                       <DraggableDesk
                         member={m}
@@ -886,6 +1015,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                         circle={L.circle}
                         empty={(lift?.kind === 'member' && lift.person.id === m.id) || away.includes(m.id)}
                         bubble={!bubbles.includes(m.id) || lift ? null : desk === row[0].desk ? 'first' : desk === row[row.length - 1].desk ? 'last' : 'middle'}
+                        said={m.id === back?.id ? broughtText(m.name, back.lamps) : isFemale(m.name) ? 'رجعت بنجمة' : 'رجع بنجمة'}
                         graduate={graduates.includes(m.id)}
                         anims={animsOf(m.id)}
                         drag={drag}
@@ -929,7 +1059,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         </View>
       </Animated.View>
 
-      {/* إحداثيات يسار/فوق ثابتة: الراجع من الدورة، والموظف تحت إصبعك */}
+      {/* إحداثيات يسار/فوق ثابتة: الراجع لمكتبه ولمباته، والموظف تحت إصبعك */}
       <View style={[StyleSheet.absoluteFill, styles.overlay]}>
         {returns.map(({ member, from, to, t }) => (
           <Animated.View
@@ -938,6 +1068,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               position: 'absolute',
               left: to.x - L.circle / 2,
               top: figureTop(to.y),
+              opacity: t.interpolate({ inputRange: [0, 0.03, 1], outputRange: [0, 1, 1] }), // ينتظر دوره وما يغطي كلام النص
               transform: [
                 { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [from.x - to.x, 0] }) },
                 {
@@ -955,6 +1086,27 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             <Figure name={member.name} skill={member.skill} size={L.circle} />
           </Animated.View>
         ))}
+        {lampFlights.map(({ k, from, to, t }) => (
+          <Animated.View
+            key={`lamp-${k}`}
+            testID="lamp"
+            style={{
+              position: 'absolute',
+              left: to.x - LAMP / 2,
+              top: to.y - LAMP / 2,
+              opacity: t.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 1, 1] }),
+              transform: [
+                { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [from.x - to.x, 0], easing: Easing.inOut(Easing.quad) }) },
+                { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [from.y - to.y, 0], easing: Easing.out(Easing.cubic) }) },
+              ],
+            }}
+          >
+            <LampDisc size={LAMP} />
+          </Animated.View>
+        ))}
+        {sendPath && canSendHint && (
+          <DragHint from={sendPath.from} to={sendPath.to} w={HINT_FIGURE} h={figureHeight(HINT_FIGURE)} ghost={<Figure name={sendPath.who.name} skill={sendPath.who.skill} size={HINT_FIGURE} />} />
+        )}
         {hint && canHint && (
           <DragHint from={hint.from} to={hint.to} w={HINT_FIGURE} h={figureHeight(HINT_FIGURE)} ghost={<Figure name={hint.who.name} skill={hint.who.skill} size={HINT_FIGURE} />} />
         )}
@@ -1005,9 +1157,6 @@ const styles = StyleSheet.create({
   boardSplit: { paddingHorizontal: 0, gap: HALF_GAP, alignItems: 'stretch', borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none' },
   trainHalf: { width: '40%', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
   researchHalf: { flex: 1 },
-  start: { minWidth: 58, minHeight: MIN_TOUCH, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: LINE, borderColor: COLORS.card, backgroundColor: COLORS.brand },
-  startPressed: { transform: [{ translateY: 2 }] },
-  startText: { fontFamily: FONTS.display, fontSize: 21, lineHeight: 30, color: COLORS.onBrand },
   halfText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.card },
   halfTextTight: { fontSize: 13, lineHeight: 17 },
   bagTip: { position: 'absolute', left: 7, bottom: -11, pointerEvents: 'none', transform: [{ rotate: '-8deg' }] },

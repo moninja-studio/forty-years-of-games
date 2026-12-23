@@ -2,6 +2,7 @@
 import { CONSOLE, ENGINES, type ConsolePart } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
+import type { Skill } from '../engine/project';
 import { gradeOf, nextGradeHits, nextPart, yearAt, type LastDeskWarning, type Outlook, type Run, type Settlement } from '../engine/run';
 import { money, signed } from './numbers';
 
@@ -74,6 +75,19 @@ export const monthsText = (n: number): string => (n === 1 ? 'شهر' : n === 2 ?
 
 /** «رواتب 11 شهر»، «رواتب وإيجار 14 شهر»: خانة الحساب، على شهور الشغلة. */
 export const billText = ({ rent, months }: Pick<Settlement, 'rent' | 'months'>): string => `${rent > 0 ? 'رواتب وإيجار' : 'رواتب'} ${monthsText(months)}`;
+
+// ----- الموظف في المركز -----
+
+/** نص المركز أول مرة بعد الشراء. */
+export const SEND_INVITE = 'اسحب موظف';
+/** «+4 لمبات»: وش يرجع به. العلامة الأولى تخلي السطر من اليمين، وإلا الإشارة تقلبه. */
+export const lampsText = (n: number): string => `\u200F${signed(n, true)} لمبات`;
+/** على نص المركز ولافتة مكتبه. */
+export const researchVerb = (name: string): string => (isFemale(name) ? 'تبحث' : 'يبحث');
+/** فوق مكتبه لما يرجع. */
+export const broughtText = (name: string, n: number): string => `${isFemale(name) ? 'جابت' : 'جاب'} ${n} لمبات`;
+/** لون ما يبقى له أحد في اللعبة الجاية. */
+export const gapText = (skill: Skill): string => `بدون ${LATE_SKILL[skill].bare}`;
 
 /** المحرك كبر بعد الأبحاث: عنوان، وسطر تحته. */
 export function engineNews(level: number): readonly [string, string] {

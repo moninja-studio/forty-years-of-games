@@ -1,5 +1,5 @@
 /**
- * فحص تسريب الذاكرة على نسخة الويب: يلعب جولات كاملة ورا بعض بدون إعادة تحميل، ويقيس بعد كل شغلة (لعبة أو أبحاث).
+ * فحص تسريب الذاكرة على نسخة الويب: يلعب جولات كاملة ورا بعض بدون إعادة تحميل، ويقيس بعد كل لعبة. ويرسل موظف للمركز كل ما يقدر.
  *   npm run web:build && npm run web:serve
  *   node scripts/leak.mjs http://localhost:8080/ [عدد الجولات = 3]
  * يحتاج Playwright مركّب على الجهاز (مو من حزم المشروع). يطلع بخطأ (1) إذا فيه تسريب.
@@ -71,7 +71,7 @@ const boost = (soon = false) =>
         const r = h.memoizedState;
         if (!r || typeof r !== 'object' || !('rngState' in r && 'covers' in r)) continue;
         r.cash = 3000;
-        const p = r.lab ?? r.current?.project;
+        const p = r.current?.project;
         if (near) p.tick = p.totalTicks - 30;
         return;
       }
@@ -109,7 +109,11 @@ async function measure(at) {
 }
 
 await page.goto(url);
+await wait('intro');
+await sleep(700);
+await tap(id('intro')); // لمسة تبدأ الانترو، وبعده الاختيار
 await wait('choose');
+await sleep(3500);
 await sleep(800);
 const all = [await measure('البداية')];
 const ends = [];
@@ -142,20 +146,13 @@ for (let r = 1; r <= rounds; r++) {
       await drag(await spot(id('bag')), await spot(id('training')));
       await sleep(3200);
     }
-    if (i % 3 === 0 && (await has('open-lab'))) {
-      await tap(id('open-lab'));
-      await wait('start-research');
+    if (await has('lamps')) {
+      const half = await ev(() => {
+        const r = document.querySelector('[data-testid="training"]').getBoundingClientRect();
+        return { x: r.left + r.width / 4, y: r.top + r.height / 2 };
+      });
+      await drag(await spot('[data-testid^="shop-desk-"]'), half); // الدورة يمين، والمركز يسار
       await sleep(400);
-      await tap(id('start-research'));
-      await wait('task-0');
-      await work();
-      await wait('lab');
-      await wait('next');
-      await sleep(900);
-      await tap(id('next'));
-      await wait('shop');
-      await sleep(1500);
-      all.push(await measure(`جولة ${r}، أبحاث بعد لعبة ${i}`));
     }
     await tap(id('next-project'));
     await wait('choose');

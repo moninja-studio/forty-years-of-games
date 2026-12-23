@@ -1,12 +1,13 @@
-/** مركز الأبحاث (3ب، التصميم المعتمد): شراه، ومشروع الأبحاث، واللمبات، والمحرك. */
-import { ENGINES, RESEARCH, STUDIO } from '../src/data/balance';
-import { alwaysResearch, fullManager, playRun, randomGenre } from '../src/engine/bots';
-import { advance, assign, createProject, feedEngine, monthsOf, taskTicks, type ProjectSetup, type Skill } from '../src/engine/project';
+/** مركز الأبحاث (3ب، التصميم المعتمد): شراه، والموظف اللي يغيب فيه لعبة ويرجع بلمبات، والمحرك. */
+import { ENGINES, HQS, RESEARCH, STUDIO } from '../src/data/balance';
+import { alwaysResearch, fullManager, lateResearch, playRun, randomGenre, timelyResearch } from '../src/engine/bots';
+import { advance, assign, createProject, feedEngine, taskTicks, type ProjectSetup, type Skill } from '../src/engine/project';
 import {
-  billOf, buyCentre, checkCentre, checkResearch, chooseGenre, createRun, END_MONTH, engineOf, eraAt, expand, hire, LAMPS_MAX, nextGame, researchGap, salariesOf, settle, settleResearch, startResearch, train,
-  yearAt, type Run,
+  billOf, buyCentre, centreOpen, checkCentre, checkSend, checkTrain, chooseGenre, createRun, END_MONTH, engineOf, expand, hire, isLastGame, LAMPS_MAX, lampsToBring, monthAt, nextGame, outlook, presentTeam,
+  recall, salariesOf, seatsOf, sendToCentre, settle, skillGap, train, yearAt, type Run,
 } from '../src/engine/run';
-import { fromYear, idle, plainCover, play, range, shopWhen, work } from './play';
+import { broughtText, gapText, lampsText, researchVerb, SEND_INVITE } from '../src/ui/words';
+import { fromYear, idle, plainCover, play, range, shopWhen } from './play';
 
 /** في الدكّان من 1988 ومعه المركز. */
 function owner(seed = 4, cash = 900, year = 1988): Run {
@@ -14,17 +15,11 @@ function owner(seed = 4, cash = 900, year = 1988): Run {
   expect(buyCentre(run)).toBe('ok');
   return run;
 }
-
-/** يبحث مشروع كامل بالبوت الذكي ويرجع للدكّان. */
-function research(run: Run): void {
-  expect(startResearch(run)).toBe('ok');
-  work(run.lab!);
-  settleResearch(run);
-}
+const copyOf = (run: Run): Run => JSON.parse(JSON.stringify(run));
 
 describe('شراء المركز', () => {
   test('بـ150 مرة وحدة، ومن أول دكّان في 1987 مو قبله، وما فيه غيره يتغير', () => {
-    expect(RESEARCH).toMatchObject({ PRICE: 150, OPENS: 1987, MONTHS: 10, TASKS: 10 });
+    expect(RESEARCH).toEqual({ PRICE: 150, OPENS: 1987, SPARE_MONTHS: 11, LAMPS: 4 });
     for (const seed of range(1, 40)) {
       const run = shopWhen(seed, () => true, 900);
       for (; yearAt(run.month) < 1987; play(run, undefined, 900)) {
@@ -73,130 +68,144 @@ describe('شراء المركز', () => {
   });
 });
 
-describe('مشروع الأبحاث', () => {
-  test('10 مهام في 10 شهور، بألوان ناسك الحاضرين بالتساوي، وبدون شحنات', () => {
-    for (const seed of range(1, 60)) {
-      const run = owner(seed, 900, seed % 2 ? 1988 : 1994);
-      run.lamps = ENGINES[1].lamps; // المستوى الثالث يحتاج فوق 10
-      if (seed % 3 === 0) {
-        expand(run);
-        run.candidates.slice().forEach((c, i) => hire(run, c.id, 3 + i));
+describe('الموظف في المركز', () => {
+  test('يغيب لعبة وحدة ويرجع لحاله بـ4 لمبات: أي موظف، خلّص الفريق أو ما خلّص، وراتبه يمشي وما ينخصم شي', () => {
+    for (const worked of [false, true]) {
+      for (const id of [0, 1, 2]) {
+        const run = owner(7);
+        const before = copyOf(run);
+        expect(sendToCentre(run, id)).toBe('ok');
+        expect(run).toEqual({ ...before, researcher: id }); // ولا ريال
+        expect(outlook(run)).toEqual(outlook(before));
+        nextGame(run);
+        expect(run.researcher).toBe(id);
+        expect(presentTeam(run).map((m) => m.id)).toEqual([0, 1, 2].filter((x) => x !== id));
+        const seats = seatsOf(run);
+        expect(seats.map((x) => [x!.where, x!.employeeId === null])).toEqual([0, 1, 2].map((x) => (x === id ? ['centre', true] : ['here', false])));
+        const pay = salariesOf(run);
+        if (worked) play(run, plainCover(run));
+        else idle(run);
+        expect(run.current!.project.employees).toHaveLength(2);
+        const s = run.settlement!;
+        expect(s).toMatchObject({ researcher: id, lamps: 4, graduates: [], salaries: Math.round(s.months * pay) });
+        expect([run.researcher, run.lamps, presentTeam(run).length]).toEqual([null, 4, 3]);
+        expect(run.team[id].stars).toBe(before.team[id].stars);
+        expect(seats[id]!.where).toBe('centre'); // نسخة: ما تتغير لما يرجع
+        nextGame(run);
+        idle(run);
+        expect([run.settlement!.researcher, run.settlement!.lamps, run.lamps]).toEqual([null, 0, 4]); // ما أحد ينتسى هناك
       }
-      if (seed % 4 === 0) train(run, 2);
-      const era = eraAt(run.month);
-      expect(startResearch(run)).toBe('ok');
-      const p = run.lab!;
-      const team = run.team.filter((m) => !m.training);
-      expect([run.phase, run.current, run.settlement, run.candidates]).toEqual(['research', null, null, []]);
-      expect([p.tasks.length, p.totalTicks / STUDIO.TICKS_PER_SECOND, p.taskLength, p.charges, p.research]).toEqual([10, 20, era.taskLength, 0, true]);
-      expect(p.employees.map((e) => e.name)).toEqual(team.map((m) => m.name));
-      // كل موظف له نصيبه: الفرق بينهم مهمة وحدة بالكثير
-      const colours = [...new Set(team.map((m) => m.skill))];
-      for (const skill of colours) {
-        const people = team.filter((m) => m.skill === skill).length;
-        const count = p.tasks.filter((t) => t.skill === skill).length;
-        expect(count).toBeGreaterThanOrEqual(people * Math.floor(10 / team.length));
-        expect(count).toBeLessThanOrEqual(people * Math.ceil(10 / team.length));
-      }
-      expect(p.tasks.every((t) => colours.includes(t.skill))).toBe(true);
     }
   });
 
-  test('كل مهمة خلصت لمبة، متقنة أو لا، واللي ما خلصت ما تنحسب. وما فيه نقاد ولا مبيعات ولا لعبة على الرف', () => {
-    for (const done of [0, 1, 2]) {
-      const run = owner();
-      const games = run.shelf.length;
-      startResearch(run);
-      const p = run.lab!;
-      for (let i = 0; i < done; i++) {
-        const other = p.tasks.find((t) => t.status === 'waiting' && t.skill !== p.employees[i].skill)!;
-        expect(assign(p, other.id, i)).toBe('ok');
-      }
-      advance(p, p.totalTicks);
-      expect([p.over, p.review]).toEqual([true, null]);
-      const s = settleResearch(run);
-      expect(s).toMatchObject({ research: true, months: 10, sales: 0, baseSales: 0, lamps: done });
-      expect([run.lamps, run.shelf.length, run.phase]).toEqual([done, games, 'shop']);
+  test('ست غيبات تكمّل المحرك: لعبتين للثاني، وأربع للثالث، والأخيرة تجيب الباقي بس، وبعدها «كامل»', () => {
+    expect(ENGINES.map((e) => [e.lamps, e.charges])).toEqual([[0, 1], [8, 2], [15, 3]]);
+    const run = owner(5, 5000);
+    const steps: [lamps: number, level: number][] = [];
+    while (checkSend(run, 1) === 'ok') {
+      expect(lampsToBring(run)).toBe(steps.length < 5 ? 4 : 3);
+      sendToCentre(run, 1);
+      nextGame(run);
+      play(run, undefined, 5000);
+      steps.push([run.settlement!.lamps, engineOf(run).level]);
     }
-  });
-
-  test('التاريخ يمشي والرواتب تنخصم على شهورها، واللي يخلّص بدري يدفع أقل، ودخل ألعابه يمشي، والمتدرب يرجع', () => {
-    for (const early of [false, true]) {
-      const run = owner(7, 900);
-      run.lamps = LAMPS_MAX - 5; // باقي 5 مهام بس
-      train(run, 2);
-      const { cash, month, jobs } = run;
-      const stars = run.team[2].stars;
-      const pay = salariesOf(run);
-      startResearch(run);
-      if (early) work(run.lab!);
-      else advance(run.lab!, 1e4);
-      const months = monthsOf(run.lab!);
-      const s = settleResearch(run);
-      if (early) expect(months).toBeLessThan(10);
-      else expect(months).toBe(10);
-      expect(s.income).toBeGreaterThan(0);
-      expect([run.month, run.jobs, s.salaries]).toEqual([month + months, jobs + 1, Math.round(months * pay)]);
-      expect(run.cash).toBe(cash + s.income - s.salaries - s.rent);
-      expect(run.team[2]).toMatchObject({ training: false, stars: stars + 1 });
-      expect(s.graduates).toEqual([2]);
-    }
-  });
-
-  test('أكثر من مشروع ورا بعض، والمحرك يكبر، ثم «كمل» وما فيه أبحاث', () => {
-    expect(ENGINES.map((e) => e.charges)).toEqual([1, 2, 3]);
-    const run = owner(5, 5000, 1988);
-    const levels: number[] = [];
-    const counts: number[] = [];
-    while (checkResearch(run) === 'ok') {
-      const { have, need } = engineOf(run);
-      startResearch(run);
-      expect(run.lab!.tasks).toHaveLength(Math.min(10, need - have)); // ما ينزل أكثر من اللي ينقصه
-      counts.push(run.lab!.tasks.length);
-      run.lab!.tasks.forEach((t) => (t.status = 'done'));
-      advance(run.lab!, 1);
-      settleResearch(run);
-      levels.push(engineOf(run).level);
-    }
-    const [, two, three] = ENGINES.map((e) => e.lamps);
-    expect(counts).toEqual([two, 10, three - 10]);
-    expect(levels).toEqual([2, 2, 3]);
-    expect([run.lamps, LAMPS_MAX, checkResearch(run), startResearch(run)]).toEqual([two + three, two + three, 'max', 'max']);
+    expect(steps).toEqual([[4, 1], [4, 2], [4, 2], [4, 2], [4, 2], [3, 3]]);
+    expect([run.lamps, LAMPS_MAX, checkSend(run, 1), sendToCentre(run, 1), centreOpen(run), run.researcher]).toEqual([23, 23, 'max', 'max', false, null]);
     nextGame(run);
     chooseGenre(run, plainCover(run));
     expect(run.current!.project.charges).toBe(3);
   });
 
-  test('بدون مركز، ولا برا الدكّان، ولا إذا ما بقى وقت لعبة بعده: ما يبدأ وما يتغير شي', () => {
-    const none = shopWhen(4, fromYear(1988), 900);
-    expect([checkResearch(none), startResearch(none)]).toEqual(['none', 'none']);
-    const run = owner();
-    for (const [month, answer] of [[END_MONTH - 11, 'ok'], [END_MONTH - 10, 'late'], [END_MONTH - 1, 'late']] as const) {
-      const late: Run = { ...run, month, shelf: [], cash: 9000 };
-      const frozen = JSON.stringify(late);
-      expect(checkResearch(late)).toBe(answer);
-      if (answer === 'late') expect([startResearch(late), JSON.stringify(late)]).toEqual(['late', frozen]);
+  test('اللي يرسل ويرجّع قبل اللعبة = كأنه ما أرسل، بالحرف. وبعد «لعبة جديدة» ما يرجع', () => {
+    for (const seed of range(1, 30)) {
+      const run = owner(seed);
+      const plain = copyOf(run);
+      for (const id of [0, 2, 1]) {
+        expect([sendToCentre(run, id), recall(run), recall(run)]).toEqual(['ok', true, false]);
+      }
+      expect(run).toEqual(plain);
+      for (const r of [run, plain]) {
+        nextGame(r);
+        play(r, plainCover(r));
+      }
+      expect(JSON.stringify(run)).toBe(JSON.stringify(plain));
     }
+    const run = owner();
+    sendToCentre(run, 0);
     nextGame(run);
-    expect([checkResearch(run), startResearch(run)]).toEqual(['invalid', 'invalid']);
+    expect([recall(run), run.researcher]).toEqual([false, 0]);
+    chooseGenre(run, plainCover(run));
+    expect([recall(run), run.researcher]).toEqual([false, 0]);
   });
 
-  test('ما يغطي الرواتب = مقفل، ودخل ألعابك ينحسب معك', () => {
+  test('كل رفض له سببه وما يغيّر شي: بدون مركز، والكرسي مشغول، وفي دورة، وآخر حاضر، وآخر لعبة، وبرا الدكّان', () => {
+    const none = shopWhen(4, fromYear(1988), 900);
+    const taken = owner();
+    sendToCentre(taken, 0);
+    const away = owner();
+    train(away, 1);
+    const alone = owner();
+    train(alone, 0);
+    train(alone, 1);
+    const last = { ...owner(), month: END_MONTH - 16 };
+    expect(isLastGame(last)).toBe(true);
+    const notYet = { ...owner(), month: END_MONTH - 17 };
+    expect(checkSend(notYet, 0)).toBe('ok');
+    const choosing = owner();
+    nextGame(choosing);
+    for (const [run, id, why, open] of [[none, 0, 'none', false], [taken, 1, 'taken', false], [taken, 0, 'taken', false], [away, 1, 'away', true], [alone, 2, 'last', true], [last, 0, 'late', false], [choosing, 0, 'invalid', false], [owner(), 9, 'invalid', true]] as const) {
+      const frozen = JSON.stringify(run);
+      expect([checkSend(run, id), sendToCentre(run, id), centreOpen(run)]).toEqual([why, why, open]);
+      expect(JSON.stringify(run)).toBe(frozen);
+    }
+  });
+
+  test('المركز والدورة مع بعض: اللي في المركز ما ينقبل في الدورة، ولازم يبقى واحد حاضر، ويرجعون مع بعض', () => {
+    const run = owner();
+    sendToCentre(run, 0);
+    expect([checkTrain(run, 0), train(run, 0), train(run, 2), train(run, 1)]).toEqual(['away', 'away', 'ok', 'last']);
+    expect(presentTeam(run).map((m) => m.id)).toEqual([1]);
+    nextGame(run);
+    expect(seatsOf(run).map((x) => x!.where)).toEqual(['centre', 'here', 'training']);
+    idle(run);
+    expect(run.settlement).toMatchObject({ researcher: 0, lamps: 4, graduates: [2] });
+    expect(presentTeam(run)).toHaveLength(3);
+  });
+
+  test('3 نجوم ينقبل في المركز وما ينقبل في الدورة. وبدون رصيد مثله', () => {
     const run = owner(4, 0);
-    run.shelf = [];
-    run.cash = 0;
-    expect([checkResearch(run), researchGap(run)]).toEqual(['poor', Math.round(10 * billOf(run))]);
-    const earning = owner(4, 0);
-    expect(researchGap(earning)).toBeLessThan(Math.round(10 * billOf(earning)));
+    run.team[1].stars = STUDIO.STARS_MAX;
+    expect([checkTrain(run, 1), checkTrain(run, 0), checkSend(run, 1), checkSend(run, 0)]).toEqual(['max', 'poor', 'ok', 'ok']);
   });
 
-  test('نفس البذرة = نفس المشروع بالحرف', () => {
-    const lab = () => {
-      const run = owner(11);
-      research(run);
-      return JSON.stringify(run);
-    };
-    expect(lab()).toBe(lab());
+  test('اللون الناقص: بس لون الموظف نفسه، وبس إذا عصر اللعبة يطلبه وما بقى له أحد حاضر', () => {
+    const run = owner();
+    expect([0, 1, 2].map((id) => skillGap(run, id))).toEqual([null, null, 'art']);
+    train(run, 1); // اللي في الدورة ينحسب غايب
+    expect(skillGap(run, 0)).toBe('code');
+    sendToCentre(run, 0);
+    expect([skillGap(run, 0), skillGap(run, 99)]).toEqual(['code', null]); // ويبقى بعد الإفلات
+    const early = owner();
+    early.team[1].skill = 'sound';
+    expect([skillGap(early, 1), skillGap({ ...early, month: monthAt(1991) }, 1)]).toEqual([null, 'sound']); // البكسل ما يطلب صوت
+  });
+
+  test('التوسعة والتوظيف وهو في المركز: مكتبه محجوز', () => {
+    const run = owner(4, 2000);
+    sendToCentre(run, 1);
+    expand(run);
+    expect(run.team.some((m) => m.desk === 1)).toBe(true);
+    expect(hire(run, run.candidates[0].id, 1)).toBe('taken');
+    expect(hire(run, run.candidates[0].id, 3)).toBe('ok');
+    nextGame(run);
+    expect(seatsOf(run)).toHaveLength(HQS[1].desks);
+    expect(seatsOf(run)[1]).toMatchObject({ where: 'centre', employeeId: null });
+  });
+
+  test('نصوص الوثيقة بالحرف', () => {
+    expect([SEND_INVITE, lampsText(4), lampsText(3)].map((t) => t.replace(/[\u200E\u200F]/g, ''))).toEqual(['اسحب موظف', '+4 لمبات', '+3 لمبات']);
+    expect([researchVerb('خالد'), researchVerb('نورة'), broughtText('خالد', 4), broughtText('نورة', 4), broughtText('خالد', 3)]).toEqual(['يبحث', 'تبحث', 'جاب 4 لمبات', 'جابت 4 لمبات', 'جاب 3 لمبات']);
+    expect((['art', 'code', 'sound', 'story'] as const).map(gapText)).toEqual(['بدون رسم', 'بدون برمجة', 'بدون صوت', 'بدون قصة']);
   });
 });
 
@@ -243,34 +252,66 @@ describe('المحرك على الطاولة', () => {
   });
 });
 
-test('200 جولة تبحث كل ما تقدر: اللمبات = مجموع المشاريع، وما تزيد عن الكل، ولا إفلاس من مشروع أبحاث', () => {
+test('200 جولة ترسل كل ما تقدر: اللمبات = مجموع الرجعات، وما تزيد عن الكل، والغايب في المشروع ناقص دايماً', () => {
+  let sent = 0;
   for (const seed of range(1, 200)) {
     let sum = 0;
+    let away: number | null = null;
     const run = playRun(seed, randomGenre, {
       manager: (r, rng) => {
         fullManager()(r, rng);
         buyCentre(r);
       },
-      research: alwaysResearch,
+      research: (r) => {
+        alwaysResearch(r);
+        away = r.researcher;
+        sent += Number(away !== null);
+      },
       onSettle: (r) => {
         sum += r.settlement!.lamps;
-        expect(r.lamps).toBe(sum);
-        if (!r.settlement!.research) return;
-        expect(r.cash).toBeGreaterThanOrEqual(0);
-        expect(r.outcome).toBeNull();
+        expect([r.lamps, r.settlement!.researcher, r.researcher]).toEqual([sum, away, null]);
+        if (away !== null) expect(r.current!.project.employees.length).toBeLessThan(r.team.length);
+        away = null;
       },
     });
     expect(run.lamps).toBeLessThanOrEqual(LAMPS_MAX);
   }
+  expect(sent).toBeGreaterThan(200 * 5);
 });
 
-test('اللي ما يشتري المركز ما يتغير عليه شي: لا لمبة ولا محرك ولا أبحاث', () => {
+test('البوت: «يلعب كامل» يرسل أقل واحد نجوم له زميل حاضر من لونه، ومع الدورة بس إذا بقى 3. و«متأخر» من 2004', () => {
+  let both = 0;
+  for (const seed of range(1, 60)) {
+    playRun(seed, randomGenre, {
+      manager: fullManager(),
+      research: (run) => {
+        timelyResearch(run);
+        if (run.researcher === null) return;
+        const who = run.team[run.researcher];
+        const here = presentTeam(run);
+        expect(skillGap(run, who.id)).toBeNull();
+        for (const m of here) if (here.some((o) => o !== m && o.skill === m.skill)) expect(m.stars).toBeGreaterThanOrEqual(who.stars);
+        if (!run.team.some((m) => m.training)) return;
+        both++;
+        expect(here.length).toBeGreaterThanOrEqual(3);
+      },
+    });
+    const late = playRun(seed, randomGenre, { manager: fullManager(), research: (run) => {
+      lateResearch(run);
+      if (run.researcher !== null) expect(yearAt(run.month)).toBeGreaterThanOrEqual(2004);
+    } });
+    expect(late.lamps).toBeLessThan(LAMPS_MAX);
+  }
+  expect(both).toBeGreaterThan(20);
+});
+
+test('اللي ما يشتري المركز ما يتغير عليه شي: لا لمبة ولا محرك ولا أحد ينرسل', () => {
   for (const seed of range(1, 20)) {
     const run = createRun(seed);
     for (;;) {
       idle(run);
       if (run.outcome) break;
-      expect([run.centre, run.lamps, engineOf(run).level, checkResearch(run)]).toEqual([false, 0, 0, 'none']);
+      expect([run.centre, run.lamps, engineOf(run).level, checkSend(run, 0), centreOpen(run)]).toEqual([false, 0, 0, 'none', false]);
       run.cash = 500;
       nextGame(run);
     }

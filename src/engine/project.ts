@@ -79,11 +79,9 @@ export interface Project extends RngHolder {
   /** شحنات المحرك الباقية: كل وحدة تخلّص مهمة. */
   charges: number;
   log: Assignment[];
-  /** مشروع أبحاث: ما فيه نقاد ولا مبيعات، وكل مهمة تخلص = لمبة. */
-  research: boolean;
   /** خلصت المهام أو خلص الوقت: الساعة وقفت. */
   over: boolean;
-  /** تقييم اللعبة، ينحسب أول ما تخلص. يبقى null في الأبحاث. */
+  /** تقييم اللعبة، ينحسب أول ما تخلص. */
   review: Review | null;
 }
 
@@ -103,7 +101,6 @@ export interface ProjectSetup {
   taskLength?: number;
   /** شحنات المحرك (بدونها صفر). */
   charges?: number;
-  research?: boolean;
   team?: readonly TeamMember[];
   /** قائمة مهام محددة (للاختبارات). بدونها: خلطة عشوائية من balance. */
   tasks?: readonly Skill[];
@@ -179,7 +176,6 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
     tasks: skills.map((skill, i) => ({ id: i, skill, status: 'waiting', employeeId: null, onSkill: false })),
     charges: setup.charges ?? 0,
     log: [],
-    research: setup.research ?? false,
     over: false,
     review: null,
   };
@@ -286,7 +282,6 @@ function finish(p: Project): void {
   // اللي ما خلصت تنحسب صفر، والموظفين يوقفون.
   p.employees.forEach(rest);
   p.over = true;
-  if (p.research) return;
   const { points, score } = scoreTasks(p.tasks);
   const critics: number[] = [];
   for (let i = 0; i < STUDIO.CRITICS; i++) {

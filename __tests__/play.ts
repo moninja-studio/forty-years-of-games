@@ -43,7 +43,7 @@ export function shopWhen(seed: number, ready: (run: Run) => boolean, cash = 500)
 export const afterGames = (n: number) => (run: Run) => run.shelf.length === n;
 export const fromYear = (year: number) => (run: Run) => yearAt(run.month) >= year;
 
-/** يخلّص مشروع (لعبة أو أبحاث) بالبوت الذكي بيد ثابتة. */
+/** يخلّص مشروع بالبوت الذكي بيد ثابتة. */
 export function work(p: Project, hand: HandSpeed = [0.8, 0.8]): void {
   const ticks = Math.round(hand[0] * 20);
   playProject(p, studioPolicy, { rngState: 1 }, () => ticks, ticks);

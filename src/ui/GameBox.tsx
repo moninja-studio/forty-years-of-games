@@ -228,7 +228,7 @@ function TimeRing({ runner, size }: { runner: ProjectRunner; size: number }) {
   );
 }
 
-/** حلقة الوقت، ووسطها اللي ينبني: صندوق اللعبة، أو المحرك في الأبحاث. opacity = يبان لما يوصل الغلاف لمكانه. */
+/** حلقة الوقت، ووسطها صندوق اللعبة وهو ينبني. opacity = يبان لما يوصل الغلاف لمكانه. */
 export function TimeFrame({ runner, size, opacity, children }: { runner: ProjectRunner; size: number; opacity?: Animated.AnimatedInterpolation<number>; children: ReactNode }) {
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>

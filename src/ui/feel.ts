@@ -79,7 +79,7 @@ export const feel = {
     medium();
     sound.play('match');
   },
-  /** مهمة بحث خلصت، ولمبتها نوّرت على المحرك. */
+  /** لمبة من اللي جابها الراجع من المركز وصلت المحرك. */
   lampOn() {
     soft();
     sound.play('graduate');
