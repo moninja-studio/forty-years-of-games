@@ -9,7 +9,7 @@ import { Shelf, shelfLayout } from './Shelf';
 import { Backdrop, CalendarPage } from './ShopParts';
 import { calendarBox, stageLayout } from './stage';
 import { AWNING_H, COLORS, FONTS, SHOP } from './theme';
-import { dateText } from './words';
+import { consoleLabel, dateText } from './words';
 
 interface Props {
   run: Run;
@@ -47,7 +47,7 @@ export function StartScreen({ run, screenH, onContinue, onNewRun }: Props) {
         <View style={{ position: 'absolute', top: calendar.top, right: pad }}>
           <CalendarPage month={run.month} width={calendar.w} height={calendar.h} />
         </View>
-        <Shelf games={run.shelf} width={W - 2 * pad} layout={shelf} hq={run.hq} />
+        <Shelf games={run.shelf} width={W - 2 * pad} layout={shelf} hq={run.hq} console={{ parts: run.parts, label: consoleLabel(run) }} />
         <View style={styles.crew}>
           {run.team.map((m) => (
             <Figure key={m.id} name={m.name} skill={m.skill} size={figure} mood="happy" />

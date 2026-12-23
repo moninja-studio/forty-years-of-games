@@ -60,14 +60,14 @@ test('بوتات QA: ولا طريقة أبسط تتفوق على الذكي (0.
   console.log(lines.join('\n'));
 });
 
-// ----- المرحلة 2أ: هل اختيار النوع قرار فعلاً؟ (ألعاب 1985–1992 بفريق البداية) -----
+// ----- المرحلة 2أ: هل اختيار النوع قرار فعلاً؟ (ألعاب 1985–1990 بفريق البداية) -----
 
 /** الجواب المحفوظ بدون ما يطالع المربعات: سباق، وإذا مقفل نفس النوع الثاني دايماً. */
 const memorized = (second: Genre): GenrePolicy => (run) => (run.shelf.at(-1)?.genre === 'racing' ? second : 'racing');
 
 describe('QA 2أ: اختيار النوع على بذور غير بذور المعيار (10001–10400)', () => {
   const seeds = SEEDS.concat(SEEDS.map((s) => s + 200)).map((s) => s + 10000);
-  const play = (policy: GenrePolicy, manager?: Manager) => seeds.map((s) => playRun(s, policy, { manager, until: 1993 }));
+  const play = (policy: GenrePolicy, manager?: Manager) => seeds.map((s) => playRun(s, policy, { manager, until: 1991 }));
   const hits = (games: readonly ShelfGame[]) => games.filter((g) => g.hit).length / games.length;
   const of = (runs: readonly Run[], genre: Genre, from = 0) => runs.flatMap((r) => r.shelf.slice(from)).filter((g) => g.genre === genre);
   const pct = (n: number) => `${(n * 100).toFixed(1)}٪`;

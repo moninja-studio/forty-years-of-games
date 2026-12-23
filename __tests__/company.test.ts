@@ -1,4 +1,4 @@
-/** الشركة (2ب و3أ): المرشّحين والتوظيف وتحذير آخر مكتب، والتوسعة والإيجار، وعصرا 1993 و2001. بوتات الإدارة في managers*.test.ts. */
+/** الشركة (2ب و3أ): المرشّحين والتوظيف وتحذير آخر مكتب، والتوسعة والإيجار، وعصرا 1991 و2001. بوتات الإدارة في managers*.test.ts. */
 import { ERAS, HQS, RUN } from '../src/data/balance';
 import { SKILLS, type Skill } from '../src/engine/project';
 import {
@@ -110,7 +110,7 @@ describe('المرشّحين عند الباب', () => {
         expect(a.skill).not.toBe(b.skill);
         for (const c of [a, b]) {
           expect(allowed).toContain(c.skill);
-          (yearAt(run.month) < 1993 ? seen.early : seen.late).add(c.skill);
+          (yearAt(run.month) < 1991 ? seen.early : seen.late).add(c.skill);
           seen.stars.add(c.stars);
           expect(run.team.map((m) => m.name)).not.toContain(c.name);
         }
@@ -126,9 +126,9 @@ describe('المرشّحين عند الباب', () => {
     expect([...seen.stars].sort()).toEqual([1, 2]);
   }, 20000);
 
-  test('التخصص اللي ما عندك له أحد عند الباب دايماً: الصوت يجي من أول دكّان في 1993', () => {
+  test('التخصص اللي ما عندك له أحد عند الباب دايماً: الصوت يجي من أول دكّان في 1991', () => {
     for (const seed of SEEDS) {
-      const run = shopWhen(seed, fromYear(1993), 600);
+      const run = shopWhen(seed, fromYear(1991), 600);
       expect(run.candidates).toEqual([]);
       expand(run);
       expect(run.candidates.map((c) => c.skill)).toContain('sound');
@@ -160,7 +160,7 @@ describe('تحذير آخر مكتب', () => {
   test('يطلع في كل حالة لازم يطلع فيها، وما يطلع في غيرها', () => {
     let warned = 0;
     let quiet = 0;
-    for (const [month, era] of [[1, 0], [monthAt(1993) - 1, 0], [monthAt(1993), 1], [monthAt(2001) - 1, 1], [monthAt(2001), 2], [monthAt(2007), 2]]) {
+    for (const [month, era] of [[1, 0], [monthAt(1991) - 1, 0], [monthAt(1991), 1], [monthAt(2001) - 1, 1], [monthAt(2001), 2], [monthAt(2007), 2]]) {
       for (let mask = 0; mask < 16; mask++) {
         const have = SKILLS.filter((_, i) => mask & (1 << i));
         for (const away of [false, true]) {
@@ -176,7 +176,7 @@ describe('تحذير آخر مكتب', () => {
                 const expected =
                   empty !== 1 || !lacks.length || lacks.includes(skill) ? null
                   : nextLacks.length ? { skill: nextLacks[0], year: null }
-                  : { skill: laterLacks[0], year: [1993, 2001][era] };
+                  : { skill: laterLacks[0], year: [1991, 2001][era] };
                 expect({ month, have, away, empty, skill, warn: lastDeskWarning(run, { skill }) }).toEqual({ month, have, away, empty, skill, warn: expected });
                 if (expected) warned++;
                 else quiet++;
@@ -195,7 +195,7 @@ describe('تحذير آخر مكتب', () => {
     expand(run);
     hire(run, run.candidates[0].id, 3);
     const [c] = run.candidates;
-    expect(lastDeskWarning(run, c)).toEqual({ skill: 'sound', year: 1993 });
+    expect(lastDeskWarning(run, c)).toEqual({ skill: 'sound', year: 1991 });
     expect(hire(run, c.id, 4)).toBe('ok');
     expect(run.team).toHaveLength(5);
   });
@@ -278,9 +278,9 @@ describe('التوظيف', () => {
   });
 });
 
-describe('عصر 1993', () => {
-  test('من 1993: 14 مهمة، و14 شهر (28 ث)، وصوت في كل الأنواع، والإيقاع يدخل', () => {
-    expect([MUSIC.from, MUSIC.taskCount, MUSIC.months]).toEqual([1993, 14, 14]);
+describe('عصر 1991', () => {
+  test('من 1991: 14 مهمة، و14 شهر (28 ث)، وصوت في كل الأنواع، والإيقاع يدخل', () => {
+    expect([MUSIC.from, MUSIC.taskCount, MUSIC.months]).toEqual([1991, 14, 14]);
     expect(eraSkills(PIXEL)).toEqual(['code', 'art']);
     expect(eraSkills(MUSIC)).toEqual(['code', 'art', 'sound']);
     expect(MUSIC.genres.map((g) => g.genre)).toEqual(['racing', 'adventure', 'puzzle', 'rhythm']);
@@ -288,22 +288,22 @@ describe('عصر 1993', () => {
       expect(g.mix.sound).toBeGreaterThan(0);
       expect(SKILLS.reduce((n, s) => n + (g.mix[s] ?? 0), 0)).toBe(100);
     }
-    const run = shopWhen(9, fromYear(1993));
+    const run = shopWhen(9, fromYear(1991));
     nextGame(run);
     expect(eraAt(run.month)).toBe(MUSIC);
     expect(run.covers.map((c) => c.genre)).toEqual(['racing', 'adventure', 'puzzle', 'rhythm']);
     expect(run.covers.filter((c) => c.locked).map((c) => c.genre)).toEqual([run.shelf.at(-1)!.genre]);
   });
 
-  test('كل سنة على الرف تعرف عصرها (شكل الغلاف منه): كارتردج لين 1992، وفلوبي من 1993، وقرص من 2001', () => {
-    expect([1985, 1992, 1993, 2000, 2001, 2007].map((y) => eraOfYear(y).id)).toEqual(['pixel', 'pixel', 'music', 'music', 'depth', 'depth']);
+  test('كل سنة على الرف تعرف عصرها (شكل الغلاف منه): كارتردج لين 1990، وفلوبي من 1991، وقرص من 2001', () => {
+    expect([1985, 1990, 1991, 2000, 2001, 2007].map((y) => eraOfYear(y).id)).toEqual(['pixel', 'pixel', 'music', 'music', 'depth', 'depth']);
   });
 
   test('خلطة كل نوع = نسبها المقرّبة، وبعدها مهمة وحدة انتقلت من لونه الأساسي أو إليه (الألغاز بين البرمجة والرسم)', () => {
     const main: Record<string, Skill[]> = { racing: ['code'], adventure: ['art'], puzzle: ['code', 'art'], rhythm: ['sound'] };
     const seen: Record<string, Set<string>> = {};
     for (const seed of range(1, 300)) {
-      const run = shopWhen(seed, fromYear(1993));
+      const run = shopWhen(seed, fromYear(1991));
       nextGame(run);
       for (const cover of run.covers) {
         const base = mixCounts(MUSIC.genres.find((g) => g.genre === cover.genre)!.mix, MUSIC.taskCount);

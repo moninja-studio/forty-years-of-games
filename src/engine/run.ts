@@ -3,7 +3,7 @@
  *
  * منطق نقي فوق project.ts. الدورة:
  *   choose (تلمس غلاف) ← making (المشروع يمشي بـ step) ← settle (الدخل والمبيعات والمصاريف والرف)
- *   ← shop (تدريب وتوظيف وتوسعة ومركز) ← nextGame ← choose ...  أو startResearch ← research ← settleResearch ← shop.
+ *   ← shop (تدريب وتوظيف وتوسعة ومركز وقطع جهازه) ← nextGame ← choose ...  أو startResearch ← research ← settleResearch ← shop.
  *   وآخرها over (إفلاس، أو كمّل الجولة).
  *
  * التاريخ (Run.month) = كم شهر من يناير 1985. ما يتحرك إلا بالشغل: كل شغلة تزيده بشهورها (monthsOf).
@@ -11,10 +11,10 @@
  *
  * العشوائية كلها من حالة الجولة ببذرة: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف.
  */
-import { AUDIENCE, CLOCK, ENGINES, ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO, TAIL, type Era, type GenreMix, type Hq } from '../data/balance';
+import { AUDIENCE, CLOCK, CONSOLE, ENGINES, ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO, TAIL, type ConsolePart, type Era, type GenreMix, type Hq } from '../data/balance';
 import { GAME_NAMES } from '../data/gameNames';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
-import { createProject, monthsOf, salesFor, SKILLS, wantedSales, type Project, type Skill } from './project';
+import { consoleSales, createProject, monthsOf, salesFor, SKILLS, wantedSales, type Project, type Skill } from './project';
 import { chance, pick, randInt, seedToState, shuffle, streamOf, type RngHolder } from './rng';
 
 export type Genre = 'racing' | 'adventure' | 'puzzle' | 'rhythm' | 'rpg';
@@ -71,7 +71,7 @@ export interface Settlement {
   /** دخل الألعاب القديمة في شهورها. دخل الرصيد وأنت تشتغل، فهو داخل في cashBefore. */
   income: number;
   sales: number;
-  /** المبيعات قبل نطة الجمهور. تساوي sales إذا الغلاف ما كان لامع. */
+  /** المبيعات قبل نطة الجمهور وزيادة جهازك. */
   baseSales: number;
   salaries: number;
   rent: number;
@@ -113,6 +113,8 @@ export interface Run extends RngHolder {
   centre: boolean;
   /** كل لمبات الجولة. مستوى المحرك منها (engineOf). */
   lamps: number;
+  /** كم قطعة من جهازك اشترى. الترتيب ثابت، فالعدد يكفي. */
+  parts: number;
   outcome: RunOutcome | null;
 }
 
@@ -127,6 +129,9 @@ export type ExpandResult = 'ok' | 'max' | 'early' | 'poor' | 'invalid';
 export type CentreResult = 'ok' | 'own' | 'early' | 'poor' | 'invalid';
 /** none = ما عنده مركز، max = المحرك كامل، late = ما يبقى بعدها وقت لعبة، poor = ما يغطي رواتبها. */
 export type ResearchResult = 'ok' | 'none' | 'max' | 'late' | 'poor' | 'invalid';
+
+/** none = ما عنده مركز، done = كل القطع معه، early = ما فتحت لسه (ConsolePart.opens)، poor = الرصيد ما يكفي. */
+export type PartResult = 'ok' | 'none' | 'done' | 'early' | 'poor' | 'invalid';
 
 /** أول شهر في السنة، بالعد من يناير 1985. */
 export const monthAt = (year: number): number => (year - CLOCK.START_YEAR) * 12;
@@ -257,6 +262,7 @@ export function createRun(seed: number): Run {
     settlement: null,
     centre: false,
     lamps: 0,
+    parts: 0,
     outcome: null,
   };
   const names = shuffle(run, [...MALE_NAMES, ...FEMALE_NAMES]);
@@ -315,6 +321,7 @@ export function gameProject(run: Run, { genre, tasks }: Cover, seed: number): Pr
     seconds: era.months * CLOCK.MONTH_SECONDS,
     salesMult: era.salesMult,
     wanted: genre === run.wanted,
+    parts: run.parts,
     taskLength: era.taskLength,
     charges: ENGINES[engineOf(run).level - 1]?.charges,
     team: presentTeam(run),
@@ -394,17 +401,19 @@ export interface Outlook {
   risk: Risk;
 }
 
-/** نظرة على حساب اللعبة الجاية. change = لو صرفت الحين أو زادت المصاريف في الشهر: يعرف الخطر قبل ما يقرر. ما تغيّر شي. */
-export function outlook(run: Run, change: { cash?: number; bill?: number } = {}): Outlook {
+/** نظرة على حساب اللعبة الجاية. change = لو صرفت الحين، أو زادت المصاريف في الشهر، أو ركّبت قطعة (parts: 1): يعرف الخطر قبل ما يقرر. ما تغيّر شي. */
+export function outlook(run: Run, change: { cash?: number; bill?: number; parts?: number } = {}): Outlook {
   const cash = run.cash + (change.cash ?? 0);
   const bill = billOf(run) + (change.bill ?? 0);
   const era = eraAt(run.month);
   const need = shortfall(run, cash, bill, era.months);
+  const parts = run.parts + (change.parts ?? 0);
+  const plain = (average: number) => salesFor(average, era.taskCount, era.salesMult);
   const top = STUDIO.CRITICS * STUDIO.SCORE_MAX;
   let sum = STUDIO.CRITICS * STUDIO.SCORE_MIN; // متوسط النقاد = مجموعهم على عددهم
-  while (sum <= top && salesFor(sum / STUDIO.CRITICS, era.taskCount, era.salesMult) < need) sum++;
+  while (sum <= top && consoleSales(plain(sum / STUDIO.CRITICS), parts) < need) sum++;
   if (sum > top) {
-    const best = wantedSales(salesFor(STUDIO.SCORE_MAX, era.taskCount, era.salesMult));
+    const best = consoleSales(wantedSales(plain(STUDIO.SCORE_MAX)), parts);
     return { cash, bill, need, score: null, risk: best >= need ? 'wanted' : 'short' };
   }
   const score = sum / STUDIO.CRITICS;
@@ -413,7 +422,7 @@ export function outlook(run: Run, change: { cash?: number; bill?: number } = {})
 }
 
 /**
- * مرشّحين عند الباب إذا فيه مكتب فاضي. تخصصاتهم من عصر اللعبة الجاية (تاريخ الدكّان: من يناير 1993 يجي الصوت)،
+ * مرشّحين عند الباب إذا فيه مكتب فاضي. تخصصاتهم من عصر اللعبة الجاية (تاريخ الدكّان: من عصر الموسيقى يجي الصوت)،
  * وكل واحد تخصص غير الثاني، وإلا الاختيار بينهم ما يفرق. والتخصص اللي ما عندك له أحد يجي أول:
  * بدونها ثلث الجولات ما يجيها الصوت في وقته، وضربات العصر الثاني تصير حظ الباب مو قرار اللاعب.
  */
@@ -591,6 +600,30 @@ export function settleResearch(run: Run): Settlement {
   run.lamps += settlement.lamps;
   openShop(run);
   return settlement;
+}
+
+// ----- جهازك -----
+
+/** القطعة المعروضة: وحدة كل مرة بترتيبها. null = كلهم معه. */
+export const nextPart = (run: Pick<Run, 'parts'>): ConsolePart | null => CONSOLE.PARTS[run.parts] ?? null;
+
+/** هل تنشرى القطعة الجاية؟ (بدون ما تغيّر شي) */
+export function checkPart(run: Run): PartResult {
+  if (run.phase !== 'shop') return 'invalid';
+  if (!run.centre) return 'none';
+  const part = nextPart(run);
+  if (!part) return 'done';
+  if (yearAt(run.month) < part.opens) return 'early';
+  return run.cash < part.price ? 'poor' : 'ok';
+}
+
+/** كيس الفلوس على الجهاز: القطعة تتركب، وألعابك من بعدها تبيع أكثر. */
+export function buyPart(run: Run): PartResult {
+  const res = checkPart(run);
+  if (res !== 'ok') return res;
+  run.cash -= nextPart(run)!.price;
+  run.parts++;
+  return 'ok';
 }
 
 /** المقر الجاي، أو null إذا هذا أكبر واحد. */

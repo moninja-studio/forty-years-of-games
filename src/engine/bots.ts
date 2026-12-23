@@ -8,7 +8,7 @@ import {
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
-  billOf, buyCentre, checkResearch, checkTrain, chooseGenre, createRun, emptyDesks, END_MONTH, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, presentTeam,
+  billOf, buyCentre, buyPart, checkPart, checkResearch, checkTrain, chooseGenre, createRun, emptyDesks, END_MONTH, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, nextPart, presentTeam,
   salariesOf, salaryOf, settle, settleResearch, startResearch, train, yearAt, type Genre, type Run,
 } from './run';
 
@@ -209,6 +209,26 @@ export const wantedGenre: GenrePolicy = (run) => run.wanted!;
 /** يوازن: اللامع إذا درجته في التجربة ضربة، وإلا الأنسب. */
 export const balancedGenre: GenrePolicy = (run, rng, hand) => (tryGenre(run, run.wanted!, rng, hand) >= STUDIO.HIT_AVERAGE ? run.wanted! : bestGenre(run, rng, hand));
 
+/**
+ * بالعين: ما يجرّب شي، يطالع مربعات الغلاف ووجوه فريقه. اللامع إذا كل ألوانه لها أحد حاضر وأكثر لون فيه له اثنين،
+ * وإلا الغلاف اللي ألوانه أقرب لألوان الفريق (التعادل: بالقرعة).
+ */
+export const eyeGenre: GenrePolicy = (run, rng) => {
+  const team = presentTeam(run);
+  const heads = (skill: Skill) => team.filter((m) => m.skill === skill).length;
+  const open = run.covers.filter((c) => !c.locked);
+  const count = (tasks: readonly Skill[], skill: Skill) => tasks.filter((t) => t === skill).length;
+  const wanted = open.find((c) => c.genre === run.wanted);
+  if (wanted) {
+    const most = Math.max(...SKILLS.map((s) => count(wanted.tasks, s)));
+    if (SKILLS.every((s) => !count(wanted.tasks, s) || (heads(s) > 0 && (count(wanted.tasks, s) < most || heads(s) > 1)))) return wanted.genre;
+  }
+  /** كم تبعد نسب ألوان الغلاف عن نسب ألوان الفريق. */
+  const far = (tasks: readonly Skill[]) => SKILLS.reduce((sum, s) => sum + Math.abs(count(tasks, s) / tasks.length - heads(s) / team.length), 0);
+  const nearest = Math.min(...open.map((c) => far(c.tasks)));
+  return pick(rng, open.filter((c) => far(c.tasks) - nearest < 1e-9)).genre;
+};
+
 /** يوزّع مهام المشروع بالبوت الذكي بسرعة اليد. */
 function playByHand(project: Project, rng: RngHolder, hand: HandSpeed): void {
   const [min, max] = hand.map(secondsToTicks);
@@ -229,6 +249,8 @@ export interface ManagerStyle {
   only?: Skill;
   /** أكبر مقر يشتريه (بوت «يبقى في المحل» = 1). بدونه: كلهم. */
   maxHq?: number;
+  /** ما يشتري ولا قطعة من جهازه. */
+  noConsole?: boolean;
 }
 
 /**
@@ -266,16 +288,23 @@ export const goodManager = ({ only, maxHq = HQS.length - 1 }: ManagerStyle = {})
   if (pupil) train(run, pupil.id);
 };
 
-/** يدير زين ومعه المركز: يشتريه إذا بقى له بعده مصاريف 11 شهر. */
-export const fullManager = (style?: ManagerStyle): Manager => (run, rng) => {
+/**
+ * يدير زين ومعه المركز وقطع جهازه: يشتري إذا بقى له بعدها مصاريف 11 شهر.
+ * والدور قبل القطع: من 2000 وهو في المحل يخلي سعره.
+ */
+export const fullManager = (style: ManagerStyle = {}): Manager => (run, rng) => {
   goodManager(style)(run, rng);
-  if (run.cash - RESEARCH.PRICE >= RESEARCH.SPARE_MONTHS * billOf(run)) buyCentre(run);
+  const spare = (price: number) => run.cash - price >= RESEARCH.SPARE_MONTHS * billOf(run);
+  if (spare(RESEARCH.PRICE)) buyCentre(run);
+  const bigger = run.hq < (style.maxHq ?? HQS.length) && yearAt(run.month) >= RUN.BOT_FLOOR_YEAR ? nextHq(run) : null;
+  while (!style.noConsole && checkPart(run) === 'ok' && spare(nextPart(run)!.price + (bigger?.price ?? 0))) buyPart(run);
 };
 
-/** يصرف كل شي ومعه المركز. */
+/** يصرف كل شي ومعه المركز والقطع. */
 export const spendAllManager: Manager = (run, rng) => {
   spendManager(run, rng);
   buyCentre(run);
+  while (buyPart(run) === 'ok');
 };
 
 /** هل يبحث بدل ما يصنع لعبة؟ ينسأل بس إذا الأبحاث تنفع تبدأ. */

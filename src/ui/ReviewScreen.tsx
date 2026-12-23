@@ -13,7 +13,7 @@ import { countNumber } from './numbers';
 import { Head } from './People';
 import { AlertIcon, CheckIcon } from './Risk';
 import { HitStamp, stampSpot } from './Shelf';
-import { CoverBurst, WantedLine } from './Shine';
+import { CoverBurst, PartsLine, WantedLine } from './Shine';
 import { Backdrop, CalendarPage, Money } from './ShopParts';
 import { calendarBox, type Rect } from './stage';
 import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -301,7 +301,9 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
   const allOpen = flipped.every(Boolean);
   const [step, setStep] = useState<Step>('cards');
   const [sales, setSales] = useState(0);
-  /** نطة الجمهور صارت: المبيعات مرة ونص. */
+  /** الجمهور كان يبيها، أو جهازك يزيد المبيعات: فيه نطة بعد العد. */
+  const lifted = project.wanted || project.parts > 0;
+  /** النطة صارت. */
   const [boosted, setBoosted] = useState(false);
   const [bill, setBill] = useState(0);
   const cash = settlement.cashBefore + sales - bill;
@@ -361,9 +363,9 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
         if (finished) celebrate(toBill);
       });
     };
-    // اللامعة: العداد يوقف على المبيعات العادية لحظة، وبعدها ينط لمرة ونص
+    // اللامعة، أو عندك قطع من جهازك: العداد يوقف على المبيعات العادية لحظة، وبعدها ينط
     let stop = countNumber(0, settlement.baseSales, MOTION.salesCount, setSales, () => {
-      if (!project.wanted) {
+      if (!lifted) {
         counted();
         return;
       }
@@ -378,7 +380,7 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
       stop();
       coins.stop();
     };
-  }, [step, settlement.baseSales, settlement.sales, project.wanted, review.hit, stamp, income, celebrate]);
+  }, [step, settlement.baseSales, settlement.sales, lifted, review.hit, stamp, income, celebrate]);
 
   // الرواتب تطلع من الصندوق للموظفين واحد واحد
   useEffect(() => {
@@ -421,7 +423,7 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
   const skip = () => {
     feel.salesCut();
     setSales(settlement.sales);
-    setBoosted(project.wanted);
+    setBoosted(lifted);
     setBill(fullBill);
     if (review.hit) {
       stamp.stopAnimation();
@@ -491,14 +493,17 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
           <Text testID="game-name" style={[styles.gameName, tight && styles.gameNameSmall]} numberOfLines={1}>
             {name}
           </Text>
-          {boosted ? (
-            // مكان سطر النوع: الشاشة ما تطول
-            <WantedLine mult={AUDIENCE.SALES_MULT} t={shine} />
-          ) : (
-            <Text style={styles.gameGenre}>
-              {GENRE_NAME[genre]}، {year}
-            </Text>
-          )}
+          {/* مكان سطر النوع: الشاشة ما تطول */}
+          <View style={styles.under}>
+            {boosted && project.wanted ? (
+              <WantedLine mult={AUDIENCE.SALES_MULT} t={shine} />
+            ) : (
+              <Text style={styles.gameGenre}>
+                {GENRE_NAME[genre]}، {year}
+              </Text>
+            )}
+            {boosted && project.parts > 0 && <PartsLine parts={project.parts} t={shine} />}
+          </View>
         </View>
 
         <View style={styles.cards}>
@@ -599,6 +604,7 @@ const styles = StyleSheet.create({
   top: { alignItems: 'center' },
   gameName: { marginTop: 7, fontFamily: FONTS.display, fontSize: 28, lineHeight: 38, color: COLORS.ink },
   gameNameSmall: { marginTop: 5, fontSize: 23, lineHeight: 30 },
+  under: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   gameGenre: { marginTop: -3, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
   stampWrap: { position: 'absolute', top: 0, pointerEvents: 'none' },
   burst: { position: 'absolute', top: 24, left: 34 },

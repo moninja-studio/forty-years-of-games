@@ -7,12 +7,13 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { Genre } from '../engine/run';
 import { GenreIcon } from './icons';
+import { bonusText } from './words';
 import { COLORS, FONTS, LINE, MOTION, USE_NATIVE_DRIVER } from './theme';
 
 export const WANTED = 'الجمهور يبيها';
 
 /** ذهاب ورجوع بدون توقف (0..1). */
-function usePulse(half: number): Animated.Value {
+export function usePulse(half: number): Animated.Value {
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const to = (toValue: number) => Animated.timing(t, { toValue, duration: half, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
@@ -152,6 +153,17 @@ export function WantedLine({ mult, t }: { mult: number; t: Animated.Value }) {
   );
 }
 
+/** «‎+10٪ جهازك»: كم زادت قطع جهازك على المبيعات. جنب سطر الجمهور، أو جنب النوع. */
+export function PartsLine({ parts, t }: { parts: number; t: Animated.Value }) {
+  return (
+    <Animated.View style={[styles.tag, styles.line, styles.lineSmall, { transform: [{ scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
+      <Text testID="parts-boost" style={styles.lineTextSmall}>
+        {bonusText(parts)}
+      </Text>
+    </Animated.View>
+  );
+}
+
 const BADGE = 38;
 
 /** النوع اللي يبيه الجمهور في اللعبة الجاية، على زر «المشروع الجاي». نفس النجمة. */
@@ -177,6 +189,8 @@ const styles = StyleSheet.create({
   tagText: { fontFamily: FONTS.text, fontSize: 12.5, lineHeight: 17, color: COLORS.ink },
   // مكان سطر النوع (19) بالضبط: الزيادة تطلع برا بالهامش السالب
   line: { height: 25, marginTop: -5, marginBottom: -4, paddingHorizontal: 10, borderRadius: 9, borderWidth: 2 },
+  lineSmall: { paddingHorizontal: 6 },
+  lineTextSmall: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 21, color: COLORS.ink },
   lineText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.ink },
   badge: { width: BADGE, height: BADGE, marginVertical: -4, marginStart: -6, alignItems: 'center', justifyContent: 'center' },
   badgeIcon: { zIndex: 1 },

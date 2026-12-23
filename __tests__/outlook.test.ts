@@ -56,15 +56,15 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(needText(at(wantedSales(best) + 1))).toBe('ما تكفي ضربة');
   });
 
-  test('يحسب على حجم اللعبة الجاية ومهلتها: نفس الناقص أهون في 1993', () => {
+  test('يحسب على حجم اللعبة الجاية ومهلتها: نفس الناقص أهون في 1991', () => {
     const need = 120;
     const at = (year: number) => outlook(shopIn(year, fullPay(shopIn(year, 0)) - need));
-    const [pixel, music] = [at(1992), at(1993)];
+    const [pixel, music] = [at(1990), at(1991)];
     expect([pixel.need, music.need]).toEqual([need, need]);
     expect(pixel.score!).toBeGreaterThan(music.score!);
     expect(music.score).toBe(Array.from({ length: 28 }, (_, i) => (i + 3) / 3).find((a) => salesFor(a, MUSIC.taskCount, MUSIC.salesMult) >= need));
     // وفي الاختيار (اللعبة صارت الحالية) نفس الجواب
-    const run = shopIn(1993, 60);
+    const run = shopIn(1991, 60);
     const before = outlook(run);
     nextGame(run);
     expect(outlook(run)).toEqual(before);
@@ -74,7 +74,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     const texts = new Set<string>();
     let tested = 0;
     const rng = { rngState: 77 };
-    for (const year of [1986, 1992, 1993, 2000, 2001, 2006]) {
+    for (const year of [1986, 1990, 1991, 2000, 2001, 2006]) {
       for (let k = 0; k < 40; k++) {
         const now = monthAt(year) + (k % 12);
         const base = shopIn(year, 0);
@@ -147,7 +147,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
   test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، لامع أو عادي، في العصور الثلاثة', () => {
     const averages = Array.from({ length: STUDIO.CRITICS * (STUDIO.SCORE_MAX - STUDIO.SCORE_MIN) + 1 }, (_, i) => (STUDIO.CRITICS * STUDIO.SCORE_MIN + i) / STUDIO.CRITICS);
     const texts = new Set<string>();
-    for (const year of [1988, 1993, 2001]) {
+    for (const year of [1988, 1991, 2001]) {
       const run = shopIn(year, 0);
       const era = eraAt(run.month);
       const bill = fullPay(run);

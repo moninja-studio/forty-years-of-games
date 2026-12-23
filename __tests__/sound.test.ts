@@ -99,11 +99,11 @@ describe('الزحمة', () => {
 });
 
 describe('الموسيقى', () => {
-  it('ما تشتغل قبل 1993 في أي شاشة', () => {
+  it('ما تشتغل قبل عصر الموسيقى في أي شاشة', () => {
     for (const s of ['choose', 'make', 'review', 'shop', 'over'] as const) expect(musicFor(scene(s), {}).track).toBeNull();
   });
 
-  it('لافتة 1993 تدخلها على الضربة، والانتقال للاختيار ما يعيدها', () => {
+  it('لافتة الموسيقى تدخلها على الضربة، والانتقال للاختيار ما يعيدها', () => {
     const r = rig();
     r.mixer.scene(scene('shop'));
     r.mixer.play('era');

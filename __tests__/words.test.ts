@@ -34,11 +34,11 @@ describe('المرشّح بيدك: راتبه ومكانه', () => {
 describe('نصوص 3أ من الوثيقة بالحرف', () => {
   test('تحذير آخر مكتب', () => {
     expect([
-      lastDeskText({ skill: 'sound', year: 1993 }),
+      lastDeskText({ skill: 'sound', year: 1991 }),
       lastDeskText({ skill: 'story', year: 2001 }),
       lastDeskText({ skill: 'sound', year: null }),
       lastDeskText({ skill: 'story', year: null }),
-    ]).toEqual(['آخر مكتب، والصوت جاي في 1993', 'آخر مكتب، والقصة جاية في 2001', 'آخر مكتب، وما عندك صوت', 'آخر مكتب، وما عندك قصة']);
+    ]).toEqual(['آخر مكتب، والصوت جاي في 1991', 'آخر مكتب، والقصة جاية في 2001', 'آخر مكتب، وما عندك صوت', 'آخر مكتب، وما عندك قصة']);
   });
 
   test('زر التوسعة قبل وقته', () => {

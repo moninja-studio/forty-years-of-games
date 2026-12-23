@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'rea
 import Svg, { Path } from 'react-native-svg';
 import { ERAS, type Era } from '../data/balance';
 import { eraAt, eraSkills, yearAt, type ShelfGame } from '../engine/run';
+import { ConsoleSlot, ConsoleTag, type ConsoleSlotView } from './Console';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, gameLabel, GameCover, gameForm, type GameForm } from './GameCover';
 import { coverSpec } from './coverSpec';
@@ -25,8 +26,9 @@ const MIN_COVER = 24;
 /** تحت هذا (رصيف 320) الختم يغطي رسمة الغلاف كلها، فالضربة تنعرف من درجتها الحبر بس. */
 const STAMP_MIN = 48;
 
-/** كم غلاف كامل على الرف: آخر ألعابك (أو أحسنها في النهاية). والباقي كعوب، بالكثير كذا في الصف. */
+/** كم خانة على الرف. في الدكّان: آخر 3 ألعاب، والرابعة (أقصى اليسار) جهازك. وفي النهاية أحسن 4. والباقي كعوب، بالكثير كذا في الصف. */
 const COVERS = 4;
+const SHOP_COVERS = COVERS - 1;
 const SPINES = 12;
 
 /** صف الكعوب، وسطر العصر الجاي. */
@@ -87,14 +89,14 @@ function build(width: number, maxHeight: number, covers: number[], old: number[]
 }
 
 /**
- * رف الدكّان: آخر 4 ألعاب أغلفة كاملة (صف أو صفين حسب الجوال)، واللي قبلها صف كعوب فوقها، والأقدم «+6». والعصر الجاي سطر.
+ * رف الدكّان: آخر 3 ألعاب أغلفة كاملة، والخانة الرابعة لجهازك (صف أو صفين حسب الجوال)، واللي قبلها صف كعوب فوقها، والأقدم «+6». والعصر الجاي سطر.
  * month = التاريخ.
  */
 export function shelfLayout(width: number, maxHeight: number, games: readonly ShelfGame[], month: number): ShelfLayout {
   const all = games.map((_, i) => i);
   const from = eraAt(month);
   const era = ERAS[ERAS.indexOf(from) + 1];
-  return build(width, maxHeight, all.slice(-COVERS), all.slice(0, -COVERS), 1, era ? { era, from } : null);
+  return build(width, maxHeight, all.slice(-SHOP_COVERS), all.slice(0, -SHOP_COVERS), 1, era ? { era, from } : null);
 }
 
 /** رف النهاية: أحسن 4 ألعاب أغلفة، والباقي كله كعوب في صفوف. */
@@ -195,6 +197,8 @@ interface ShelfProps {
   flyFrom?: Rect | null;
   /** في النهاية: الأغلفة تنط وحدة ورا الثانية. */
   cheer?: readonly Animated.Value[];
+  /** جهازك في الخانة الأخيرة (الدكّان وشاشة «كمّل»). بدونه: الرف كله ألعاب. */
+  console?: ConsoleSlotView;
 }
 
 /** راس الكعب حبر، وتحته لون الغلاف: هذا اللي يقول أي عصر. والقرص علبة طويلة ورفيعة، فكعبها أطول. */
@@ -290,7 +294,7 @@ function ScoreTag({ game, pop }: { game: ShelfGame; pop?: Animated.Value }) {
  * الرف: خزانة خضراء على الجدار (خشب في المحل، وحديد في الدور). الأغلفة وسنة نزول كل وحدة تحتها ودرجتها، والكعوب فوقها.
  * للفخر بس: ما له أثر في الأرقام.
  */
-export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) {
+export function Shelf({ games, width, layout, hq, flyFrom, cheer, console: mine }: ShelfProps) {
   const { covers, spines, more, cols, rows, cover, coming, spine } = layout;
   const { tag, dip, land, last } = useLanding(games.length, !!flyFrom && covers.includes(games.length - 1));
   const slotW = (width - 2 * (POST + LINE)) / cols;
@@ -319,6 +323,7 @@ export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) 
       {Array.from({ length: rows }, (_, r) => {
         const slots = Array.from({ length: cols }, (_, c) => covers[r * cols + c] as number | undefined);
         const landingRow = slots.includes(last);
+        const isMine = (c: number) => mine !== undefined && r * cols + c === COVERS - 1;
         return (
           // الصف اللي يستقبل الغلاف الطاير فوق الباقي
           <View key={r} style={{ zIndex: landingRow ? 2 : 1 }}>
@@ -326,7 +331,9 @@ export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) 
               <View style={[styles.row, { height: coverHeight(cover) + headroom(cover) }]}>
                 {slots.map((i, c) => (
                   <View key={i ?? `empty-${c}`} style={[styles.slot, { width: slotW, zIndex: i === last ? 1 : 0 }]}>
-                    {i === undefined ? (
+                    {isMine(c) ? (
+                      <ConsoleSlot view={mine!} cover={cover} />
+                    ) : i === undefined ? (
                       <EmptySlot cover={cover} />
                     ) : (
                       <View testID={`shelf-${i}`} accessibilityLabel={gameLabel(games[i])}>
@@ -340,6 +347,7 @@ export function Shelf({ games, width, layout, hq, flyFrom, cheer }: ShelfProps) 
             <Animated.View style={[styles.plank, paint, { transform: [{ translateY: landingRow ? dip : 0 }] }]}>
               {slots.map((i, c) => (
                 <View key={i ?? `empty-${c}`} style={[styles.under, { width: slotW }]}>
+                  {isMine(c) && <ConsoleTag label={mine!.label} payable={mine!.payable} small={cover < 70} />}
                   {i !== undefined && (
                     <>
                       <Text style={styles.year}>{yearAt(games[i].released)}</Text>

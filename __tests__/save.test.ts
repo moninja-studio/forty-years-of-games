@@ -81,6 +81,7 @@ describe('الحفظ والاسترجاع', () => {
     expect(stops.some((r) => r.phase === 'shop' && r.settlement!.research && r.settlement!.lamps > 0)).toBe(true);
     expect(stops.some((r) => r.phase === 'shop' && r.centre && r.lamps === 0)).toBe(true);
     expect(stops.some((r) => r.phase === 'over' && r.lamps > 0)).toBe(true);
+    expect(new Set(stops.map((r) => r.parts))).toEqual(new Set([0, 1, 2, 3, 4]));
     expect(new Set(stops.map((r) => r.outcome ?? r.phase))).toEqual(new Set(['choose', 'shop', 'finished', 'bankrupt']));
   });
 
@@ -152,7 +153,7 @@ describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () 
       expect([String(spoil), unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))]).toEqual([String(spoil), 'broken']);
     };
     const early = stops.find((r) => r.phase === 'choose' && r.month === 0)!;
-    refuse(early, (r) => (r.wanted = 'rhythm')); // ما دخل إلا في 1993
+    refuse(early, (r) => (r.wanted = 'rhythm')); // ما دخل إلا في 1991
     refuse(early, (r) => (r.wanted = null));
     refuse(early, (r) => (r.centre = true)); // المركز ما فتح
     refuse(early, (r) => (r.lamps = 1));
@@ -182,6 +183,12 @@ describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () 
     refuse(many, (r) => ([r.shelf[1], r.shelf[2]] = [r.shelf[2], r.shelf[1]])); // الرف بترتيب نزوله
     refuse(many, (r) => (r.shelf[1].released = r.shelf[0].released)); // لعبتين بنفس الشهر
     refuse(stops.find((r) => r.phase === 'over')!, (r) => (r.wanted = 'racing'));
+    refuse(early, (r) => (r.parts = 1)); // قطعة بدون مركز
+    const owner = stops.find((r) => r.phase === 'shop' && !r.settlement!.research && r.parts === 1 && r.month < monthAt(2001))!;
+    refuse(owner, (r) => (r.parts = 4)); // الرابعة قبل 2001
+    refuse(owner, (r) => (r.parts = 5));
+    refuse(owner, (r) => (r.parts = 0.5));
+    refuse(owner, (r) => (r.settlement!.sales = r.shelf.at(-1)!.sales = Math.round(r.settlement!.baseSales * 1.1))); // زيادة قطعتين ومعه وحدة
   });
 
   test('كل لعبة محفوظة أخذت من شهر لين مهلة عصرها، والتاريخ يطابق سنتها', () => {

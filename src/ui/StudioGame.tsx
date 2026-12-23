@@ -70,7 +70,8 @@ export function StudioGame() {
   const hireHintNeeded = useRef(run.team.length === STUDIO.START_TEAM.length); // ومثلها لين أول توظيف
 
   const engineHintNeeded = useRef(engineOf(run).level <= 1); // لين أول مهمة على المحرك
-  const bagHintNeeded = useRef(!run.centre); // مرة وحدة
+  /** اليد المتحركة تسحب الكيس مرة للمركز، ومرة لأول قطعة من الجهاز. */
+  const bagHintNeeded = useRef({ centre: !run.centre, part: run.parts === 0 });
 
   // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
   const windowH = useWindowDimensions().height;
@@ -125,8 +126,8 @@ export function StudioGame() {
     engineHintNeeded.current = false;
   }, []);
 
-  const onBagHint = useCallback(() => {
-    bagHintNeeded.current = false;
+  const onBagHint = useCallback((to: 'centre' | 'part') => {
+    bagHintNeeded.current = { ...bagHintNeeded.current, [to]: false };
   }, []);
 
   const onFirstHire = useCallback(() => {

@@ -7,7 +7,7 @@ import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'rea
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { LampIcon } from './icons';
 import { COLORS, FONTS, LINE, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { money } from './numbers';
+import { money, moneyParts } from './numbers';
 
 /** لمبة منوّرة على قرصها: تطلع من مكتب اللي خلّص مهمة بحث وتطير للمحرك. */
 export function LampDisc({ size }: { size: number }) {
@@ -190,7 +190,15 @@ export function Bag({ price, size, lifted = false, short = false }: { price?: nu
       </Svg>
       {price !== undefined && (
         <View style={[styles.bagPrice, { top: size * 0.33, height: size * 0.6 }]}>
-          <Text style={[styles.bagText, { fontSize: size * 0.4, lineHeight: size * 0.56 }]}>{price}</Text>
+          {price < 1000 ? (
+            <Text style={[styles.bagText, { fontSize: size * 0.4, lineHeight: size * 0.56 }]}>{price}</Text>
+          ) : (
+            // «مليون» ما تدخل جنب الرقم على الكيس: تحته صغيرة
+            <>
+              <Text style={[styles.bagText, { fontSize: size * 0.36, lineHeight: size * 0.38 }]}>{moneyParts(price)[0]}</Text>
+              <Text style={[styles.bagUnit, { fontSize: size * 0.19, lineHeight: size * 0.23 }]}>{moneyParts(price)[1]}</Text>
+            </>
+          )}
         </View>
       )}
     </View>
@@ -329,6 +337,7 @@ const styles = StyleSheet.create({
   puff: { position: 'absolute', borderWidth: 6, borderColor: COLORS.glow, boxShadow: `0px 0px 0px 2px ${COLORS.ink}`, pointerEvents: 'none' },
   bagArt: { overflow: 'visible' },
   bagPrice: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
+  bagUnit: { fontFamily: FONTS.text, color: COLORS.ink },
   bagText: { fontFamily: FONTS.display, color: COLORS.ink },
   half: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
   halfTight: { gap: 4 },

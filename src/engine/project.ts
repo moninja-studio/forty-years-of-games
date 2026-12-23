@@ -5,7 +5,7 @@
  * فالواجهة تنادي step() من حلقة الإطارات، والبوتات تنادينها في حلقة عادية بدون شاشة.
  * العشوائية كلها من rng.ts ببذرة: نفس البذرة ونفس الحركات = نفس النتيجة.
  */
-import { AUDIENCE, CLOCK, STUDIO } from '../data/balance';
+import { AUDIENCE, CLOCK, CONSOLE, STUDIO } from '../data/balance';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { randInt, seedToState, shuffle, type RngHolder } from './rng';
 
@@ -54,7 +54,7 @@ export interface Review {
   /** متوسط درجات النقاد (بدون تقريب). */
   average: number;
   hit: boolean;
-  /** المبيعات العادية، قبل نطة الجمهور. */
+  /** المبيعات العادية، قبل نطة الجمهور وزيادة جهازك. */
   baseSales: number;
   sales: number;
   onSkill: number;
@@ -70,6 +70,8 @@ export interface Project extends RngHolder {
   salesMult: number;
   /** الجمهور يبيها (الغلاف اللامع): المبيعات × AUDIENCE.SALES_MULT. */
   wanted: boolean;
+  /** كم قطعة من جهازك مركّبة: كل وحدة تزيد المبيعات. */
+  parts: number;
   /** طول المهمة حسب العصر: ينضرب في مدة كل مهمة. */
   taskLength: number;
   employees: Employee[];
@@ -96,6 +98,7 @@ export interface ProjectSetup {
   /** مضاعف المبيعات (بدونه 1). */
   salesMult?: number;
   wanted?: boolean;
+  parts?: number;
   /** طول المهمة (بدونه 1). */
   taskLength?: number;
   /** شحنات المحرك (بدونها صفر). */
@@ -162,6 +165,7 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
     totalTicks: secondsToTicks(setup.seconds ?? STUDIO.PROJECT_SECONDS),
     salesMult: setup.salesMult ?? 1,
     wanted: setup.wanted ?? false,
+    parts: setup.parts ?? 0,
     taskLength: setup.taskLength ?? 1,
     employees: team.map((m, i) => ({
       id: i,
@@ -275,6 +279,9 @@ export function salesFor(average: number, tasks: number, salesMult: number): num
 /** اللامعة تبيع مرة ونص من الرقم اللي يشوفه اللاعب (المقرّب)، ضربت أو ما ضربت. */
 export const wantedSales = (sales: number): number => Math.round(sales * AUDIENCE.SALES_MULT);
 
+/** قطع جهازك تزيد مبيعات النزول، بعد نطة الجمهور. */
+export const consoleSales = (sales: number, parts: number): number => Math.round(sales * (1 + CONSOLE.SALES_BONUS * parts));
+
 function finish(p: Project): void {
   // اللي ما خلصت تنحسب صفر، والموظفين يوقفون.
   p.employees.forEach(rest);
@@ -295,7 +302,7 @@ function finish(p: Project): void {
     average,
     hit: average >= STUDIO.HIT_AVERAGE,
     baseSales,
-    sales: p.wanted ? wantedSales(baseSales) : baseSales,
+    sales: consoleSales(p.wanted ? wantedSales(baseSales) : baseSales, p.parts),
     onSkill: done.filter((t) => t.onSkill).length,
     offSkill: done.filter((t) => !t.onSkill).length,
     unfinished: p.tasks.length - done.length,

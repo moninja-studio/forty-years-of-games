@@ -94,7 +94,7 @@ describe('من يلمع', () => {
     expect(longedGenres(shelf('racing', 'adventure', 'puzzle'), PIXEL)).toEqual(['racing']);
     expect(longedGenres(shelf('racing', 'racing', 'racing'), PIXEL)).toEqual(['adventure', 'puzzle']);
     const four = shelf('racing', 'adventure', 'puzzle', 'racing');
-    expect([longedGenres(four, PIXEL), longedGenres(four, MUSIC)]).toEqual([['adventure'], ['rhythm']]); // دخل في 1993
+    expect([longedGenres(four, PIXEL), longedGenres(four, MUSIC)]).toEqual([['adventure'], ['rhythm']]); // دخل في 1991
     const at2001 = shelf('racing', 'adventure', 'puzzle', 'racing', 'puzzle', 'adventure', 'racing', 'rhythm');
     expect(openGenres(at2001, DEPTH)).not.toEqual(expect.arrayContaining(['racing'])); // آخر نوعين مقفلين من 2001
     expect(longedGenres(at2001, DEPTH)).toEqual(['rpg']);
@@ -169,6 +169,6 @@ test('بذور ثابتة: نفس اللعب يطلع نفس الأغلفة وا
   }
   // البصمة القديمة (234982944) كانت على 12 لعبة بسنينها. مع الساعة تغيّر عدد الألعاب ومجرى الأغلفة، فانحسبت من جديد في 3ب.
   // تتغير بس إذا تغيّرت العشوائية أو الأنواع أو الأسماء أو المهلات بقصد
-  expect(hash).toBe(2097748801);
+  expect(hash).toBe(646784560); // من لما صار عصر الموسيقى من 1991
   expect(ERAS).toHaveLength(3);
 });

@@ -1,8 +1,9 @@
 /** نصوص تتغير حسب الشخص (مذكر، مؤنث، جمع). منطق نقي بدون React Native عشان ينختبر في Jest. */
-import { ENGINES } from '../data/balance';
+import { CONSOLE, ENGINES, type ConsolePart } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
-import { gradeOf, nextGradeHits, yearAt, type LastDeskWarning, type Outlook, type Settlement } from '../engine/run';
+import { gradeOf, nextGradeHits, nextPart, yearAt, type LastDeskWarning, type Outlook, type Run, type Settlement } from '../engine/run';
+import { money, signed } from './numbers';
 
 export function isFemale(name: string): boolean {
   return FEMALE_NAMES.includes(name);
@@ -79,6 +80,39 @@ export function engineNews(level: number): readonly [string, string] {
   const { charges } = ENGINES[level - 1];
   return ['المحرك كبر!', `يخلّص ${charges === 1 ? 'مهمة' : charges === 2 ? 'مهمتين' : `${charges} مهام`} كل لعبة`];
 }
+
+// ----- جهازك -----
+
+/** اسم القطعة، ومعه «لل...»: «ناقصك 120 ألف للشاشة». */
+const PART_NAME: Record<ConsolePart['id'], { name: string; to: string }> = {
+  chip: { name: 'المعالج', to: 'للمعالج' },
+  screen: { name: 'الشاشة', to: 'للشاشة' },
+  speaker: { name: 'السماعة', to: 'للسماعة' },
+  pad: { name: 'يد التحكم', to: 'ليد التحكم' },
+};
+const PARTS = CONSOLE.PARTS.length;
+
+/** أول ما يتعرف على الجهاز: ثاني زيارة للدكّان. */
+export const CONSOLE_GOAL = `اجمع ${PARTS} قطع، واصنع جهازك`;
+
+/** تحت الجهاز على الرف: «0 من 4» قبل المركز، وبعده سعر القطعة الجاية أو متى تفتح. */
+export function consoleLabel(run: Pick<Run, 'centre' | 'parts' | 'month'>): string {
+  const part = nextPart(run);
+  if (!run.centre) return `${run.parts} من ${PARTS}`;
+  if (!part) return 'جهازك جاهز';
+  return yearAt(run.month) < part.opens ? `في ${part.opens}` : money(part.price);
+}
+
+/** «‎+10٪ جهازك»: كم تزيد القطع على المبيعات. العلامة الأولى تخلي السطر من اليمين، وإلا الإشارة تقلبه. */
+export const bonusText = (parts: number): string => `\u200F${signed(Math.round(parts * CONSOLE.SALES_BONUS * 100), true)}٪ جهازك`;
+
+/** وأنت شايل الكيس للجهاز: وش القطعة، ووش تعطيك (أو كم ينقصك). */
+export const partTitle = (part: ConsolePart): string => `${PART_NAME[part.id].name} لجهازك`;
+export const PART_GIVES = `ألعابك تبيع ${Math.round(CONSOLE.SALES_BONUS * 100)}٪ أكثر`;
+export const partShort = (part: ConsolePart, short: number): string => `ناقصك ${money(short)} ${PART_NAME[part.id].to}`;
+
+/** بعد الشراء. parts = كم صار عنده. */
+export const partDone = (parts: number): string => (parts >= PARTS ? 'جهازك جاهز!' : `ركّبت ${PART_NAME[CONSOLE.PARTS[parts - 1].id].name}! ${parts} من ${PARTS}`);
 
 /** الضربة وعددها: ضربة، ضربتين، 3 إلى 10 ضربات، ومن 11 ترجع مفرد («12 ضربة»). الرقم نفسه مكتوب كبير جنبها. */
 export function hitsWord(hits: number): string {

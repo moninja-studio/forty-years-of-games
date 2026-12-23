@@ -82,7 +82,7 @@ export const RUN = {
    * الوثيقة بدأت بـ2، وفيها «يصرف كل شي» ما يفلس (7٪ بيد سريعة، والمطلوب 20٪). بـ2.5 يفلس الثلث.
    */
   SALARY_PER_STAR: 2.5,
-  /** سعر الدورة: يغيب شغلة وحدة ويرجع بنجمة زيادة. */
+  /** سعر الدورة: يغيب شغلة وحدة ويرجع بنجمة زيادة. الثالثة بـ200 (و250 و300) انقاست: ما تغيّر الصعوبة، وتفلّس أقل من يصرف كل شي، فرجعت 60. */
   TRAIN_COST: 60,
   /** كم مرشّح عند الباب إذا فيه مكتب فاضي، ونجومهم بين الحدين. التوظيف نفسه ببلاش: الثمن راتبه كل شهر. */
   CANDIDATES: 2,
@@ -103,6 +103,8 @@ export const RUN = {
   BOT_TRAIN_RESERVE: 1,
   /** «يلعب كامل» يبحث إذا باقي على النهاية كم سنة. */
   BOT_RESEARCH_YEARS: 4,
+  /** «يلعب كامل» وهو في المحل يخلي سعر الدور قبل قطع جهازه، من هذي السنة. */
+  BOT_FLOOR_YEAR: 2000,
 } as const;
 
 /** الدخل اللي يمشي (3ب): فوق مبيعات النزول، اللعبة تبيع كل شهر بعدها. share = كم زيادة على مبيعات النزول، موزعة بالتساوي على months. */
@@ -140,6 +142,28 @@ export const ENGINES = [
   { lamps: 8, charges: 2 },
   { lamps: 15, charges: 3 },
 ] as const;
+
+export interface ConsolePart {
+  id: 'chip' | 'screen' | 'speaker' | 'pad';
+  /** لونها على الجهاز. */
+  skill: Skill;
+  price: number;
+  /** من أي سنة (تاريخ الدكّان) تنشرى. */
+  opens: number;
+}
+
+/** جهازك أنت (3ب، خطوة 2): 4 قطع بترتيب ثابت، تنعرض وحدة وحدة من يوم تشتري المركز. */
+export const CONSOLE: { readonly PARTS: readonly ConsolePart[]; readonly SALES_BONUS: number } = {
+  /** الأولى والثانية ما ينلمسون في الضبط: هم اللي يعرّفونه بالهدف. المفتاح سعر الأخيرة. */
+  PARTS: [
+    { id: 'chip', skill: 'code', price: 250, opens: RESEARCH.OPENS },
+    { id: 'screen', skill: 'art', price: 500, opens: RESEARCH.OPENS },
+    { id: 'speaker', skill: 'sound', price: 1000, opens: RESEARCH.OPENS },
+    { id: 'pad', skill: 'story', price: 2000, opens: 2001 },
+  ],
+  /** كل قطعة مركّبة تزيد مبيعات النزول كذا، والدخل اللي بعدها يتبعها. */
+  SALES_BONUS: 0.05,
+};
 
 export interface Hq {
   desks: number;
@@ -199,7 +223,7 @@ export interface Era {
 /** العصور بالترتيب. */
 export const ERAS: readonly Era[] = [
   {
-    // البكسل (1985–1992)
+    // البكسل (1985–1990)
     id: 'pixel',
     from: 1985,
     taskCount: 10,
@@ -223,9 +247,10 @@ export const ERAS: readonly Era[] = [
     ],
   },
   {
-    // الألوان والموسيقى (1993–2000)
+    // الألوان والموسيقى (1991–2000)
     id: 'music',
-    from: 1993,
+    /** كان 1993، وقبله 9 إلى 11 شغلة بلونين تتشابه. بـ1991 صارت ≈ 8، واليد البطيئة تضرب فيه 82٪ من أول سنتين. */
+    from: 1991,
     taskCount: 14,
     /**
      * الوثيقة بدأت بـ30 ث وصوت 20٪، وفيها «ما يكبّر» يضرب 60٪ في هذا العصر (السقف 20٪): الصوت 3 مهام،

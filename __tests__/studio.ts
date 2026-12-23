@@ -3,7 +3,7 @@
  * اللي ما تحقق بعد كل المفاتيح مكتوب test.failing برقم الوثيقة نفسه: لو تحقق بعد ضبط قادم، الاختبار ينبّه ونشيل العلامة.
  * 1 = الفحوصات نفسها، 2 في clock.test، 13 في outlook.test، 17 باللمس على المتصفح، 18 في save.test.
  */
-import { CLOCK } from '../src/data/balance';
+import { CLOCK, ERAS } from '../src/data/balance';
 import {
   balancedGenre, bestGenre, fullManager, goodManager, lateResearch, playRun, runHitRate, spendAllManager, timelyResearch, wantedGenre, type GenrePolicy, type HandSpeed, type Manager, type Researcher,
 } from '../src/engine/bots';
@@ -11,6 +11,9 @@ import { gradeOf, hitsOf, monthAt, yearAt, type Run, type Settlement } from '../
 import { FAST, SLOW } from './depth';
 import { mean, pct } from './managers';
 import { range } from './play';
+
+/** أول سنة في عصر الموسيقى. */
+const MUSIC = ERAS[1].from;
 
 const HANDS = { fast: FAST, mid: [1, 2] as HandSpeed, slow: SLOW };
 export type HandName = keyof typeof HANDS;
@@ -83,10 +86,10 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
         expect(hits(full, 2001) - hits(centre, 2001)).toBeGreaterThanOrEqual(0.04);
       });
 
-      test(`6: المركز ينفع من 1993 بـ${name === 'slow' ? 5 : 2} نقاط أو أكثر`, () => {
+      test(`6: المركز ينفع من عصر الموسيقى بـ${name === 'slow' ? 5 : 2} نقاط أو أكثر`, () => {
         const none = play(seeds, hand, { manager: goodManager() });
-        say(`من 1993 «المركز بس» ${pct(hits(centre, 1993))} و«بدون مركز» ${pct(hits(none, 1993))}`);
-        expect(hits(centre, 1993) - hits(none, 1993)).toBeGreaterThanOrEqual(name === 'slow' ? 0.05 : 0.02);
+        say(`من عصر الموسيقى «المركز بس» ${pct(hits(centre, MUSIC))} و«بدون مركز» ${pct(hits(none, MUSIC))}`);
+        expect(hits(centre, MUSIC) - hits(none, MUSIC)).toBeGreaterThanOrEqual(name === 'slow' ? 0.05 : 0.02);
       });
     }
 
@@ -116,10 +119,10 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
       });
     }
 
-    test('9: «ما يكبّر» 20٪ أو أقل في 1993–2000، و10٪ أو أقل من 2001', () => {
+    test('9: «ما يكبّر» 20٪ أو أقل في عصر الموسيقى، و10٪ أو أقل من 2001', () => {
       const small = play(seeds, hand, {});
-      say(`ما يكبّر ${pct(hits(small, 1993, 2000))} ثم ${pct(hits(small, 2001))}`);
-      expect(hits(small, 1993, 2000)).toBeLessThanOrEqual(0.2);
+      say(`ما يكبّر ${pct(hits(small, MUSIC, 2000))} ثم ${pct(hits(small, 2001))}`);
+      expect(hits(small, MUSIC, 2000)).toBeLessThanOrEqual(0.2);
       expect(hits(small, 2001)).toBeLessThanOrEqual(0.1);
     });
 

@@ -35,14 +35,14 @@ export function checkManagers(title: string, seeds: readonly number[], hands: ty
       stats = Object.fromEntries(
         MANAGERS.map(([name, manager]) => {
           const runs = seeds.map((s) => playRun(s, bestGenre, { manager, hand, until: UNTIL }));
-          const share = [[1985, 1992], [1993, 2000]].map(([from, to]) => {
+          const share = [[1985, MUSIC.from - 1], [MUSIC.from, 2000]].map(([from, to]) => {
             const games = runs.flatMap((r) => r.shelf.filter((g) => g.year >= from && g.year <= to));
             return MUSIC.genres.map((g) => pct(games.filter((x) => x.genre === g.genre).length / games.length)).join(' ');
           });
-          const s = { broke: runs.filter((r) => r.outcome === 'bankrupt').length / runs.length, late: runHitRate(runs, 1993, 2000), cash: mean(runs.map((r) => r.cash)) };
+          const s = { broke: runs.filter((r) => r.outcome === 'bankrupt').length / runs.length, late: runHitRate(runs, MUSIC.from, 2000), cash: mean(runs.map((r) => r.cash)) };
           lines.push(
             `  ${name}: إفلاس ${pct(s.broke)}، ضربات العصر الثاني ${pct(s.late)}، الرصيد آخر الجولة ${s.cash.toFixed(0)}` +
-              `\n    سباق/مغامرة/ألغاز/إيقاع: البكسل ${share[0]}، 1993 ${share[1]}. أول لعبة سباق ${pct(runs.filter((r) => r.shelf[0].genre === 'racing').length / runs.length)}`,
+              `\n    سباق/مغامرة/ألغاز/إيقاع: البكسل ${share[0]}، الموسيقى ${share[1]}. أول لعبة سباق ${pct(runs.filter((r) => r.shelf[0].genre === 'racing').length / runs.length)}`,
           );
           return [name, s];
         }),
@@ -50,7 +50,7 @@ export function checkManagers(title: string, seeds: readonly number[], hands: ty
       console.log(`بوتات الإدارة، ${title}، سحبة كل ${handName}:\n${lines.join('\n')}`);
     }, 60000);
 
-    test('يدير زين يكمّل، وضرباته من 1993 نصها أو أكثر، و«ما يكبّر» خمسها أو أقل، و«يصرف كل شي» يفلس خمسه أو أكثر', () => {
+    test('يدير زين يكمّل، وضرباته في الموسيقى نصها أو أكثر، و«ما يكبّر» خمسها أو أقل، و«يصرف كل شي» يفلس خمسه أو أكثر', () => {
       const good = stats['يدير زين'];
       expect(1 - good.broke).toBeGreaterThanOrEqual(0.9);
       expect(good.late).toBeGreaterThanOrEqual(0.5);

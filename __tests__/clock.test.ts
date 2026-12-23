@@ -18,7 +18,7 @@ describe('المعيار 2: الشهر', () => {
       }
       expect([p.over, monthsOf(p)]).toEqual([true, era.months]);
     }
-    expect(ERAS.map((e) => [e.from, e.months])).toEqual([[1985, 11], [1993, 14], [2001, 16]]);
+    expect(ERAS.map((e) => [e.from, e.months])).toEqual([[1985, 11], [1991, 14], [2001, 16]]);
     expect(RESEARCH.MONTHS).toBe(10);
   });
 
@@ -51,8 +51,8 @@ describe('التقويم', () => {
     expect(END_MONTH).toBe(276);
   });
 
-  test('عصر اللعبة = سنة بدايتها: ديسمبر 1992 بكسل، ويناير 1993 موسيقى', () => {
-    expect([1985, 1993, 2001].map((y) => [y > 1985 ? eraAt(monthAt(y) - 1).id : '-', eraAt(monthAt(y)).id])).toEqual([['-', 'pixel'], ['pixel', 'music'], ['music', 'depth']]);
+  test('عصر اللعبة = سنة بدايتها: ديسمبر 1990 بكسل، ويناير 1991 موسيقى', () => {
+    expect([1985, 1991, 2001].map((y) => [y > 1985 ? eraAt(monthAt(y) - 1).id : '-', eraAt(monthAt(y)).id])).toEqual([['-', 'pixel'], ['pixel', 'music'], ['music', 'depth']]);
   });
 
   test('آخر لعبة: اللي ما تلحق مهلتها قبل يناير 2008', () => {
