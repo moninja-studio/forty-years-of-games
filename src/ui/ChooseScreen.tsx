@@ -4,11 +4,12 @@ import type { Skill } from '../engine/project';
 import { eraOf, eraSkills, outlook, projectsLeft, seatsOf, yearOf, type Cover, type Genre, type Run } from '../engine/run';
 import { AwayDesk, Desk, EmptyDesk, workDeskHeight } from './Desk';
 import { feel } from './feel';
-import { COVER_ASPECT, coverHeight, coverLabel, GameCover } from './GameCover';
+import { COVER_ASPECT, coverHeight, coverLabel, GameCover, gameForm } from './GameCover';
 import { ShopTop } from './icons';
 import { pipLayout, type PipLayout } from './pipLayout';
 import { Pips } from './Pips';
 import { RiskTag } from './Risk';
+import { CoverBurst, Sheen, WANTED, WantedTag } from './Shine';
 import { Backdrop, YearPage } from './ShopParts';
 import { deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
@@ -46,30 +47,8 @@ const STRIP_BELOW = 88;
 const STRIP_H = 26;
 const STRIP_GAP = 4;
 
-const WANTED = 'الجمهور يبيها';
 /** سطر «الجمهور يبي اللامع» في أول كم اختيار. */
 const TEACH_WANTED = 2;
-
-/** حد لامع ورا الغلاف، ينبض. */
-function Glow() {
-  const t = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const to = (toValue: number) => Animated.timing(t, { toValue, duration: 650, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
-    const loop = Animated.loop(Animated.sequence([to(1), to(0)]));
-    loop.start();
-    return () => loop.stop();
-  }, [t]);
-  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] });
-  return <Animated.View testID="glow" style={[styles.glow, { transform: [{ scale }] }]} />;
-}
-
-function WantedTag() {
-  return (
-    <View testID="wanted" style={styles.wanted}>
-      <Text style={styles.wantedText}>{WANTED}</Text>
-    </View>
-  );
-}
 
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
 function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
@@ -99,8 +78,9 @@ function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
     <View style={{ width, height, justifyContent: 'flex-end' }}>
       <View style={[styles.row, { opacity: cover.locked ? 0.35 : 1 }]}>
         <View ref={card}>
-          {wanted && <Glow />}
+          {wanted && <CoverBurst width={coverW} height={coverHeight(coverW)} />}
           <GameCover genre={cover.genre} size={coverW} year={year} />
+          {wanted && <Sheen width={coverW} height={coverHeight(coverW)} top={gameForm(year) === 'disc' ? Math.round(coverW * 0.1) : 0} />}
         </View>
         <View style={styles.beside}>
           {!compact && (
@@ -293,9 +273,6 @@ const styles = StyleSheet.create({
   // الخط يطلع فوق نص سطره: ننزّله شوي عشان ما يلزق في حافة الرف
   plankText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, marginVertical: -3, top: 1.5, color: COLORS.onBrand },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  glow: { position: 'absolute', top: -6, bottom: -4, left: -6, right: -6, borderRadius: 12, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.glow },
-  wanted: { paddingHorizontal: 6, borderRadius: 7, borderWidth: 1.5, borderColor: COLORS.ink, backgroundColor: COLORS.glow },
-  wantedText: { fontFamily: FONTS.text, fontSize: 12, lineHeight: 16, color: COLORS.ink },
   pressed: { transform: [{ translateY: 3 }] },
   lockWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
   lock: {

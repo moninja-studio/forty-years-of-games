@@ -173,7 +173,7 @@ function DeskBase({
         style={[
           styles.desk,
           compact && styles.deskCompact,
-          { backgroundColor: match ? SKILL_TINT[skill] : COLORS.card, boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW) },
+          { backgroundColor: !match ? COLORS.card : lampDrag ? COLORS.glow : SKILL_TINT[skill], boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW) },
         ]}
       >
         <View style={[styles.ringWrap, { width: ring, height: ring }]}>
@@ -203,7 +203,12 @@ function DeskBase({
               },
             ]}
           >
-            {workingOn === 'lamp' ? <LampIcon size={circle * 0.62} /> : workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
+            {workingOn === 'lamp' ? (
+              // نفس قرص اللمبة، ولون تخصصه يبقى حوله
+              <View style={[styles.research, { width: circle * 0.76, height: circle * 0.76, borderRadius: circle }]}>
+                <LampIcon size={circle * 0.54} />
+              </View>
+            ) : workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
           </Animated.View>
         </View>
         <DeskFront person={employee} width={width} compact={compact} />
@@ -330,6 +335,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  research: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.ink },
   ripple: {
     position: 'absolute',
     borderWidth: 5,

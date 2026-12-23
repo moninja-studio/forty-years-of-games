@@ -13,6 +13,7 @@ import { countNumber, signed } from './numbers';
 import { Head } from './People';
 import { AlertIcon, CheckIcon } from './Risk';
 import { HitStamp, stampSpot } from './Shelf';
+import { CoverBurst, WantedLine } from './Shine';
 import { Backdrop } from './ShopParts';
 import type { Rect } from './stage';
 import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -314,6 +315,8 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const stamp = useRef(new Animated.Value(0)).current;
   const stamped = useRef(false);
   const burst = useRef(new Animated.Value(0)).current;
+  /** نجمة الجمهور تطلع ورا الغلاف مع نطة المبيعات. */
+  const shine = useRef(new Animated.Value(0)).current;
   const quake = useRef(new Animated.Value(0)).current;
   const button = useRef(new Animated.Value(0)).current;
   const income = useRef(new Animated.Value(0)).current;
@@ -394,6 +397,10 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     };
   }, [step, fullBill, payday, paidPeople]);
 
+  useEffect(() => {
+    if (boosted) Animated.spring(shine, { toValue: 1, speed: 16, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [boosted, shine]);
+
   const over = step === 'done';
   const bankrupt = settlement.cashAfter < 0;
   useEffect(() => {
@@ -446,6 +453,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
         <View style={styles.top}>
           <Animated.View style={{ transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }}>
             <View ref={coverRef} style={{ width: coverSize, height: coverHeight(coverSize) }}>
+              {project.wanted && <CoverBurst width={coverSize} height={coverHeight(coverSize)} t={shine} />}
               <GameCover genre={genre} name={name} year={year} size={coverSize} work={{ done, total: project.tasks.length }} />
             </View>
           </Animated.View>
@@ -474,9 +482,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
           </Text>
           {boosted ? (
             // مكان سطر النوع: الشاشة ما تطول
-            <Text testID="boost" style={[styles.gameGenre, styles.boost]}>
-              الجمهور كان يبيها! × {AUDIENCE.SALES_MULT}
-            </Text>
+            <WantedLine mult={AUDIENCE.SALES_MULT} t={shine} />
           ) : (
             <Text style={styles.gameGenre}>
               {GENRE_NAME[genre]}، {year}
@@ -492,8 +498,8 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
         {/* الحساب: الصندوق ظاهر من البداية، والمبيعات تدخله والرواتب تطلع منه قدّامك */}
         <View style={[styles.ledger, { marginTop: headSize - 14 }]}>
-          <View style={[styles.cell, { opacity: step === 'cards' ? 0 : 1 }]}>
-            <View style={[styles.face, styles.paper]}>
+          <Animated.View style={[styles.cell, { opacity: step === 'cards' ? 0 : 1, transform: [{ scale: shine.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.12, 1], extrapolate: 'clamp' }) }] }]}>
+            <View style={[styles.face, styles.paper, boosted && styles.boosted]}>
               <Text style={styles.cellLabel}>المبيعات</Text>
               <Text testID="sales" style={styles.cellValue}>
                 {signed(sales, true)}
@@ -505,7 +511,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
                 <Text style={[styles.targetText, sales >= target && styles.targetTextMet]}>لازم {target}</Text>
               </View>
             )}
-          </View>
+          </Animated.View>
           <View style={[styles.cell, { opacity: paid ? 1 : 0 }]}>
             {/* الفريق يستلم: كل واحد ينط لما توصله عملته */}
             <View style={[styles.payees, { top: -headSize * 0.68 }]}>
@@ -586,7 +592,6 @@ const styles = StyleSheet.create({
   top: { alignItems: 'center' },
   gameName: { marginTop: 7, fontFamily: FONTS.display, fontSize: 28, lineHeight: 38, color: COLORS.ink },
   gameNameSmall: { marginTop: 5, fontSize: 23, lineHeight: 30 },
-  boost: { paddingHorizontal: 8, borderRadius: 7, color: COLORS.ink, backgroundColor: COLORS.glow },
   gameGenre: { marginTop: -3, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
   stampWrap: { position: 'absolute', top: 0, pointerEvents: 'none' },
   burst: { position: 'absolute', top: 24, left: 34 },
@@ -648,6 +653,7 @@ const styles = StyleSheet.create({
   cell: { flex: 1 },
   face: { alignItems: 'center', paddingVertical: 4, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink },
   paper: { backgroundColor: COLORS.card },
+  boosted: { backgroundColor: COLORS.glow },
   cellLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
   cellValue: { fontFamily: FONTS.display, fontSize: 29, lineHeight: 37, color: COLORS.ink },
   // على حافة الخانة: وش كان لازم تبيع. أسفلها فوق راس كلمة «المبيعات»

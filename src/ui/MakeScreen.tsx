@@ -9,8 +9,8 @@ import { feel } from './feel';
 import { rectAt } from './finger';
 import { GameBoxWithTime } from './GameBox';
 import { GameCover, gameForm } from './GameCover';
-import { LampIcon, ShopTop } from './icons';
-import { EngineSpot, LAMP, LampSpot } from './Research';
+import { ShopTop } from './icons';
+import { EngineSpot, engineWidth, HeldLamp, LAMP, LampDone, LampSpot } from './Research';
 import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { deskGrid, deskParts, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, MAKE, ringFor, stageLayout, TASK_COLS, type Rect } from './stage';
@@ -92,6 +92,8 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
   const boxSize = Math.round(ringSize * 0.6);
   /** الفراغ على كل جهة من الحلقة: اللمبة يمين والمحرك يسار. */
   const side = (W - 2 * pad - ringSize) / 2;
+  /** اللمبة والمحرك تحت، مو في نص الحلقة: هناك الدائرة تبعد عنهم، والإصبع أقرب. */
+  const sidesUp = Math.round(Math.max(2, Math.min(14, (ringSize - 66) / 2)));
   const lit = lampOn(p);
 
   // ترتيب وصول المهام للصندوق
@@ -171,7 +173,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
   }, [measureSides]);
   const shakes = useRef(Array.from({ length: n + 1 }, () => new Animated.Value(0))).current;
   const pops = useRef(Array.from({ length: n + 1 }, () => new Animated.Value(1))).current;
-  const ripples = useRef(Array.from({ length: n }, () => new Animated.Value(0))).current;
+  const ripples = useRef(Array.from({ length: n + 1 }, () => new Animated.Value(0))).current;
 
   const shake = useCallback(
     (id: number) => {
@@ -331,7 +333,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
         if (res === 'ok') {
           pan.setValue({ x: 0, y: 0 });
           setDrag(null);
-          hop(n);
+          accept(n, true);
           feel.engine();
           setEngineHint(false);
           onFirstEngine();
@@ -364,7 +366,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       }
       goBack();
     },
-    [accept, deskAt, goBack, hop, n, onFirstAssign, onFirstEngine, pan, runner, setHovered, shake],
+    [accept, deskAt, goBack, n, onFirstAssign, onFirstEngine, pan, runner, setHovered, shake],
   );
 
   const onGrabLamp = useCallback((view: HostInstance | null) => onGrab('lamp', view), [onGrab]);
@@ -419,7 +421,7 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       }
       slot.measureInWindow((x, y, w, h) => {
         const o = rootPos.current;
-        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + (empId === null ? desk.h / 2 : padTop + deskRing / 2) - o.y };
+        const from = { x: desk.x + desk.w / 2 - o.x, y: desk.y + (empId === null ? desk.h * 0.2 : padTop + deskRing / 2) - o.y };
         // من غير التخصص تعبّي نص الخانة (تحت)
         const to = task.onSkill ? { x: x - o.x, y: y - o.y, w, h } : { x: x - o.x, y: y - o.y + h / 2, w, h: h / 2 };
         const f: Flight = { taskId: task.id, skill: task.skill, from, to, t: new Animated.Value(0) };
@@ -431,6 +433,22 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
       });
     }
     // version: نشيك بعد كل حدث
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
+
+  // ----- خلّص بحث: لمبته تطلع من مكتبه -----
+  const [lampsDone, setLampsDone] = useState<{ key: number; at: Point }[]>([]);
+  const searching = useRef<ReadonlySet<number>>(new Set());
+  useEffect(() => {
+    const now = new Set(p.employees.filter((e) => e.onLamp).map((e) => e.id));
+    for (const id of searching.current) {
+      const desk = deskRects.current[id];
+      if (now.has(id) || !desk) continue;
+      hop(id);
+      const o = rootPos.current;
+      setLampsDone((ls) => [...ls, { key: p.tick * 10 + id, at: { x: desk.x + desk.w / 2 - o.x, y: desk.y + padTop + deskRing / 2 - o.y } }]);
+    }
+    searching.current = now;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
 
@@ -512,13 +530,24 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
             boxOpacity={boxOpacity}
           />
           {/* إحداثيات يسار/يمين ثابتة: المحرك يسار الحلقة، واللمبة يمينها */}
-          <View style={styles.sides}>
-            <View style={[styles.side, { width: side }]}>
+          <View style={[styles.sides, { paddingBottom: MAKE.ringPad + sidesUp }]}>
+            <View style={styles.side}>
               {engine > 0 && (
-                <EngineSpot width={side} charges={p.charges} total={engine} dragging={dragSkill !== null} hovered={hover === n} shake={shakes[n]} pop={pops[n]} onView={onEngineView} />
+                <EngineSpot
+                  width={engineWidth(side, ringSize, sidesUp)}
+                  charges={p.charges}
+                  total={engine}
+                  dragging={dragSkill !== null}
+                  lampDrag={drag?.what === 'lamp'}
+                  hovered={hover === n}
+                  shake={shakes[n]}
+                  pop={pops[n]}
+                  ripple={ripples[n]}
+                  onView={onEngineView}
+                />
               )}
             </View>
-            <View style={[styles.side, { width: side }]}>
+            <View style={styles.side}>
               {p.lamps.at.length > 0 && <LampSpot runner={runner} lit={lit} hidden={drag?.what === 'lamp'} onGrab={onGrabLamp} onMove={onMove} onDrop={onDropLamp} onView={onLampView} />}
             </View>
           </View>
@@ -588,6 +617,9 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
         {flights.map((f) => (
           <FlyingTask key={f.taskId} flight={f} held={heldSize(circle)} />
         ))}
+        {lampsDone.map(({ key, at }) => (
+          <LampDone key={key} at={at} size={Math.round(circle * 0.76)} onEnd={() => setLampsDone((ls) => ls.filter((l) => l.key !== key))} />
+        ))}
         {pour && <PouringCover pour={pour} pick={pick} year={year} />}
         {hint && <DragHint from={hint.from} to={hint.to} w={tile * 0.8} h={tile * 0.8} ghost={<TaskSquare skill={hint.skill} size={tile * 0.8} />} />}
         {sideHint && (
@@ -597,14 +629,14 @@ export function MakeScreen({ runner, hq, seats, screenH, year, pick, order, show
             to={sideHint.to}
             w={sideHint.skill ? tile * 0.8 : LAMP * 0.8}
             h={sideHint.skill ? tile * 0.8 : LAMP * 0.8}
-            ghost={sideHint.skill ? <TaskSquare skill={sideHint.skill} size={tile * 0.8} /> : <LampIcon size={LAMP * 0.8} />}
+            ghost={sideHint.skill ? <TaskSquare skill={sideHint.skill} size={tile * 0.8} /> : <HeldLamp size={LAMP * 0.8} />}
           />
         )}
         {drag && (
           <Animated.View
             style={[styles.ghost, { left: drag.x, top: drag.y, transform: [...pan.getTranslateTransform(), { scale: 1.1 }] }]}
           >
-            {drag.skill ? <TaskSquare skill={drag.skill} size={drag.size} lifted /> : <LampIcon size={drag.size} />}
+            {drag.skill ? <TaskSquare skill={drag.skill} size={drag.size} lifted /> : <HeldLamp size={drag.size} lifted />}
           </Animated.View>
         )}
       </View>
@@ -692,8 +724,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
   column: { flex: 1, paddingTop: MAKE.top, paddingBottom: DESKS_BOTTOM },
   top: { alignItems: 'center', justifyContent: 'center', paddingVertical: MAKE.ringPad },
-  sides: { ...StyleSheet.absoluteFill, direction: 'ltr', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', pointerEvents: 'box-none' },
-  side: { alignItems: 'center', pointerEvents: 'box-none' },
+  sides: { ...StyleSheet.absoluteFill, direction: 'ltr', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', pointerEvents: 'box-none' },
+  side: { pointerEvents: 'box-none' },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bench: { paddingVertical: MAKE.tablePad },
   table: {
