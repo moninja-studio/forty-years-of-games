@@ -1,7 +1,6 @@
 /** قواعد الجمهور (3ب): من يلمع، وكم يبيع، وإن الباقي ما تغيّر عن 3أ. */
 import { AUDIENCE, ERAS, STUDIO } from '../src/data/balance';
 import { fullManager, makeByHand, playRun, randomGenre } from '../src/engine/bots';
-import { wantedSales } from '../src/engine/project';
 import {
   chooseGenre, createRun, drawWanted, emptyDesks, eraAt, expand, hire, longedGenres, nextGame, openGenres, settle, settleResearch, startResearch, train, type Genre, type Run,
 } from '../src/engine/run';
@@ -109,11 +108,14 @@ describe('من يلمع', () => {
 });
 
 describe('كم يبيع', () => {
-  test('مرة ونص بالضبط، ضرب أو ما ضرب، والدرجة والنقاد ما يتغيرون', () => {
+  test('مرة ونص بالضبط، ضرب أو ما ضرب، وفوقها 5٪ لكل قطعة من جهازه، والدرجة والنقاد ما يتغيرون', () => {
     expect(AUDIENCE.SALES_MULT).toBe(1.5);
     const seen = { hit: 0, miss: 0 };
+    const owned = [0, 0, 0, 0, 0];
     for (const seed of seeds(60)) {
       eachChoice(seed, (run) => {
+        // بأرقام مكتوبة هنا مو من الكود: القطع بعد نطة الجمهور
+        const withParts = (sales: number) => Math.round(sales * (1 + 0.05 * run.parts));
         const play = (glow: boolean) => {
           const copy: Run = JSON.parse(JSON.stringify(run));
           const genre = run.wanted!;
@@ -123,14 +125,19 @@ describe('كم يبيع', () => {
           return { review, settlement: settle(copy) };
         };
         const [plain, glow] = [play(false), play(true)];
-        expect(plain.review.sales).toBe(plain.review.baseSales);
-        expect(glow.review.sales).toBe(Math.round(plain.review.sales * 1.5));
+        const { baseSales } = plain.review;
+        expect(plain.review.sales).toBe(withParts(baseSales));
+        expect(glow.review.sales).toBe(withParts(Math.round(baseSales * 1.5)));
         expect({ ...glow.review, sales: 0 }).toEqual({ ...plain.review, sales: 0 });
-        expect([glow.settlement.sales, glow.settlement.baseSales]).toEqual([wantedSales(plain.review.sales), plain.review.sales]);
+        expect([glow.settlement.sales, glow.settlement.baseSales]).toEqual([glow.review.sales, baseSales]);
+        expect([plain.settlement.sales, plain.settlement.baseSales]).toEqual([plain.review.sales, baseSales]);
+        owned[run.parts]++;
         seen[glow.review.average >= STUDIO.HIT_AVERAGE ? 'hit' : 'miss']++;
       });
     }
     expect(Math.min(seen.hit, seen.miss)).toBeGreaterThan(50);
+    // بدون جهاز، وبكل عدد من قطعه
+    expect(Math.min(...owned)).toBeGreaterThan(10);
   });
 
   test('اللي يتركه ما يتعاقب: غلاف ثاني يبيع على الجدول', () => {

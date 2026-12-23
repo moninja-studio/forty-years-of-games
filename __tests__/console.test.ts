@@ -156,8 +156,8 @@ describe('نصوص الوثيقة بالحرف', () => {
   test('الهدف، وأنت شايل الكيس، وبعد الشراء', () => {
     const [chip, screen, speaker, pad] = CONSOLE.PARTS;
     expect([CONSOLE_GOAL, partTitle(screen), PART_GIVES]).toEqual(['اجمع 4 قطع، واصنع جهازك', 'الشاشة لجهازك', 'ألعابك تبيع 5٪ أكثر']);
-    expect([partShort(screen, 120), partShort(chip, 5), partShort(speaker, 1250), partShort(pad, 90)]).toEqual([
-      'ناقصك 120 ألف للشاشة', 'ناقصك 5 ألف للمعالج', 'ناقصك 1.25 مليون للسماعة', 'ناقصك 90 ألف ليد التحكم',
+    expect([partShort(screen, 120), partShort(chip, 5), partShort(speaker, 1250), partShort(pad, 1255), partShort(pad, 90)]).toEqual([
+      'ناقصك 120 ألف للشاشة', 'ناقصك 5 ألف للمعالج', 'ناقصك 1.25 مليون للسماعة', 'ناقصك 1.26 مليون ليد التحكم', 'ناقصك 90 ألف ليد التحكم',
     ]);
     expect([1, 2, 3, 4].map(partDone)).toEqual(['ركّبت المعالج! 1 من 4', 'ركّبت الشاشة! 2 من 4', 'ركّبت السماعة! 3 من 4', 'جهازك جاهز!']);
     expect([1, 2, 4].map((n) => bonusText(n).replace(/[‎‏]/g, ''))).toEqual(['+5٪ جهازك', '+10٪ جهازك', '+20٪ جهازك']);

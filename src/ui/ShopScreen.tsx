@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
-import { RESEARCH, RUN } from '../data/balance';
+import { CONSOLE, RESEARCH, RUN } from '../data/balance';
 import {
   billOf, buyCentre, buyPart, checkCentre, checkExpand, checkPart, checkResearch, checkTrain, emptyDesks, engineOf, eraAt, expand, hire, hqOf, isLastGame, lastDeskWarning, nextHq, nextPart, outlook, presentTeam,
   researchGap, salaryOf, train, yearAt,
@@ -9,7 +9,7 @@ import {
 import { BIG_BUTTON_H, BigButton, ExpandButton } from './BigButton';
 import { AwayDesk, deskHeight, deskPadTop, EmptyDesk, personLabel, ShopDesk } from './Desk';
 import { CandidateDoor, type CandidateDrag } from './Door';
-import { PartIcon } from './Console';
+import { PartIcon, type DropPoint } from './Console';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
 import { rectAt } from './finger';
@@ -193,6 +193,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   const board = useRef<Rect | null>(null);
   const consoleRef = useRef<HostInstance>(null);
   const consoleSpot = useRef<Rect | null>(null);
+  /** وين انفلت الكيس على الجهاز: منه تطير القطعة لمكانها. */
+  const partFrom = useRef<DropPoint | null>(null);
   /**
    * مكان كل مكتب في صفّه، وأماكن الفاضية لحظة مسك المرشّح. نقيس المكان مو المكتب نفسه: بعد التوسعة المكاتب
    * الجديدة تنزل من فوق، واللي يمسك مرشّح قبل ما توصل كان يفلته على مكتب فاضي وما ينقبل.
@@ -455,10 +457,13 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       if (moved && goods?.part && onConsole(x, y)) {
         const res = buyPart(run);
         if (res === 'ok') {
+          const spot = consoleSpot.current!;
+          partFrom.current = { dx: x - spot.x - spot.w / 2, dy: y - spot.y - spot.h };
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
           spend(goods.price);
-          feel.research();
+          if (run.parts === CONSOLE.PARTS.length) feel.consoleDone();
+          else feel.part();
           setNotice({ text: partDone(run.parts), more: PART_GIVES, ms: NEWS_MS });
           refresh();
           return;
@@ -691,6 +696,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               target: canBag && !!goods?.part,
               over: over === 'console',
               hello: notice?.text === CONSOLE_GOAL,
+              from: partFrom.current,
               onView: (view) => {
                 consoleRef.current = view;
               },
