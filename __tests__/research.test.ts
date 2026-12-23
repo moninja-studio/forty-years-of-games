@@ -143,10 +143,10 @@ describe('اللمبة', () => {
 });
 
 describe('المحرك', () => {
-  test('المستويات بالترتيب: 5 / 12 / 20 لمبة، و1 / 2 / 3 شحنات', () => {
-    expect(ENGINES).toEqual([{ lamps: 5, charges: 1 }, { lamps: 12, charges: 2 }, { lamps: 20, charges: 3 }]);
-    expect([0, 4, 5, 16, 17, 36, 37].map((n) => [engineOf(n).level, engineOf(n).have, engineOf(n).need, engineCharges(n)])).toEqual([
-      [0, 0, 5, 0], [0, 4, 5, 0], [1, 0, 12, 1], [1, 11, 12, 1], [2, 0, 20, 2], [2, 19, 20, 2], [3, 0, 0, 3],
+  test('المستويات بالترتيب: 4 / 12 / 20 لمبة، و1 / 2 / 3 شحنات', () => {
+    expect(ENGINES).toEqual([{ lamps: 4, charges: 1 }, { lamps: 12, charges: 2 }, { lamps: 20, charges: 3 }]);
+    expect([0, 3, 4, 15, 16, 35, 36].map((n) => [engineOf(n).level, engineOf(n).have, engineOf(n).need, engineCharges(n)])).toEqual([
+      [0, 0, 4, 0], [0, 3, 4, 0], [1, 0, 12, 1], [1, 11, 12, 1], [2, 0, 20, 2], [2, 19, 20, 2], [3, 0, 0, 3],
     ]);
   });
 
@@ -175,7 +175,7 @@ describe('المحرك', () => {
 
   test('الشحنات ترجع كاملة كل لعبة، ويبدأ من اللعبة اللي بعد ما تمتلي اللوحة', () => {
     const run = shopAfter(3);
-    run.lamps = 4;
+    run.lamps = 3;
     nextProject(run);
     const open = () => run.covers.find((c) => !c.locked)!.genre;
     chooseGenre(run, open());
@@ -184,7 +184,7 @@ describe('المحرك', () => {
     expect([assignLamp(p, 0), p.charges]).toEqual(['ok', 0]); // امتلت وسط الصناعة: ينتظر
     advance(p, p.totalTicks);
     settle(run);
-    expect([run.lamps, researchNews(run)]).toEqual([5, 1]);
+    expect([run.lamps, researchNews(run)]).toEqual([4, 1]);
     run.cash = 500;
     for (let game = 0; game < 2; game++) {
       nextProject(run);
@@ -249,7 +249,7 @@ describe('الكيس', () => {
     settle(run);
     expect(run.settlement!.lamps).toBeGreaterThan(0);
     expect(researchNews(run)).toBeNull();
-    for (const [lamps, news] of [[5, 1], [17, 2], [37, 3], [6, run.settlement!.lamps > 1 ? 1 : null], [12, null]] as const) {
+    for (const [lamps, news] of [[4, 1], [16, 2], [36, 3], [5, run.settlement!.lamps > 1 ? 1 : null], [12, null]] as const) {
       expect(researchNews({ ...run, lamps })).toBe(news);
       expect(researchNews({ ...run, lamps: Math.min(LAMPS_MAX, lamps) + 1, bags: 1 })).toBe(news);
     }

@@ -168,7 +168,9 @@ export function checkStudio(title: string, seeds: readonly number[], name: HandN
     test('8: المحرك 1 قبل مشروع 1997 في 80٪ أو أكثر، والمحرك 3 قبل النهاية في 20 إلى 60٪', () => {
       const first = mean(full.levels.map((l) => Number(l[(1997 - RUN.START_YEAR) / RUN.YEARS_PER_PROJECT] >= 1)));
       const third = mean(full.runs.map((r) => Number(engineOf(r.lamps).level === 3)));
-      console.log(`${title}: المحرك 1 قبل 1997 ${pct(first)}، والمحرك 3 ${pct(third)}`);
+      // لمبات آخر لعبة تنحسب في اللوحة وما تفيد: هذا اللي لحق يشتغل فعلاً في 2007 (للعلم، بدون حد)
+      const used = mean(full.levels.map((l) => Number(l[11] === 3)));
+      console.log(`${title}: المحرك 1 قبل 1997 ${pct(first)}، والمحرك 3 في النهاية ${pct(third)}، ويشتغل في 2007 ${pct(used)}`);
       expect(first).toBeGreaterThanOrEqual(0.8);
       expect(third).toBeGreaterThanOrEqual(0.2);
       expect(third).toBeLessThanOrEqual(0.6);
