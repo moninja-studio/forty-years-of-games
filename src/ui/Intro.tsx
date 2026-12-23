@@ -67,7 +67,8 @@ export function Intro({ onLeave, onDone }: Props) {
     left.current = true;
     setLeaving(true);
     onLeave();
-    Animated.timing(v.all, { toValue: 0, duration: FADE, useNativeDriver: USE_NATIVE_DRIVER }).start(onDone);
+    // يبقى فوق اللعبة شوي بعد ما يختفي: اللي يلمس بسرعة ما يختار لعبة بالغلط
+    Animated.sequence([Animated.timing(v.all, { toValue: 0, duration: FADE, useNativeDriver: USE_NATIVE_DRIVER }), Animated.delay(300)]).start(onDone);
   }, [onDone, onLeave, v]);
 
   useEffect(() => {
