@@ -1,5 +1,5 @@
 {
-  "name": "seerat-alsilala",
+  "name": "forty-years-of-games",
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
@@ -22,7 +22,6 @@
     "@types/jest": "^29.5.14",
     "@types/node": "^22.20.7",
     "@types/react": "~19.3.0",
-    "esbuild": "^0.28.2",
     "jest": "^29.7.0",
     "ts-jest": "^29.4.15",
     "typescript": "~6.0.3"
@@ -35,8 +34,7 @@
     "web:build": "expo export -p web --output-dir dist-web && node scripts/web-relative.mjs dist-web",
     "web:serve": "expo serve dist-web --port 8080",
     "test": "jest",
-    "typecheck": "tsc --noEmit",
-    "proto": "node prototype/build.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "private": true
 }
