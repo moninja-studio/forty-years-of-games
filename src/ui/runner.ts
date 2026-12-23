@@ -20,6 +20,9 @@ export class ProjectRunner {
   /** كسر الخطوة الحالية (0..1) عشان الحلقات تتحرك بنعومة بين الخطوات. */
   alpha = 0;
 
+  /** الشاشة مغطّاة («لفّ جوالك»): الساعة واقفة. */
+  held = false;
+
   private acc = 0;
   private last = -1;
   private raf: number | null = null;
@@ -71,7 +74,7 @@ export class ProjectRunner {
   private loop = (now: number): void => {
     const p = this.project;
     // الصفحة مختفية أو التطبيق في الخلفية: الساعة واقفة
-    const away = AppState.currentState === 'background' || AppState.currentState === 'inactive';
+    const away = AppState.currentState === 'background' || AppState.currentState === 'inactive' || this.held;
     const dt = this.last < 0 || away ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.acc += dt;

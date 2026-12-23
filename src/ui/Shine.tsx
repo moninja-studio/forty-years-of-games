@@ -40,7 +40,7 @@ function toothedRect(w: number, h: number, depth: number, step: number): string 
 }
 
 /** نجمة مدوّرة مسننة: للشارات الصغيرة. */
-function toothedRound(size: number, teeth: number, depth: number): string {
+export function toothedRound(size: number, teeth: number, depth: number): string {
   const c = size / 2;
   return `M${Array.from({ length: teeth * 2 }, (_, i) => {
     const r = c - 1.2 - (i % 2 ? depth : 0);

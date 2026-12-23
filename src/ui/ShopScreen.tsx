@@ -9,7 +9,7 @@ import {
 import { BIG_BUTTON_H, BigButton, ExpandButton } from './BigButton';
 import { AwayDesk, deskHeight, deskPadTop, EmptyDesk, personLabel, ShopDesk } from './Desk';
 import { CandidateDoor, type CandidateDrag } from './Door';
-import { PartIcon, type DropPoint } from './Console';
+import { ConsoleHero, PartIcon, type DropPoint, type HeroPath } from './Console';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
 import { rectAt } from './finger';
@@ -23,9 +23,10 @@ import { WantedIcon } from './Shine';
 import { Backdrop, BillTag, CalendarPage, CashBox, ShopWindow } from './ShopParts';
 import { calendarBox, HEAD_PEEK, inRows, shopLayout, stageLayout, WALL_GAP, type Rect } from './stage';
 import { TaskSquare } from './TaskTile';
+import { money } from './numbers';
 import { COLORS, FONTS, GENRE_NAME, HQ_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
-import { awayHint, broughtText, CONSOLE_GOAL, consoleLabel, earlyHq, engineNews, gapText, isFemale, lastDeskText, PART_GIVES, partDone, partShort, partTitle, placeHint, salaryHint, trainHint } from './words';
+import { awayHint, broughtText, CONSOLE_GOAL, consoleLabel, earlyHq, engineNews, gapText, isFemale, lastDeskText, PART_GIVES, partDone, partFor, partTitle, placeHint, salaryHint, shortText, trainHint } from './words';
 
 interface Props {
   run: Run;
@@ -71,6 +72,8 @@ const AFTER_STARS = 1000;
 const HINT_DELAY = 1300;
 const HINT_FIGURE = 34;
 const HINT_BAG = 40;
+/** أكبر عرض للجهاز وهو يحتفل. */
+const HERO_MAX = 156;
 /** «المركز لك!»: يقعد أطول من الرفض. */
 const NEWS_MS = 3400;
 /** مكان مسك الكيس ينزل عن الصندوق كذا: 36 + 12 = 48 على أصغر شاشة. ما تحته شي ينلمس. */
@@ -213,6 +216,12 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   const cashRef = useRef<HostInstance>(null);
   const seatRef = useRef<HostInstance>(null);
   const centreRef = useRef<HostInstance>(null);
+  /** رسمة المحرك على نص المركز: اللمبات توصلها هي، مو الكلام اللي جنبها. */
+  const machineRef = useRef<HostInstance>(null);
+  const shelfRef = useRef<HostInstance>(null);
+  const shelfSpot = useRef<Rect | null>(null);
+  /** «جهازك جاهز!»: القطعة الأخيرة ركبت، والجهاز يطلع من الرف ويرجع. */
+  const [hero, setHero] = useState<{ path: HeroPath; out: boolean } | null>(null);
   const deskViews = useRef<Record<number, HostInstance | null>>({});
   const root = useRef({ x: 0, y: 0 });
   const board = useRef<Rect | null>(null);
@@ -323,7 +332,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     const running: Animated.CompositeAnimation[] = [];
     const start = setTimeout(() => {
       rootRef.current?.measureInWindow((ox, oy) => {
-        centreRef.current?.measureInWindow((x, y, w, h) => {
+        (machineRef.current ?? centreRef.current)?.measureInWindow((x, y, w, h) => {
           lampSpot.current = { x: x + w / 2 - ox, y: y + h / 2 - oy };
         });
         away.forEach((id, k) => {
@@ -335,7 +344,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                 ...rs,
                 {
                   member: run.team[id],
-                  from: { x: sx + sw / 2 - ox, y: sy + sh / 2 - oy },
+                  // من تحت حافة اللوحة: لو طلع من نصها غطّى «0 من 8»
+                  from: { x: sx + sw / 2 - ox, y: sy + sh + (id === back?.id ? 0 : 14) - oy },
                   to: { x: x + w / 2 - ox, y: y - oy + padTop + L.circle },
                   t,
                 },
@@ -560,6 +570,9 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       consoleRef.current?.measureInWindow((x, y, w, h) => {
         consoleSpot.current = { x, y, w, h };
       });
+      shelfRef.current?.measureInWindow((x, y, w, h) => {
+        shelfSpot.current = { x, y, w, h };
+      });
       view?.measureInWindow((x, y, w, h) => {
         if (grabbed.current !== 'bag') return;
         setLift({ kind: 'bag', x: x - root.current.x + w / 2, foot: y - root.current.y + (h - GRAB_BELOW) / 2 });
@@ -580,14 +593,26 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
           spend(goods.price);
-          if (run.parts === CONSOLE.PARTS.length) feel.consoleDone();
-          else feel.part();
+          if (run.parts === CONSOLE.PARTS.length) {
+            feel.consoleDone();
+            const room = shelfSpot.current ?? spot;
+            const at = root.current;
+            setHero({
+              out: false,
+              path: {
+                small: shelf.cover,
+                big: Math.min(HERO_MAX, Math.round(room.w * 0.42)),
+                from: { x: spot.x + spot.w / 2 - at.x, y: spot.y + spot.h - at.y },
+                to: { x: room.x + room.w / 2 - at.x, y: room.y + room.h / 2 - at.y },
+              },
+            });
+          } else feel.part();
           setNotice({ text: partDone(run.parts), more: PART_GIVES, ms: NEWS_MS });
           refresh();
           return;
         }
         feel.reject();
-        setNotice({ text: partShort(goods.part, goods.price - run.cash), ms: NOTICE_MS });
+        setNotice({ text: shortText(goods.price - run.cash), more: partFor(goods.part), ms: NOTICE_MS });
       } else if (moved && goods && !goods.part && onBoard(x, y)) {
         const res = buyCentre(run);
         if (res === 'ok') {
@@ -658,6 +683,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   const bagging = lift?.kind === 'bag';
   /** المركز معروض للبيع (من 1987)، أو عندك والجاية مو آخر لعبة (أو لمباتك لسه تطير). */
   const offered = centre === 'ok' || centre === 'poor';
+  /** فوق نص من الاثنين (حتى لو ما يقبله، عشان راسه ما يغطي السبب)، أو فوق لوحة الدورة: يدخلها، والرسمة اللي تحت الإصبع تختفي. نفس الكيس على اللوحة. */
+  const inside = lifted !== null && notice === null && (choice ? over !== null : over === 'board' && canTrain);
   const canBag = bagging && !!goods?.payable;
   const buying = bagging ? goods : null;
   const research = offered || (run.centre && (!lastGame || pending > 0));
@@ -689,13 +716,14 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     if (buying?.part) return partTitle(buying.part);
     if (bagging) return L.tight ? 'مركز الأبحاث' : `${RESEARCH.PRICE} ألف = مركز أبحاث`;
     if (gap && look.risk !== 'none') return gapText(gap); // الخطر ياخذ السطر الثاني
+    if (canTrain && !choice) return `دورة ${money(RUN.TRAIN_COST)}`; // هو بيدك: السعر أهم من «اسحب»
     if (trainees.length && !lift) return 'في الدورة';
     return L.tight ? 'اسحب موظف هنا' : 'اسحب موظف للدورة';
   };
   const boardHint = () => {
     if (notice) return notice.more;
     if (hiring) return salaryHint(hiring.name, salaryOf(hiring));
-    if (buying?.part) return canBag ? PART_GIVES : partShort(buying.part, buying.price - run.cash);
+    if (buying?.part) return canBag ? PART_GIVES : shortText(buying.price - run.cash); // اسم القطعة في العنوان فوقه
     if (bagging) return canBag ? 'معه محرك يخلّص عنك مهمة' : `ناقصك ${RESEARCH.PRICE - run.cash} ألف`;
     if (gap) return gapText(gap);
     return trainees.length && !lift ? awayHint(trainees.map((m) => m.name), lastGame) : trainHint(lastGame);
@@ -735,7 +763,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         deskSlots.current[spare.desk]?.measureInWindow((x, y, w) => {
           centreRef.current?.measureInWindow((cx, cy, cw, ch) => {
             onSendHint();
-            setSendPath({ who: spare, from: { x: x + w / 2 - ox, y: y + padTop + L.circle / 2 - oy }, to: { x: cx + cw / 2 - ox, y: cy + ch / 2 - oy } });
+            // على حافة اللوحة من تحت: «اسحب موظف» فوق اليد وما يتغطى
+            setSendPath({ who: spare, from: { x: x + w / 2 - ox, y: y + padTop + L.circle / 2 - oy }, to: { x: cx + cw / 2 - ox, y: cy + ch - oy } });
           });
         });
       });
@@ -826,7 +855,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           <BillTag look={look} preview={hiring !== null} height={L.header} />
         </View>
 
-        <View style={styles.shelf}>
+        <View ref={shelfRef} collapsable={false} style={styles.shelf}>
           <Shelf
             games={run.shelf}
             width={inner}
@@ -841,6 +870,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               over: over === 'console',
               hello: notice?.text === CONSOLE_GOAL,
               from: partFrom.current,
+              moment: hero && (hero.out ? 'out' : 'asleep'),
               onView: (view) => {
                 consoleRef.current = view;
               },
@@ -850,7 +880,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           {opening && <MoveInSign hq={run.hq} before={opening.desks} after={desks.length} width={inner} room={shelf.height} onLand={shakeAll} />}
         </View>
 
-        <View style={[styles.wall, { height: L.board }]}>
+        <View style={[styles.wall, { height: L.board }, choosing && styles.wallUp]}>
           <Animated.View
             ref={boardRef}
             testID="training"
@@ -895,25 +925,36 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                   ) : researcher ? (
                     <ResearcherHalf person={researcher} lamps={lampsToBring(run)} gap={skillGap(run, researcher.id)} tight={L.tight} lifted={lift?.kind === 'researcher'} {...recallDrag} />
                   ) : (
-                    <ResearchHalf level={engine.level} have={engine.have} need={engine.need} tight={L.tight} invite={invite} />
+                    <ResearchHalf
+                      level={engine.level}
+                      have={engine.have}
+                      need={engine.need}
+                      tight={L.tight}
+                      invite={invite}
+                      onMachine={(view) => {
+                        machineRef.current = view;
+                      }}
+                    />
                   )}
                 </View>
               </>
             ) : choosing && lifted ? (
               <SendOrTrain
-                name={lifted.name}
+                who={lifted}
                 cost={RUN.TRAIN_COST}
                 lamps={lampsToBring(run)}
                 gap={skillGap(run, lifted.id)}
                 over={over === 'board' ? 'train' : over === 'centre' ? 'centre' : null}
-                canTrain={checkTrain(run, lifted.id) === 'ok'}
-                canSend={checkSend(run, lifted.id) === 'ok'}
+                noTrain={REFUSAL[checkTrain(run, lifted.id)]}
+                noSend={REFUSAL[checkSend(run, lifted.id)]}
+                height={L.board}
+                circle={L.circle}
                 tight={L.tight}
               />
             ) : (
               <>
             <View style={styles.boardText}>
-              <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, L.tight && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
+              <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, L.tight && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, hero && styles.boardHero, (buying?.part || lifted) && !L.tight && styles.boardPart, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
                 {boardTitle()}
               </Text>
               {/* وأنت شايل موظف للدورة، الخطر ياخذ مكان الشرح. إلا «يغيب عن آخر لعبة»: هذا يبقى */}
@@ -935,17 +976,17 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                 {over === 'board' ? <Bag price={RESEARCH.PRICE} size={bagSpot} short={!canBag} /> : <MachineShade level={1} size={bagSpot * 0.56} color={canBag ? COLORS.glow : SHOP.steel} hole={COLORS.ink} />}
               </Animated.View>
             )}
-            {notice?.engine && <MachineArrives level={notice.engine} size={L.tight ? 34 : 46} />}
+            {notice?.engine && <MachineArrives level={notice.engine} size={L.tight ? 28 : 46} />}
             {/* آخر مكتب: التخصص الناقص نفسه اللي على المكتب، عشان الكلام والمكان ينربطون */}
             {warn && <TaskSquare skill={warn.skill} size={L.tight ? 30 : 36} />}
-            {gap && <TaskSquare skill={gap} size={L.tight ? 24 : 30} />}
             <View ref={seatRef} style={[styles.seats, !showSeats && styles.hidden, warn && styles.gone]}>
               {(canTrain ? [] : trainees).map((m, k) => (
                 <View key={m.id} style={k > 0 && overlap(seat * 0.35)}>
                   <Avatar skill={m.skill} size={seat} />
                 </View>
               ))}
-              {freeSeat && (
+              {inside && lifted && <Figure name={lifted.name} skill={lifted.skill} size={L.tight ? 36 : 60} />}
+              {freeSeat && !inside && (
                 <Animated.View
                   style={[
                     styles.seat,
@@ -957,7 +998,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                 </Animated.View>
               )}
             </View>
-            {showSeats && freeSeat && (
+            {showSeats && freeSeat && !(canTrain && !choice && !(gap && look.risk !== 'none')) && (
               <View testID="train-price" style={[styles.price, L.tight && styles.priceLow]}>
                 <Text style={[styles.priceText, L.tight && styles.priceTextTight]}>{RUN.TRAIN_COST} ألف</Text>
               </View>
@@ -1074,7 +1115,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                 {
                   translateY: t.interpolate({
                     inputRange: [0, 0.35, 1],
-                    outputRange: [from.y - figureTop(to.y) - figureHeight(L.circle) / 2, from.y - figureTop(to.y) - figureHeight(L.circle) / 2 - 34, 0],
+                    outputRange: [from.y - figureTop(to.y) - figureHeight(L.circle) / 2, from.y - figureTop(to.y) - figureHeight(L.circle) / 2, 0],
                     easing: Easing.inOut(Easing.quad),
                   }),
                 },
@@ -1096,8 +1137,9 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               top: to.y - LAMP / 2,
               opacity: t.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 1, 1] }),
               transform: [
-                { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [from.x - to.x, 0], easing: Easing.inOut(Easing.quad) }) },
-                { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [from.y - to.y, 0], easing: Easing.out(Easing.cubic) }) },
+                { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [from.x - to.x, 0], easing: Easing.out(Easing.cubic) }) },
+                // تمشي تحت اللوحة وبعدها تطلع للمحرك: ما تمر على الكلام
+                { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [from.y - to.y, 0], easing: Easing.in(Easing.cubic) }) },
               ],
             }}
           >
@@ -1111,6 +1153,10 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           <DragHint from={hint.from} to={hint.to} w={HINT_FIGURE} h={figureHeight(HINT_FIGURE)} ghost={<Figure name={hint.who.name} skill={hint.who.skill} size={HINT_FIGURE} />} />
         )}
         {bagPath && canBagHint && <DragHint from={bagPath.from} to={bagPath.to} w={HINT_BAG} h={HINT_BAG} ghost={<Bag price={goods?.price} size={HINT_BAG} />} />}
+        {hero && <ConsoleHero path={hero.path} onOut={() => setHero((h) => h && { ...h, out: true })} onBack={() => {
+          feel.shelve();
+          setHero(null);
+        }} />}
         {lift?.kind === 'bag' && (
           <Animated.View testID="held-bag" style={{ position: 'absolute', left: lift.x - BAG / 2, top: lift.foot - BAG / 2, transform: pan.getTranslateTransform() }}>
             <View style={over === 'board' && styles.faded}>
@@ -1124,6 +1170,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               position: 'absolute',
               left: lift.x - L.circle / 2,
               top: figureTop(lift.foot),
+              opacity: inside ? 0 : 1,
               transform: [...pan.getTranslateTransform(), { scale: 1.1 }],
             }}
           >
@@ -1141,6 +1188,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 3 }, // خصم الصندوق ينزل قدّام الرف
   shelf: { zIndex: 2 },
   wall: { flexDirection: 'row', justifyContent: 'space-between' },
+  // لافتة النص تطلع فوق الرف
+  wallUp: { zIndex: 3 },
   board: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1155,7 +1204,8 @@ const styles = StyleSheet.create({
   },
   // نصين: كل نص لوحة لحاله، والمكان نفسه
   boardSplit: { paddingHorizontal: 0, gap: HALF_GAP, alignItems: 'stretch', borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none' },
-  trainHalf: { width: '40%', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
+  // أخضر غامق: الدورة غرفة والمركز (حبر) غرفة، ينعرفون قبل ما تقرا. ومو أخضر الأزرار
+  trainHalf: { width: '40%', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: SHOP.shutterLine, boxShadow: hardShadow(4, SHOP.shade) },
   researchHalf: { flex: 1 },
   halfText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.card },
   halfTextTight: { fontSize: 13, lineHeight: 17 },
@@ -1179,6 +1229,10 @@ const styles = StyleSheet.create({
   boardTitleSmall: { fontSize: 15, lineHeight: 19 },
   // سطر واحد: المحرك جنبها ياخذ مكان
   boardNews: { fontSize: 16, lineHeight: 23 },
+  // «جهازك جاهز!»
+  boardHero: { fontSize: 25, lineHeight: 34 },
+  // «يد التحكم لجهازك» جنب رسمتها: سطر واحد
+  boardPart: { fontSize: 16, lineHeight: 23 },
   boardNewsSmall: { fontSize: 15, lineHeight: 20 },
   // أبيض: اللوحة تصير خضراء وقت السحب، والجص فوق الأخضر أقل من 4.5:1
   boardHint: { fontFamily: FONTS.text, fontSize: 12.5, lineHeight: 17, color: COLORS.card },

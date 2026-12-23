@@ -124,7 +124,10 @@ export const bonusText = (parts: number): string => `\u200F${signed(Math.round(p
 export const partTitle = (part: ConsolePart): string => `${PART_NAME[part.id].name} لجهازك`;
 export const PART_GIVES = `ألعابك تبيع ${Math.round(CONSOLE.SALES_BONUS * 100)}٪ أكثر`;
 /** من المليون الرقم خانتين: النقص يتقرّب لفوق، وإلا يجمعه كله وباقي ناقصه كم ألف. */
-export const partShort = (part: ConsolePart, short: number): string => `ناقصك ${money(short < 1000 ? short : Math.ceil(short / 10) * 10)} ${PART_NAME[part.id].to}`;
+export const shortText = (short: number): string => `ناقصك ${money(short < 1000 ? short : Math.ceil(short / 10) * 10)}`;
+/** «ليد التحكم»: سطر لحاله تحت النقص، وإلا ينكسر على 320. */
+export const partFor = (part: ConsolePart): string => PART_NAME[part.id].to;
+export const partShort = (part: ConsolePart, short: number): string => `${shortText(short)} ${partFor(part)}`;
 
 /** بعد الشراء. parts = كم صار عنده. */
 export const partDone = (parts: number): string => (parts >= PARTS ? 'جهازك جاهز!' : `ركّبت ${PART_NAME[CONSOLE.PARTS[parts - 1].id].name}! ${parts} من ${PARTS}`);

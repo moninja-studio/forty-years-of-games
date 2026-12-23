@@ -254,8 +254,8 @@ export function CashBox({ value, height, testID, delta, preview }: { value: numb
   return (
     <View>
       <View style={[styles.cash, tight && styles.cashTight, { height }]}>
-        <Text style={styles.cashLabel}>{preview === undefined ? 'الرصيد' : 'يصير'}</Text>
-        <Money testID={testID} value={shown} size={tight ? 20 : 26} color={COLORS.card} />
+        <Text style={[styles.cashLabel, tight && styles.cashLabelTight]}>{preview === undefined ? 'الرصيد' : 'يصير'}</Text>
+        <Money testID={testID} value={shown} size={tight ? 18 : 26} color={COLORS.card} />
       </View>
       {delta && (
         <Animated.View
@@ -353,7 +353,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
     boxShadow: hardShadow(3, SHOP.shade),
   },
-  cashTight: { minWidth: 108, paddingHorizontal: 9, gap: 6 },
+  // 320: الكلمة فوق الرقم مثل خانة المصاريف، فيبقى بين الثلاثة فراغ حتى مع «1.94 مليون»
+  cashTight: { flexDirection: 'column', justifyContent: 'center', minWidth: 92, paddingHorizontal: 9, gap: 0 },
+  cashLabelTight: { fontSize: 12, lineHeight: 13, marginBottom: -4 },
   cashLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, color: COLORS.track },
   // تحت الصندوق، فوق حافة الرف
   delta: {

@@ -14,6 +14,7 @@ import { ProjectRunner } from './runner';
 import { ShopScreen } from './ShopScreen';
 import { StartScreen } from './StartScreen';
 import type { Rect } from './stage';
+import { isSideways, TurnPhone } from './TurnPhone';
 import { COLORS } from './theme';
 
 /** وقفة قصيرة بعد آخر مهمة أو آخر ثانية قبل التقييم. */
@@ -72,7 +73,12 @@ export function StudioGame() {
   const sendHintNeeded = useRef(run.lamps === 0 && run.researcher === null); // تسحب موظف للمركز، مرة وحدة بعد ما يشتريه
 
   // الارتفاع الفعلي للشاشة: على الجوالات اللي فيها نوتش أقصر من ارتفاع النافذة
-  const windowH = useWindowDimensions().height;
+  const { width: windowW, height: windowH } = useWindowDimensions();
+  /** جوال بالعرض في المتصفح: «لفّ جوالك»، والساعة واقفة لين يرجع. */
+  const sideways = isSideways(windowW, windowH);
+  useEffect(() => {
+    if (making) making.runner.held = sideways;
+  }, [making, sideways]);
   const [measuredH, setMeasuredH] = useState<number | null>(null);
   const screenH = measuredH ?? windowH;
 
@@ -243,6 +249,7 @@ export function StudioGame() {
       )}
       {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}
       {(screen === 'start' || screen === 'choose' || screen === 'shop') && <MuteButton />}
+      {sideways && <TurnPhone />}
     </View>
   );
 }
