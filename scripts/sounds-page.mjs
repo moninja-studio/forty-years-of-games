@@ -12,15 +12,18 @@ import { BARS, BEAT, TUNE, TUNE_2001 } from './sounds/notes.mjs';
 const OUT = process.argv[2] ?? join(tmpdir(), 'sounds.html');
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'sounds');
 
-/** الجديد أول، والباقي بترتيب ملفه. */
+/** أسماء الأحداث بالعربي. الجديد أول، والباقي بترتيب ملفه. */
 const NAMES = {
+  part: 'قطعة تركب على جهازك (الأولى، الثانية، الثالثة)', ready: '«جهازك جاهز!»', dock: 'الجهاز يرجع للرف', centre: 'شراء مركز الأبحاث', send: 'موظف راح للمركز', home: 'رجع من المركز',
+  lamp: 'اللمبات توصل المحرك', engine: 'ترس المحرك (تحت نوتة اللحن)', level: 'المحرك كبر',
   intro: 'انترو الاستوديو: «MoNinja? Studio.»',
   tv: 'تلفزيون ناقد 2001', floor: '«الدور لك!»: جرس المصعد', 'era-2001': 'لافتة 2001: علبة القرص وصفحة القصة وأول اللحن', tally: 'عد الضربات فوق الثمان',
   pick: 'مسك', match: 'إفلات صحيح', off: 'إفلات مقبول', reject: 'رفض', land: 'المهمة ركبت', tick: 'آخر الوقت', timeup: 'خلص الوقت', done: 'خلصت كلها',
   pour: 'تختار لعبة', flip: 'ورقة ناقد', sales: 'عداد المبيعات', pay: 'راتب', hit: 'ضربة!', plain: 'مو ضربة', broke: 'الرصيد تحت الصفر',
   shelve: 'الغلاف على الرف', year: 'السنة تمشي', train: 'راح للدورة', graduate: 'رجع بنجمة', hire: 'توظيف', risk: 'خطر الإفلاس', walls: 'التوسعة', sign: '«المحل لك!»',
-  era: 'لافتة 1993', 'win-survived': 'صمد', 'win-success': 'نجح', 'win-legend': 'أسطوري', shutter: 'إفلاس: الشبّاك',
+  era: 'لافتة عصر الموسيقى (1991)', 'win-survived': 'صمد', 'win-success': 'نجح', 'win-legend': 'أسطوري', shutter: 'إفلاس: الشبّاك',
 };
+const STAGE_3B = ['ready', 'part', 'dock', 'centre', 'send', 'home', 'lamp', 'engine', 'level'];
 const STAGE_3A = ['tv', 'floor', 'era-2001', 'tally'];
 const files = {};
 for (const f of readdirSync(DIR)) if (/\.(mp3|wav)$/.test(f)) files[f.replace(/\.\w+$/, '')] = `data:audio/${f.endsWith('mp3') ? 'mpeg' : 'wav'};base64,${readFileSync(join(DIR, f)).toString('base64')}`;
@@ -45,6 +48,11 @@ button{min-width:48px;min-height:48px;padding:0 14px;border:2px solid #12352B;bo
 #stop{position:sticky;top:8px;width:100%;background:#12352B}
 </style>
 <h1>أصوات «أربعين سنة ألعاب»</h1><p>ارفع صوت الجوال. الأحسن تسمع مرة من السماعة ومرة من سماعات الأذن.</p><button id="stop">وقّف الكل</button>
+<h2>جديد المرحلة 3ب</h2><ul>${STAGE_3B.map(row).join('')}
+${scene('القطع الأربع ورا بعض، والجهاز يكتمل ويرجع', { play: [['part-1', 0], ['part-2', 1.2], ['part-3', 2.4], ['ready', 3.6], ['dock', 6.98]] })}
+${scene('الموظف رجع بأربع لمبات، والمحرك كبر', { play: [['home', 0], ['lamp-1', 0.5], ['lamp-2', 0.63], ['lamp-3', 0.76], ['lamp-4', 0.89], ['level', 1.26]] })}
+${scene('مهمة على المحرك: الترس مع نوتة اللحن', { play: [['engine', 0], ['match-3', 0], ['engine', 1.2], ['match-2', 1.2]] })}
+</ul>
 <h2>جديد المرحلة 3أ</h2><ul>${STAGE_3A.map(row).join('')}</ul>
 <h2>مثل ما تنسمع في اللعبة</h2><ul>
 ${scene('من 1999 إلى 2001 (أغنية 1993، ثم اللافتة، ثم أغنية 2001)', { enter: true })}
@@ -56,7 +64,7 @@ ${scene('صناعة 1993: يدك فوق الطبلة', { loop: 'music-backing', 
 ${scene('صناعة 2001: يدك فوق الطبلة', { loop: 'music-backing-2001', seconds: loopSeconds(BACKING_BARS), play: hand(TUNE_2001) })}
 </ul>
 <h2>الموسيقى</h2><ul>${loop('1993 كاملة', 'music-full', BARS)}${loop('1993 وقت الصناعة', 'music-backing', BACKING_BARS)}${loop('2001 كاملة', 'music-full-2001', BARS)}${loop('2001 وقت الصناعة', 'music-backing-2001', BACKING_BARS)}</ul>
-<h2>كل المؤثرات</h2><ul>${Object.keys(events).filter((e) => !STAGE_3A.includes(e)).map(row).join('')}</ul>
+<h2>كل المؤثرات</h2><ul>${Object.keys(events).filter((e) => ![...STAGE_3A, ...STAGE_3B].includes(e)).map(row).join('')}</ul>
 <script>
 const FILES=${JSON.stringify(files)},LEVEL=0.8;let ctx,live=[];const cache={};
 const get=async n=>cache[n]??=await ctx.decodeAudioData(Uint8Array.from(atob(FILES[n].split(',')[1]),c=>c.charCodeAt(0)).buffer);

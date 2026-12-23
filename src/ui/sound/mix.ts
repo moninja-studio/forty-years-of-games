@@ -15,8 +15,9 @@ export const REPEAT_MS = 40;
 export const PRIORITY: Record<SoundEvent, 1 | 2 | 3> = {
   intro: 1,
   match: 1, off: 1, reject: 1, timeup: 1, done: 1, hit: 1, broke: 1, train: 1, hire: 1, walls: 1, sign: 1, floor: 1, era: 1, 'era-2001': 1, tally: 1,
+  centre: 1, send: 1, home: 1, engine: 1, level: 1, part: 1, ready: 1,
   'win-legend': 1, 'win-success': 1, 'win-survived': 1, shutter: 1,
-  tick: 2, pour: 2, flip: 2, tv: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2,
+  tick: 2, pour: 2, flip: 2, tv: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2, lamp: 2, dock: 2,
   pick: 3, land: 3, year: 3,
 };
 
@@ -37,7 +38,7 @@ const ENTRANCE: Partial<Record<SoundEvent, Song>> = Object.fromEntries(Object.va
 /** علو الموسيقى (0..1) في كل مكان. */
 export const MUSIC_LEVEL = { shop: 0.8, choose: 0.8, make: 0.8, review: 0.4, urgent: 0.4, after: 0.5 } as const;
 /** الموسيقى تنخفض تحت هذي الأصوات. */
-const DUCKS: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['hit', 'sign', 'floor']);
+const DUCKS: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['hit', 'sign', 'floor', 'ready']);
 /** أصوات شاشة النهاية الطويلة: «جولة جديدة» تقطعها، وما يصفّق السوق فوق 1985. */
 const FINALE: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['win-legend', 'win-success', 'win-survived', 'shutter']);
 
@@ -223,6 +224,7 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
     scene(next: Scene): void {
       picker.tune(ERA_SOUND[next.era].song, next.first && next.screen === 'choose');
       if (scene?.screen === 'over' && next.screen !== 'over') cut((e) => FINALE.has(e));
+      if (scene?.screen === 'shop' && next.screen !== 'shop') cut((e) => e === 'ready'); // طلع وسط «جهازك جاهز!»: الاحتفال راح، وصوته معه
       scene = next;
       missed = null;
       twist = {};

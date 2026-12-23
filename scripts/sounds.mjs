@@ -44,7 +44,7 @@ for (const e of EFFECTS) {
 }
 // كل أغنية حلقتين: كاملة، وبدون اللحن لوقت الصناعة. تنقاس بنافذة طويلة: علوها العام، مو علو ضربة وحدة
 const SONGS = [
-  { suffix: '', loop: musicLoop, rate: RATE, kbps: 48, loud: MUSIC_LOUD },
+  { suffix: '', loop: musicLoop, rate: RATE, kbps: 40, loud: MUSIC_LOUD },
   { suffix: '-2001', loop: musicLoop2001, rate: RATE_2001, kbps: 32, loud: MUSIC_LOUD - 1 }, // آلاتها أكثر، فأهدأ شوي عشان ما تغطي أصوات اليد
 ];
 const lengths = {};

@@ -4,6 +4,7 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { monthsOf } from '../engine/project';
 import { incomeOf, sellingGames, type ShelfGame } from '../engine/run';
 import { coverHeight, GameCover } from './GameCover';
+import { feel } from './feel';
 import { moneyParts, useCountTo } from './numbers';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { CalendarPage } from './ShopParts';
@@ -13,6 +14,8 @@ import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from
 /** كم غلاف يبان بالكثير. الدخل كله ينحسب حتى لو أكثر. */
 const SHOWN = 2;
 const COIN = 13;
+/** العملة توصل الرصيد عند هذا من حركتها. */
+const COIN_LANDS = 0.75;
 /** السطر اللي يقال مرة وحدة يقعد كذا بعد أول عملة. */
 const LINE_MS = 7000;
 /** ثلاث سطور بإطارها، آخرها عند آخر الحلقة: هناك الدائرة أبعد. */
@@ -40,6 +43,13 @@ export function WorkColumn({ runner, start, cash, shelf, layout, pad, lesson }: 
   /** كل شهر فيه دخل: عملة من كل غلاف. */
   const coin = useRef(new Animated.Value(1)).current;
   const [teaching, setTeaching] = useState(false);
+  const first = useRef(lesson);
+  useEffect(() => {
+    if (!earned || !first.current) return;
+    first.current = false;
+    const t = setTimeout(feel.firstIncome, MOTION.income * COIN_LANDS);
+    return () => clearTimeout(t);
+  }, [earned]);
   useEffect(() => {
     if (!earned) return;
     if (lesson) setTeaching(true);
@@ -60,7 +70,7 @@ export function WorkColumn({ runner, start, cash, shelf, layout, pad, lesson }: 
       <Animated.View
         testID="work-cash"
         accessibilityLabel={`الرصيد ${value} ${unit}`}
-        style={[styles.at, styles.cash, { top: box.top, width: box.w, height: box.h, transform: [{ scale: coin.interpolate({ inputRange: [0, 0.75, 0.85, 1], outputRange: [1, 1, 1.1, 1] }) }] }]}
+        style={[styles.at, styles.cash, { top: box.top, width: box.w, height: box.h, transform: [{ scale: coin.interpolate({ inputRange: [0, COIN_LANDS, 0.85, 1], outputRange: [1, 1, 1.1, 1] }) }] }]}
       >
         <Text style={styles.value}>{value}</Text>
         <Text style={styles.unit}>{unit}</Text>

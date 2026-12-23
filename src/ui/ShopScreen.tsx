@@ -298,7 +298,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             if (!finished) return;
             setLampFlights((fs) => fs.filter((f) => f.k !== k));
             setPending((n) => Math.max(0, n - 1));
-            feel.lampOn();
+            feel.lampOn(k + 1);
           });
           return fly;
         });
@@ -319,7 +319,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       setReturns((rs) => rs.filter((r) => r.member.id !== id));
       setBubbles((b) => (id === back?.id ? [id] : [...b, id])); // كلام الراجع من المركز لحاله: مكاتبهم ممكن تكون جنب بعض
       if (id === back?.id) sendLamps();
-      feel.graduate();
+      if (id === back?.id) feel.comeHome();
+      else feel.graduate();
       const { hop, star } = animsOf(id);
       hop.setValue(0.82);
       Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
@@ -384,7 +385,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       const [text, more] = engineNews(level);
       setNews(false);
       setNotice({ text, more, ms: NEWS_MS, engine: level });
-      feel.research();
+      feel.engineUp();
     }, NEWS_DELAY);
     return () => clearTimeout(t);
   }, [run, tellNews]);
@@ -470,9 +471,13 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         if (res === 'ok') {
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
-          feel.train();
-          if (side === 'board') spend(RUN.TRAIN_COST);
-          else setSendHinting(false);
+          if (side === 'board') {
+            feel.train();
+            spend(RUN.TRAIN_COST);
+          } else {
+            feel.send();
+            setSendHinting(false);
+          }
           popBoard();
           refresh();
           return;
@@ -512,7 +517,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
       }
       pan.setValue({ x: 0, y: 0 });
       setLift(null);
-      feel.land();
+      feel.comeHome();
       const { hop } = animsOf(run.team.indexOf(who as Member));
       hop.setValue(0.82);
       Animated.spring(hop, { toValue: 1, speed: 18, bounciness: 16, useNativeDriver: USE_NATIVE_DRIVER }).start();
@@ -606,7 +611,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                 to: { x: room.x + room.w / 2 - at.x, y: room.y + room.h / 2 - at.y },
               },
             });
-          } else feel.part();
+          } else feel.part(run.parts);
           setNotice({ text: partDone(run.parts), more: PART_GIVES, ms: NEWS_MS });
           refresh();
           return;
@@ -620,7 +625,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           setLift(null);
           spend(RESEARCH.PRICE);
           popBoard();
-          feel.research();
+          feel.centre();
           setNotice({ text: 'مركز الأبحاث لك!', more: 'والمحرك معه', ms: NEWS_MS, engine: 1 });
           refresh();
           return;
@@ -1154,7 +1159,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         )}
         {bagPath && canBagHint && <DragHint from={bagPath.from} to={bagPath.to} w={HINT_BAG} h={HINT_BAG} ghost={<Bag price={goods?.price} size={HINT_BAG} />} />}
         {hero && <ConsoleHero path={hero.path} onOut={() => setHero((h) => h && { ...h, out: true })} onBack={() => {
-          feel.shelve();
+          feel.dock();
           setHero(null);
         }} />}
         {lift?.kind === 'bag' && (
