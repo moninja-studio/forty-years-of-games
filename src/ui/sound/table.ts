@@ -2,7 +2,7 @@
 
 /** كل حدث: ملفاته (نسخ تتبدل) ومدته بالثواني. */
 export const SOUNDS = {
-  'intro': { files: ['intro'], seconds: 2.45 },
+  'intro': { files: ['intro'], seconds: 2.25 },
   'pick': { files: ['pick-1', 'pick-2', 'pick-3'], seconds: 0.05 },
   'match': { files: ['match-1', 'match-2', 'match-3', 'match-4', 'match-5', 'match-6', 'match-7', 'match-8'], seconds: 0.3 },
   'off': { files: ['off-1', 'off-2', 'off-3'], seconds: 0.11 },

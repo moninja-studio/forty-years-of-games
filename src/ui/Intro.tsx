@@ -10,9 +10,9 @@ const DROP = 420;
 /** أوقات الانترو بالمللي ثانية، من اللمسة. الكلام والمؤثرات ملف واحد على نفس المواعيد: INTRO_AT في scripts/sounds/intro.mjs. */
 const OPEN = 60;
 const NAME = 320;
-const SUB = 1300;
-const WINK = 2230;
-const LEAVE = 2650;
+const SUB = 1180;
+const WINK = 2030;
+const LEAVE = 2450;
 const FADE = 300;
 
 /** المتصفح ما يسمح بصوت قبل أول لمسة، فننتظرها. في التطبيق الأصلي يبدأ لحاله. */
