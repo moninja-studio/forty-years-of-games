@@ -342,7 +342,7 @@ describe('عصر 1993', () => {
 
 describe('عصر 2001', () => {
   test('المشاريع 9–12: 15 مهمة، و32 ث، ومهمة أطول بمرة ونص، وقفل على نوعين، وقصة في كل الأنواع، والأدوار تدخل', () => {
-    expect(DEPTH).toMatchObject({ projects: 4, taskCount: 15, seconds: 32, taskLength: 1.5, salesMult: 1.5, locks: 2 });
+    expect(DEPTH).toMatchObject({ projects: 4, taskCount: 15, seconds: 32, taskLength: 1.5, salesMult: 1.75, locks: 2 });
     expect([PIXEL, MUSIC].map((e) => [e.taskLength, e.locks])).toEqual([[1, 1], [1, 1]]);
     expect(eraSkills(DEPTH)).toEqual(['code', 'art', 'sound', 'story']);
     expect(DEPTH.genres.map((g) => g.genre)).toEqual(['racing', 'adventure', 'puzzle', 'rhythm', 'rpg']);

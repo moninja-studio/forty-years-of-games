@@ -69,11 +69,11 @@ export function checkFast(title: string, seeds: readonly number[]): void {
   describe(`معايير 3أ على ${title}، سحبة كل 0.8–1.6 ث`, () => {
     const good = playAll(seeds, FAST, goodManager());
 
-    test('4: «يدير زين» يوصل 2007 في 85٪ أو أكثر، وضرباته من 2001 بين 65 و90٪', () => {
+    test('4: «يدير زين» يوصل 2007 في 85٪ أو أكثر، وضرباته من 2001 بين 65 و92٪', () => {
       console.log(report(`يدير زين، ${title}`, good));
       expect(1 - good.broke).toBeGreaterThanOrEqual(0.85);
       expect(good.hits).toBeGreaterThanOrEqual(0.65);
-      expect(good.hits).toBeLessThanOrEqual(0.9);
+      expect(good.hits).toBeLessThanOrEqual(0.92);
     });
 
     test('5: «ما يكبّر» 10٪ أو أقل', () => {

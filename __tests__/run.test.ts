@@ -210,7 +210,7 @@ describe('الحساب', () => {
   test('الرصيد = اللي قبله + المبيعات − الرواتب (30 × النجوم)، وينتقل للمشروع الجاي', () => {
     const run = createRun(5);
     for (;;) {
-      expect(eraOf(run.index).salesMult).toBe(run.index < 4 ? 1 : run.index < 8 ? 1.2 : 1.5);
+      expect(eraOf(run.index).salesMult).toBe(run.index < 4 ? 1 : run.index < 8 ? 1.2 : 1.75);
       const cashBefore = run.cash;
       const stars = run.team.reduce((n, m) => n + m.stars, 0);
       play(run);

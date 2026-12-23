@@ -1,4 +1,6 @@
 import { bestGenre, goodManager, makeByHand, playRun, randomGenre, spendManager, type Manager } from '../src/engine/bots';
+import { ERAS } from '../src/data/balance';
+import { salesFor } from '../src/engine/project';
 import { seedToState, type RngHolder } from '../src/engine/rng';
 import { createRun, nextProject, settle, type Run } from '../src/engine/run';
 import { packRun, SAVE_VERSION, unpackRun } from '../src/engine/save';
@@ -66,6 +68,47 @@ describe('الحفظ والاسترجاع', () => {
     settle(run);
     settle(again);
     expect(again).toEqual(run);
+  });
+});
+
+describe('محفوظ من قبل ما تنضبط أرقام 2001 (ألغاز 4/9/1/1، ومبيعات × 1.5): يكمّل وما يضيع شي', () => {
+  const DEPTH = ERAS[2];
+  const OLD_SALES = 1.5;
+  /** أول اختيار في 2001 والألغاز مفتوحة، بغلافها القديم. */
+  const oldChoice = (): Run => {
+    const run = stops.find((r) => r.phase === 'choose' && r.index >= 8 && !r.covers[2].locked)!;
+    const copy: Run = JSON.parse(JSON.stringify(run));
+    copy.covers[2].tasks = [...Array(4).fill('code'), ...Array(9).fill('art'), 'sound', 'story'];
+    return copy;
+  };
+  const sold = (run: Run, mult: number) => salesFor(run.shelf[run.shelf.length - 1].average, DEPTH.taskCount, mult);
+
+  test('في الاختيار: نفس الغلاف ومهامه على الطاولة، ومبيعاتها على المضاعف الجديد، وتوصل للنهاية', () => {
+    const old = oldChoice();
+    const run = reopen(old);
+    expect(run).toEqual(old);
+    const rng = { rngState: 5 };
+    makeByHand(run, 'puzzle', rng);
+    expect(run.current!.project.tasks.map((t) => t.skill).sort()).toEqual(old.covers[2].tasks.slice().sort());
+    expect(settle(run).sales).toBe(sold(run, DEPTH.salesMult));
+    while (!run.outcome) {
+      goodManager()(run, rng);
+      nextProject(run);
+      makeByHand(run, randomGenre(run, rng, [0.8, 1.6]), rng);
+      settle(run);
+    }
+    expect(run.outcome === 'bankrupt' || run.shelf.length === 12).toBe(true);
+  });
+
+  test('بعد التقييم وفي الدكّان: اللعبة اللي انباعت على المضاعف القديم تبقى برصيدها', () => {
+    const run = oldChoice();
+    makeByHand(run, 'puzzle', { rngState: 5 });
+    const s = settle(run);
+    const sales = sold(run, OLD_SALES);
+    run.cash += sales - s.sales;
+    run.settlement = { ...s, sales, cashAfter: run.cash };
+    expect(run.phase).toBe('shop');
+    expect(reopen(run)).toEqual(saved(run));
   });
 });
 
