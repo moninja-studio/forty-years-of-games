@@ -15,7 +15,7 @@ function replay(seed: number, log: readonly Assignment[], before?: (p: Project, 
   while (!p.review) {
     while (i < log.length && log[i].tick === p.tick) {
       before?.(p, log[i]);
-      expect(assign(p, log[i].taskId, log[i].employeeId)).toBe('ok');
+      expect(assign(p, log[i].taskId, log[i].employeeId!)).toBe('ok');
       i++;
     }
     step(p);
@@ -281,7 +281,7 @@ describe('المعيار 4: البوتات على 200 بذرة، تأخير 0.7 
       replay(s, played.log, (p, a) => {
         if (a.onSkill) return;
         offSkill++;
-        const emp = p.employees[a.employeeId];
+        const emp = p.employees[a.employeeId!];
         expect(p.tasks.some((t) => t.status === 'waiting' && t.skill === emp.skill)).toBe(false);
       });
     }

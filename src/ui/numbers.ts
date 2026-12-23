@@ -38,6 +38,16 @@ export function signed(n: number, plus = false): string {
   return plus ? `${LRM}+${n}` : `${n}`;
 }
 
+/** الفلوس رقم ووحدته (وحدة المحرك ألف): «412» و«ألف»، ومن المليون «1.03» و«مليون»، مقصوصة لتحت: ما نقول مليون قبل ما يوصله. */
+export function moneyParts(n: number, plus = false): [string, string] {
+  const big = Math.abs(n) >= 1000;
+  const shown = big ? (Math.sign(n) * Math.floor(Math.abs(n) / 10)) / 100 : n;
+  return [signed(shown, plus), big ? 'مليون' : 'ألف'];
+}
+
+/** «412 ألف»، «1.03 مليون». */
+export const money = (n: number, plus = false): string => moneyParts(n, plus).join(' ');
+
 /** متوسط الدرجات: «8.3» أو «8». خانة عشرية عشان 7.7 ما تبان 8 بدون ختم. */
 export function averageText(average: number): string {
   return String(Math.round(average * 10) / 10);

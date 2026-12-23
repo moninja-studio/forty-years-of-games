@@ -1,148 +1,20 @@
 /**
- * قطع الأبحاث (3ب): اللمبة والمحرك جنب حلقة الوقت، والكيس ونص اللوحة في الدكّان.
- * اللمبة مدوّرة وعلى قرص حبر، والمحرك له فم مفتوح فوق: ولا واحد منهم مربع، فما ينقرون «مهمة».
+ * قطع الأبحاث (3ب): المحرك جنب حلقة الوقت وهو ينبني في وسطها، والكيس ونص اللوحة في الدكّان.
+ * المحرك له فم مفتوح فوق، واللمبة مدوّرة على قرص حبر: ولا واحد منهم مربع، فما ينقرون «مهمة».
  */
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { RESEARCH } from '../data/balance';
-import { secondsToTicks } from '../engine/project';
-import type { Point } from './DragHint';
-import { feel } from './feel';
 import { LampIcon } from './icons';
-import { Ring } from './Ring';
-import { useFrameValue, type ProjectRunner } from './runner';
-import { COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { useFingerDrag } from './useFingerDrag';
+import { COLORS, FONTS, LINE, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { money } from './numbers';
 
-export const LAMP = 52;
-/** بُعد الأشعة عن قرص اللمبة. */
-const RAYS_OUT = 11;
-const LAMP_TICKS = secondsToTicks(RESEARCH.LAMP_SECONDS);
-/** آخر جزء من عمرها (≈ 1.4 ث): ترمش «باطفي». */
-const DYING = 0.31;
-
-/** أشعة قصيرة حول القرص: ضو بحد حبر. */
-const Rays = memo(function Rays({ size }: { size: number }) {
-  const c = size / 2;
-  const d = Array.from({ length: 10 }, (_, i) => {
-    const a = (i * Math.PI) / 5 + Math.PI / 10;
-    const at = (r: number) => `${(c + r * Math.sin(a)).toFixed(1)} ${(c - r * Math.cos(a)).toFixed(1)}`;
-    return `M${at(c - 8)}L${at(c - 3.2)}`;
-  }).join('');
+/** لمبة منوّرة على قرصها: تطلع من مكتب اللي خلّص مهمة بحث وتطير للمحرك. */
+export function LampDisc({ size }: { size: number }) {
   return (
-    <Svg width={size} height={size} pointerEvents="none">
-      <Path d={d} stroke={COLORS.ink} strokeWidth={6.2} strokeLinecap="round" />
-      <Path d={d} stroke={COLORS.glow} strokeWidth={2.6} strokeLinecap="round" />
-    </Svg>
-  );
-});
-
-/** اللمبة وهي منوّرة: قرص حبر، وحوله كم باقي وتطفي، وأشعة تنبض. وفي آخرها ترمش. */
-function LitLamp({ runner }: { runner: ProjectRunner }) {
-  const left = useFrameValue(runner, ({ project: { lamps, tick }, alpha }) => (lamps.held || lamps.next >= lamps.at.length ? 1 : Math.max(0, Math.min(1, 1 - (tick + alpha - lamps.at[lamps.next]) / LAMP_TICKS))), 0.012);
-  const dying = left < DYING;
-  const beat = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const to = (toValue: number, duration: number) => Animated.timing(beat, { toValue, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
-    // ترمش: تطفي بسرعة وترجع، مو نبضة ناعمة
-    const loop = Animated.loop(dying ? Animated.sequence([to(1, 50), Animated.delay(70), to(0, 50), Animated.delay(90)]) : Animated.sequence([to(1, 330), to(0, 330)]));
-    beat.setValue(0);
-    loop.start();
-    return () => loop.stop();
-  }, [beat, dying]);
-  const flicker = dying ? beat.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : 1;
-  return (
-    <>
-      <Animated.View style={[styles.rays, { opacity: flicker, transform: [{ scale: dying ? 1 : beat.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1.1] }) }] }]}>
-        <Rays size={LAMP + RAYS_OUT * 2} />
-      </Animated.View>
-      <View style={[styles.socket, styles.socketOn]}>
-        <View style={StyleSheet.absoluteFill}>
-          <Ring size={LAMP} stroke={5} fraction={left} color={COLORS.glow} track={COLORS.ink} />
-        </View>
-        <LampIcon size={32} on={false} />
-        <Animated.View style={[styles.bulbOver, { opacity: flicker }]}>
-          <LampIcon size={32} />
-        </Animated.View>
-      </View>
-    </>
-  );
-}
-
-/** اللمبة يمين الحلقة: مطفية، أو منوّرة وتنسحب. hidden = تحت الإصبع. ما تنشال وهي تنسحب، وإلا تضيع حركة الإصبع. */
-export function LampSpot({ runner, lit, hidden, onGrab, onMove, onDrop, onView }: {
-  runner: ProjectRunner;
-  lit: boolean;
-  hidden: boolean;
-  onGrab(view: HostInstance | null): void;
-  onMove(dx: number, dy: number, x: number, y: number): void;
-  onDrop(x: number, y: number, moved: boolean): void;
-  onView(view: HostInstance | null): void;
-}) {
-  const ref = useRef<HostInstance>(null);
-  const pan = useFingerDrag({ onGrab: () => onGrab(ref.current), onMove, onDrop });
-  const pop = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (!lit) return;
-    feel.lampOn();
-    pop.setValue(1.45);
-    Animated.spring(pop, { toValue: 1, speed: 12, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER }).start();
-  }, [lit, pop]);
-  return (
-    <View ref={ref} testID="lamp" aria-disabled={!lit} accessibilityLabel={lit ? 'لمبة منوّرة. اسحبها لموظف فاضي' : 'لمبة مطفية'} onLayout={() => onView(ref.current)} style={styles.lamp} {...pan}>
-      {/*
-        مكانها يبقى تحت دايم: مطفية هادية، أو فاضي وهي بيدك. كل الرسم ما ياخذ لمسات: يتبدل وقت المسكة،
-        ولو كانت اللمسة على قطعة انشالت، المتصفح يضيّع باقي السحب.
-      */}
-      <View style={[styles.socket, styles.noTouch, hidden && styles.socketEmpty]}>{!lit && !hidden && <LampIcon size={28} on={false} quiet />}</View>
-      {lit && !hidden && (
-        <Animated.View style={[StyleSheet.absoluteFill, styles.noTouch, { transform: [{ scale: pop }] }]}>
-          <LitLamp runner={runner} />
-        </Animated.View>
-      )}
+    <View style={[styles.lamp, { width: size, height: size, borderRadius: size / 2 }]}>
+      <LampIcon size={size * 0.68} />
     </View>
-  );
-}
-
-/** اللمبة وهي بيدك (أو باليد المتحركة): قرصها معها عشان تنشاف فوق أي لون. */
-export function HeldLamp({ size, lifted = false }: { size: number; lifted?: boolean }) {
-  return (
-    <View style={{ width: size, height: size }}>
-      <View style={[styles.held, { borderRadius: size / 2 }, lifted && styles.heldLifted]}>
-        <LampIcon size={size * 0.68} />
-      </View>
-    </View>
-  );
-}
-
-/** خلّص بحث: لمبته تطلع من مكتبه وتختفي. ما توقف شي ولا تاخذ لمسات. */
-export function LampDone({ at, size, onEnd }: { at: Point; size: number; onEnd(): void }) {
-  const t = useRef(new Animated.Value(0)).current;
-  const end = useRef(onEnd);
-  useEffect(() => {
-    const go = Animated.timing(t, { toValue: 1, duration: MOTION.lampDone, easing: Easing.out(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
-    go.start(({ finished }) => finished && end.current());
-    return () => go.stop();
-  }, [t]);
-  const outer = size + RAYS_OUT * 2;
-  return (
-    <Animated.View
-      testID="lamp-done"
-      style={{
-        position: 'absolute',
-        left: at.x - outer / 2,
-        top: at.y - outer / 2,
-        padding: RAYS_OUT,
-        opacity: t.interpolate({ inputRange: [0, 0.65, 1], outputRange: [1, 1, 0] }),
-        transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 1.15] }) }, { scale: t.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.6, 1.12, 1] }) }],
-      }}
-    >
-      <View style={StyleSheet.absoluteFill}>
-        <Rays size={outer} />
-      </View>
-      <HeldLamp size={size} />
-    </Animated.View>
   );
 }
 
@@ -151,6 +23,7 @@ export function LampDone({ at, size, onEnd }: { at: Point; size: number; onEnd()
 /** مقاس رسمة المحرك، ومعها ظلها الصلب. وأكبر عرض له على الشاشة. */
 const MACHINE = { w: 72, h: 80 };
 const ENGINE_MAX = 78;
+const ENGINE_MIN = 52;
 const machineHeight = (width: number) => Math.round((width * MACHINE.h) / MACHINE.w);
 /** نوافذ الشحنات من اليمين، لكل مستوى: مكانها وحجمها. الشحنات تنقص من اليسار. */
 const WINDOWS: readonly { x: readonly number[]; r: number }[] = [
@@ -210,7 +83,7 @@ export const Machine = memo(function Machine({ level, charges, size, open = fals
 });
 
 /** ظل محرك المستوى: قطعة وحدة بلون واحد، ونوافذه مفرّغة. */
-const MachineShade = memo(function MachineShade({ level, size, color, hole }: { level: number; size: number; color: string; hole: string }) {
+export const MachineShade = memo(function MachineShade({ level, size, color, hole }: { level: number; size: number; color: string; hole: string }) {
   const { x, r } = WINDOWS[level - 1];
   return (
     <Svg width={size} height={machineHeight(size)} viewBox={`0 0 ${MACHINE.w} ${MACHINE.h}`} pointerEvents="none">
@@ -234,23 +107,21 @@ const MachineShade = memo(function MachineShade({ level, size, color, hole }: { 
 /** أكبر عرض للمحرك بدون ما يلمس حلقة الوقت: تحت، الحلقة تبعد عنه، فياخذ من مكانها. */
 export function engineWidth(side: number, ring: number, bottom: number): number {
   const R = ring / 2;
-  for (let w = ENGINE_MAX; w > LAMP; w -= 2) {
+  for (let w = ENGINE_MAX; w > ENGINE_MIN; w -= 2) {
     // حافة القمع هي أبعد نقطة لليمين فوق
     const top = bottom + machineHeight(w);
     if (Math.hypot(side + R - w * 0.95, R - top) >= R + 2) return w;
   }
-  return LAMP;
+  return ENGINE_MIN;
 }
 
 /** المحرك يسار الحلقة، ونوافذه شحناته: المنوّرة باقية. ripple = رميت عليه مهمة وخلصت (0..1). */
-export const EngineSpot = memo(function EngineSpot({ width, charges, total, dragging, lampDrag, hovered, shake, pop, ripple, onView }: {
+export const EngineSpot = memo(function EngineSpot({ width, charges, total, dragging, hovered, shake, pop, ripple, onView }: {
   width: number;
   charges: number;
   total: number;
   /** مهمة تنسحب الحين. */
   dragging: boolean;
-  /** لمبة تنسحب: هذي ما ياخذها. */
-  lampDrag: boolean;
   hovered: boolean;
   shake: Animated.Value;
   pop: Animated.Value;
@@ -259,7 +130,7 @@ export const EngineSpot = memo(function EngineSpot({ width, charges, total, drag
 }) {
   const ref = useRef<HostInstance>(null);
   const ready = dragging && charges > 0;
-  const refuses = lampDrag || (dragging && charges === 0);
+  const refuses = dragging && charges === 0;
   const h = machineHeight(width);
   const lift = useRef(new Animated.Value(0)).current;
   const grow = useRef(new Animated.Value(1)).current;
@@ -342,46 +213,98 @@ export function BagRise({ price, size, short }: { price: number; size: number; s
 /** لوح منوّر ورا المحرك: على لوحة الحبر حدوده تضيع بدونه. */
 const Plate = ({ children }: { children: ReactNode }) => <View style={styles.plate}>{children}</View>;
 
-/** نص اللوحة للأبحاث: كم لمبة وصلت من كم، وظل الاختراع الجاي يتعبى ضو معها. need صفر = خلصت. */
-export function ResearchHalf({ level, have, need, tight }: { level: number; have: number; need: number; tight: boolean }) {
+/** ظل المستوى الجاي يتعبى ضو من تحت، على قد لمباته: هو نفسه شريط التقدم. */
+export function MachineFill({ level, have, need, size, hole = COLORS.ink }: { level: number; have: number; need: number; size: number; hole?: string }) {
+  const h = machineHeight(size);
+  return (
+    <View style={{ width: size, height: h }}>
+      <MachineShade level={level} size={size} color={SHOP.steel} hole={hole} />
+      <View style={[styles.fill, { height: (h * have) / need }]}>
+        <View style={styles.fillArt}>
+          <MachineShade level={level} size={size} color={COLORS.glow} hole={hole} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** نطة صغيرة كل ما وصلت لمبة. */
+function useLampPop(have: number, from: number): Animated.Value {
   const pop = useRef(new Animated.Value(1)).current;
   const [seen] = useState(() => ({ have }));
   useEffect(() => {
     if (seen.have === have) return;
     seen.have = have;
-    pop.setValue(1.35);
+    pop.setValue(from);
     Animated.spring(pop, { toValue: 1, speed: 14, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER }).start();
-  }, [have, pop, seen]);
-  const size = tight ? 32 : 42;
-  const h = machineHeight(size);
-  const next = Math.min(level + 1, WINDOWS.length);
+  }, [from, have, pop, seen]);
+  return pop;
+}
+
+/** وسط الحلقة في مشروع الأبحاث: المحرك الجاي ينبني، وكل لمبة تعبّيه. اكتمل = المحرك نفسه بلونه. */
+export function LabBench({ level, have, need, size }: { level: number; have: number; need: number; size: number }) {
+  const pop = useLampPop(have, 1.18);
+  const art = Math.round(size * 0.58);
   return (
-    <View testID="research" accessibilityLabel={need ? `الأبحاث: ${have} من ${need}. اسحب الرصيد هنا` : 'خلّصت كل الاختراعات'} style={[styles.half, tight && styles.halfTight]}>
-      {need ? (
-        <View style={styles.halfWords}>
-          <Text style={[styles.halfTitle, tight && styles.halfTitleTight]}>الأبحاث</Text>
-          <Text testID="lamps" style={[styles.count, tight && styles.countTight]} numberOfLines={1}>
-            {have} من {need}
-          </Text>
-        </View>
-      ) : (
-        <Text style={[styles.halfWords, styles.halfTitle, styles.finished, tight && styles.finishedTight]}>خلّصت كل الاختراعات</Text>
-      )}
-      {need ? (
-        <Animated.View style={{ width: size, height: h, transform: [{ scale: pop }] }}>
-          <MachineShade level={next} size={size} color={SHOP.steel} hole={COLORS.ink} />
-          <View style={[styles.fill, { height: (h * have) / need }]}>
-            <View style={styles.fillArt}>
-              <MachineShade level={next} size={size} color={COLORS.glow} hole={COLORS.ink} />
-            </View>
-          </View>
-        </Animated.View>
-      ) : (
-        <Plate>
-          <Machine level={next} charges={next} size={tight ? 26 : size} />
-        </Plate>
-      )}
+    <View testID="lab-bench" accessibilityLabel={`المحرك ينبني: ${have} من ${need}`} style={[styles.bench, { width: size, height: size, borderRadius: size * 0.12 }]}>
+      <Animated.View style={{ transform: [{ scale: pop }] }}>
+        {have >= need ? <Machine level={level} charges={level} size={art} /> : <MachineFill level={level} have={have} need={need} size={art} />}
+      </Animated.View>
+      <Text testID="lab-count" style={[styles.count, { fontSize: size * 0.2, lineHeight: size * 0.27 }]}>
+        {have} من {need}
+      </Text>
     </View>
+  );
+}
+
+/** نص اللوحة قبل الشراء: المركز وسعره. ينسحب عليه كيس الفلوس. */
+export function CentreHalf({ price, tight }: { price: number; tight: boolean }) {
+  return (
+    <View testID="research" accessibilityLabel={`مركز الأبحاث، ${money(price)}. اسحب عليه كيس الفلوس من الرصيد`} style={[styles.half, tight && styles.halfTight]}>
+      <View style={styles.halfWords}>
+        <Text style={[styles.halfTitle, tight && styles.halfTitleTight]}>مركز الأبحاث</Text>
+        <Text testID="centre-price" style={[styles.count, tight && styles.countTight]} numberOfLines={1}>
+          {money(price)}
+        </Text>
+      </View>
+      {!tight && <MachineShade level={1} size={36} color={SHOP.steel} hole={COLORS.ink} />}
+    </View>
+  );
+}
+
+/** نص اللوحة بعد الشراء: كم لمبة وصلت من كم. need صفر = المحرك كامل. invite = «ابدأ أبحاث» ينبض، قبل أول مرة. */
+export function ResearchHalf({ level, have, need, tight, invite }: { level: number; have: number; need: number; tight: boolean; invite: boolean }) {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!invite) return;
+    const to = (toValue: number) => Animated.timing(pulse, { toValue, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
+    const loop = Animated.loop(Animated.sequence([to(1.06), to(1)]));
+    loop.start();
+    return () => {
+      loop.stop();
+      pulse.setValue(1);
+    };
+  }, [invite, pulse]);
+  const size = tight ? 32 : 42;
+  if (!need)
+    return (
+      <View testID="research" accessibilityLabel="المحرك كامل" style={[styles.half, tight && styles.halfTight]}>
+        <Text style={[styles.halfWords, styles.halfTitle, styles.finished, tight && styles.finishedTight]}>المحرك كامل</Text>
+        <Plate>
+          <Machine level={level} charges={level} size={tight ? 26 : size} />
+        </Plate>
+      </View>
+    );
+  return (
+    <Animated.View testID="research" style={[styles.half, tight && styles.halfTight, { transform: [{ scale: pulse }] }, invite && styles.halfInvite]}>
+      <View style={styles.halfWords}>
+        <Text style={[styles.halfTitle, tight && styles.halfTitleTight, invite && tight && styles.inviteTight]}>{invite ? 'ابدأ أبحاث' : 'الأبحاث'}</Text>
+        <Text testID="lamps" style={[styles.count, tight && styles.countTight]} numberOfLines={1}>
+          {have} من {need}
+        </Text>
+      </View>
+      <MachineFill level={level + 1} have={have} need={need} size={size} />
+    </Animated.View>
   );
 }
 
@@ -401,16 +324,8 @@ export function MachineArrives({ level, size }: { level: number; size: number })
 }
 
 const styles = StyleSheet.create({
-  lamp: { width: LAMP, height: LAMP },
-  noTouch: { pointerEvents: 'none' },
-  rays: { position: 'absolute', left: -RAYS_OUT, top: -RAYS_OUT, pointerEvents: 'none' },
-  // المطفية تبقى ورا: بدون حد حبر ولا ظل، فما تنقرا شي ينمسك
-  socket: { ...StyleSheet.absoluteFill, borderRadius: LAMP / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.track, backgroundColor: SHOP.tile },
-  socketEmpty: { borderStyle: 'dashed', borderColor: COLORS.inkSoft },
-  socketOn: { borderWidth: 0, backgroundColor: COLORS.ink },
-  bulbOver: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  held: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: LINE, borderColor: COLORS.glow, backgroundColor: COLORS.ink, boxShadow: `0px 0px 0px 2px ${COLORS.ink}` },
-  heldLifted: { boxShadow: `0px 0px 0px 2px ${COLORS.ink}, 0px 12px 0px 2px rgba(20, 48, 42, 0.28)` },
+  lamp: { alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.glow, backgroundColor: COLORS.ink, boxShadow: `0px 0px 0px 2px ${COLORS.ink}` },
+  bench: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
   puff: { position: 'absolute', borderWidth: 6, borderColor: COLORS.glow, boxShadow: `0px 0px 0px 2px ${COLORS.ink}`, pointerEvents: 'none' },
   bagArt: { overflow: 'visible' },
   bagPrice: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
@@ -423,6 +338,8 @@ const styles = StyleSheet.create({
   finished: { flexShrink: 1, fontSize: 12, lineHeight: 16 },
   finishedTight: { fontSize: 11.5, lineHeight: 16 },
   count: { fontFamily: FONTS.display, fontSize: 18, lineHeight: 27, color: COLORS.card },
+  halfInvite: { borderColor: COLORS.glow },
+  inviteTight: { fontSize: 12.5 },
   countTight: { fontSize: 14, lineHeight: 22 },
   plate: { flexShrink: 0, paddingHorizontal: 4, paddingTop: 3, paddingBottom: 1, borderRadius: 9, backgroundColor: COLORS.glow },
   fill: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Animated, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { LampIcon, SkillIcon, Stars, starStep } from './icons';
+import { SkillIcon, Stars, starStep } from './icons';
 import { Avatar, DeskProp, Head } from './People';
 import { Ring } from './Ring';
 import { useFrameValue, type ProjectRunner } from './runner';
@@ -27,8 +27,8 @@ interface Props {
   width: number;
   /** بطاقة قصيرة بدون راس (DeskGrid). */
   compact?: boolean;
-  /** لون المهمة اللي يشتغل عليها الحين، أو لمبة (أو null). */
-  workingOn?: Skill | 'lamp' | null;
+  /** لون المهمة اللي يشتغل عليها الحين (أو null). */
+  workingOn?: Skill | null;
   shake?: Animated.Value;
   /** نبضة القبول/التسليم (مقياس، 1 = عادي). */
   pop?: Animated.Value;
@@ -36,8 +36,6 @@ interface Props {
   ripple?: Animated.Value;
   /** لون المهمة اللي تنسحب الحين (أو null). */
   dragSkill?: Skill | null;
-  /** اللمبة تنسحب الحين: كل فاضي ياخذها. */
-  lampDrag?: boolean;
   /** الإصبع فوق هذا المكتب. */
   hovered?: boolean;
   onView?(id: number, view: HostInstance | null): void;
@@ -136,7 +134,7 @@ function DeskFront({ person, width, compact, dim = false, newStar }: { person: P
 }
 
 function DeskBase({
-  runner, employee, width, compact = false, workingOn = null, shake = STILL.zero, pop = STILL.one, ripple = STILL.zero, dragSkill = null, lampDrag = false, hovered = false, onView,
+  runner, employee, width, compact = false, workingOn = null, shake = STILL.zero, pop = STILL.one, ripple = STILL.zero, dragSkill = null, hovered = false, onView,
 }: Props) {
   const viewRef = useRef<HostInstance>(null);
   const { ring, circle } = deskParts(width, compact);
@@ -144,8 +142,8 @@ function DeskBase({
   const color = SKILL_COLOR[skill];
   const busy = workingOn !== null;
   // وقت السحب: المكتب الفاضي من نفس اللون «يرفع نفسه»
-  const dragging = dragSkill !== null || lampDrag;
-  const match = !busy && (lampDrag || dragSkill === skill);
+  const dragging = dragSkill !== null;
+  const match = !busy && dragSkill === skill;
   const lift = useRef(new Animated.Value(0)).current;
   const grow = useRef(new Animated.Value(1)).current;
 
@@ -173,7 +171,7 @@ function DeskBase({
         style={[
           styles.desk,
           compact && styles.deskCompact,
-          { backgroundColor: !match ? COLORS.card : lampDrag ? COLORS.glow : SKILL_TINT[skill], boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW) },
+          { backgroundColor: match ? SKILL_TINT[skill] : COLORS.card, boxShadow: hardShadow(match ? HARD_SHADOW + 4 : HARD_SHADOW) },
         ]}
       >
         <View style={[styles.ringWrap, { width: ring, height: ring }]}>
@@ -203,12 +201,7 @@ function DeskBase({
               },
             ]}
           >
-            {workingOn === 'lamp' ? (
-              // نفس قرص اللمبة، ولون تخصصه يبقى حوله
-              <View style={[styles.research, { width: circle * 0.76, height: circle * 0.76, borderRadius: circle }]}>
-                <LampIcon size={circle * 0.54} />
-              </View>
-            ) : workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
+            {workingOn ? <TaskSquare skill={workingOn} size={heldSize(circle)} /> : <SkillIcon skill={skill} size={circle * 0.53} color={SKILL_INK[skill]} />}
           </Animated.View>
         </View>
         <DeskFront person={employee} width={width} compact={compact} />
@@ -335,7 +328,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  research: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.ink },
   ripple: {
     position: 'absolute',
     borderWidth: 5,

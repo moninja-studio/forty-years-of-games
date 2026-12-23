@@ -1,13 +1,14 @@
 /**
  * يشغّل مشروع المحرك مع إطارات الشاشة: يجمع الوقت الحقيقي وينادي step() بخطوات ثابتة.
- * React ما يعيد الرسم كل إطار: بس لما يصير حدث (سحبة، مهمة خلصت، النهاية).
+ * React ما يعيد الرسم كل إطار: بس لما يصير حدث (سحبة، مهمة خلصت، شهر انقلب، النهاية).
  * الحلقات (الوقت والشغل) تشترك في إشعار الإطار وتتحدث لحالها.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { STUDIO } from '../data/balance';
-import { assign, assignLamp, dropLamp, feedEngine, grabLamp, lampOn, step, type AssignResult, type EngineResult, type LampResult, type Project } from '../engine/project';
+import { assign, feedEngine, monthsOf, step, type AssignResult, type EngineResult, type Project } from '../engine/project';
 
-/** إذا تأخر إطار أكثر من هذا (التطبيق راح للخلفية مثلاً) ما نقفز بالوقت: كأنه توقف. */
+/** إذا تأخر إطار أكثر من هذا ما نقفز بالوقت: كأنه توقف. */
 const MAX_FRAME_SECONDS = 0.1;
 const TICK_SECONDS = 1 / STUDIO.TICKS_PER_SECOND;
 
@@ -28,7 +29,7 @@ export class ProjectRunner {
   constructor(readonly project: Project) {}
 
   start(): void {
-    if (this.raf !== null || this.project.review) return;
+    if (this.raf !== null || this.project.over) return;
     this.last = -1;
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -40,22 +41,6 @@ export class ProjectRunner {
 
   assign(taskId: number, employeeId: number): AssignResult {
     const res = assign(this.project, taskId, employeeId);
-    if (res === 'ok') this.emitEvent();
-    return res;
-  }
-
-  grabLamp(): boolean {
-    return grabLamp(this.project);
-  }
-
-  /** اللمبة انفلتت بدون ما ياخذها أحد. */
-  dropLamp(): void {
-    dropLamp(this.project);
-    this.emitEvent();
-  }
-
-  assignLamp(employeeId: number): LampResult {
-    const res = assignLamp(this.project, employeeId);
     if (res === 'ok') this.emitEvent();
     return res;
   }
@@ -85,27 +70,28 @@ export class ProjectRunner {
 
   private loop = (now: number): void => {
     const p = this.project;
-    const dt = this.last < 0 ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - this.last) / 1000));
+    // الصفحة مختفية أو التطبيق في الخلفية: الساعة واقفة
+    const away = AppState.currentState === 'background' || AppState.currentState === 'inactive';
+    const dt = this.last < 0 || away ? 0 : Math.min(MAX_FRAME_SECONDS, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.acc += dt;
 
     const before = screenKey(p);
-    while (this.acc >= TICK_SECONDS && !p.review) {
+    while (this.acc >= TICK_SECONDS && !p.over) {
       this.acc -= TICK_SECONDS;
       step(p); // المنطق كله في المحرك
     }
-    this.alpha = p.review ? 0 : this.acc / TICK_SECONDS;
-    if (screenKey(p) !== before || p.review) this.emitEvent();
+    this.alpha = p.over ? 0 : this.acc / TICK_SECONDS;
+    if (screenKey(p) !== before || p.over) this.emitEvent();
     this.onFrame.forEach((fn) => fn());
 
-    this.raf = p.review ? null : requestAnimationFrame(this.loop);
+    this.raf = p.over ? null : requestAnimationFrame(this.loop);
   };
 }
 
-/** اللي يغيّر الشاشة لحاله مع الوقت: مهمة خلصت، أو لمبة نوّرت أو طفت أو خلّصها موظف. */
+/** اللي يغيّر الشاشة لحاله مع الوقت: مهمة خلصت، أو شهر انقلب. */
 function screenKey(p: Project): number {
-  let n = lampOn(p) ? 1 : 0;
-  for (const e of p.employees) if (e.onLamp) n += 2;
+  let n = monthsOf(p);
   for (const t of p.tasks) if (t.status === 'done') n += 100;
   return n;
 }

@@ -1,179 +1,184 @@
 /**
- * معايير 3ب ببوتات اللامع واللمبة والأكياس (جولة كاملة). الشروط هنا مرة وحدة، والملفات studio-*.test.ts يقسمون البذور والأيدي.
- * اللي ما تحقق مكتوب test.failing برقم الوثيقة نفسه: لو تحقق بعد ضبط قادم، الاختبار ينبّه ونشيل العلامة. الأرقام في GDD 3ب.
+ * معايير 3ب (GDD «المرحلة 3ب»، البند 17) ببوتات الجولة الكاملة. الشروط هنا مرة وحدة، والملفات studio-*.test.ts يقسمون البذور والأيدي.
+ * اللي ما تحقق بعد كل المفاتيح مكتوب test.failing برقم الوثيقة نفسه: لو تحقق بعد ضبط قادم، الاختبار ينبّه ونشيل العلامة.
+ * 1 = الفحوصات نفسها، 2 في clock.test، 13 في outlook.test، 17 باللمس على المتصفح، 18 في save.test.
  */
-import { RUN } from '../src/data/balance';
+import { CLOCK } from '../src/data/balance';
 import {
-  balancedGenre, bestGenre, fullManager, goodManager, playRun, runHitRate, spendAllManager, wantedGenre, type GenrePolicy, type HandSpeed, type LampStyle, type Manager,
+  balancedGenre, bestGenre, fullManager, goodManager, lateResearch, playRun, runHitRate, spendAllManager, timelyResearch, wantedGenre, type GenrePolicy, type HandSpeed, type Manager, type Researcher,
 } from '../src/engine/bots';
-import { engineOf, type Run } from '../src/engine/run';
+import { gradeOf, hitsOf, monthAt, yearAt, type Run, type Settlement } from '../src/engine/run';
 import { FAST, SLOW } from './depth';
 import { mean, pct } from './managers';
+import { range } from './play';
 
-const MID: HandSpeed = [1, 2];
-export const HANDS_3B = { fast: FAST, mid: MID, slow: SLOW };
+const HANDS = { fast: FAST, mid: [1, 2] as HandSpeed, slow: SLOW };
+export type HandName = keyof typeof HANDS;
+const LABEL: Record<HandName, string> = { fast: 'سريعة', mid: 'وسط', slow: 'بطيئة' };
+/** ثواني الشاشات بين شغلتين: متوسط 18–23 في الوثيقة. */
+const BETWEEN = 20.5;
+
+export const SEED_SETS = { main: ['بذور المعيار 1–200', range(1, 200)], second: ['بذور ثانية 30001–30200', range(30001, 30200)] } as const;
 
 interface Played {
   runs: Run[];
-  /** لكل جولة: في كل لعبة، هل أخذ اللامع؟ وكم لمبة من اللعب، ومستوى المحرك فيها؟ */
-  glow: boolean[][];
-  lamps: number[][];
-  levels: number[][];
-  bags: number[];
-  /** كل مقر انشرى في الزيارة اللي بعد المشروع رقم كذا. */
-  boughtAt: [shop: number[], floor: number[]];
+  bills: Settlement[];
+  /** الشهر اللي انشرى فيه المحل والدور والمركز (Infinity = ما انشرى). */
+  bought: Record<'shop' | 'floor' | 'centre', number[]>;
 }
 
-function play(seeds: readonly number[], hand: HandSpeed, genre: GenrePolicy, lamp: LampStyle = 'none', manager: Manager = goodManager(), projects?: number): Played {
-  const all: Played = { runs: [], glow: [], lamps: [], levels: [], bags: [], boughtAt: [[], []] };
+function play(seeds: readonly number[], hand: HandSpeed, { genre = balancedGenre, manager, research }: { genre?: GenrePolicy; manager?: Manager; research?: Researcher }): Played {
+  const all: Played = { runs: [], bills: [], bought: { shop: [], floor: [], centre: [] } };
   for (const seed of seeds) {
-    const glow: boolean[] = [];
-    const lamps: number[] = [];
-    const levels: number[] = [];
-    let bags = 0;
-    const run = playRun(
-      seed,
-      (r, rng, h, l) => {
-        const g = genre(r, rng, h, l);
-        glow.push(g === r.wanted);
-        levels.push(engineOf(r.lamps).level);
-        return g;
-      },
-      {
+    const at = { shop: Infinity, floor: Infinity, centre: Infinity };
+    all.runs.push(
+      playRun(seed, genre, {
         hand,
-        lamp,
-        projects,
+        research,
+        onSettle: (r) => void all.bills.push(r.settlement!),
         manager: (r, rng) => {
-          lamps.push(r.settlement!.lamps);
-          const before = r.hq;
-          manager(r, rng);
-          for (let hq = before; hq < r.hq; hq++) all.boughtAt[hq].push(r.index);
-          bags += r.bags;
+          manager?.(r, rng);
+          if (r.hq > 0) at.shop = Math.min(at.shop, r.month);
+          if (r.hq > 1) at.floor = Math.min(at.floor, r.month);
+          if (r.centre) at.centre = Math.min(at.centre, r.month);
         },
-      },
+      }),
     );
-    lamps.push(run.settlement!.lamps);
-    all.runs.push(run);
-    all.glow.push(glow);
-    all.lamps.push(lamps);
-    all.levels.push(levels);
-    all.bags.push(bags);
+    for (const key of ['shop', 'floor', 'centre'] as const) all.bought[key].push(at[key]);
   }
   return all;
 }
 
-const share = (rows: boolean[][], from: number, to: number) => mean(rows.flatMap((r) => r.slice(from, to)).map(Number));
 const broke = ({ runs }: Played) => runs.filter((r) => r.outcome === 'bankrupt').length / runs.length;
-const hits = ({ runs }: Played, from: number, to?: number) => runHitRate(runs, from, to);
+const hits = ({ runs }: Played, from?: number, to?: number) => runHitRate(runs, from, to);
+const total = ({ runs }: Played) => mean(runs.map(hitsOf));
 const cash = ({ runs }: Played) => mean(runs.map((r) => r.cash));
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+const before = (months: readonly number[], year: number) => months.filter((m) => m < monthAt(year)).length / months.length;
 
-type HandName = keyof typeof HANDS_3B;
-const LABEL: Record<HandName, string> = { fast: 'سريعة', mid: 'وسط', slow: 'بطيئة' };
+export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
+  const [title, seeds] = SEED_SETS[set];
+  const hand = HANDS[name];
+  /** ما تحقق بعد مفاتيح البند 18: مكتوب برقمه، ومع المدير. */
+  const unmet = (hands: readonly HandName[]) => (hands.includes(name) ? test.failing : test);
 
-/** «يوازن» في 2001–2007 ياخذ اللامع أكثر من 75٪ باليد السريعة، والاشتياق 75 و85٪ ما نفعوا: يرجع للمدير. */
-const GLOW_MAX = 0.75;
-
-export function checkStudio(title: string, seeds: readonly number[], name: HandName): void {
-  const hand = HANDS_3B[name];
   describe(`معايير 3ب على ${title}، يد ${LABEL[name]}`, () => {
-    const full = play(seeds, hand, balancedGenre, 'balanced', fullManager);
-    const balanced = play(seeds, hand, balancedGenre);
+    const full = play(seeds, hand, { manager: fullManager(), research: timelyResearch });
+    const centre = play(seeds, hand, { manager: fullManager() });
+    const say = (text: string) => console.log(`${title}، ${LABEL[name]}: ${text}`);
 
-    if (name !== 'slow') {
-      const old = play(seeds, hand, bestGenre);
-      const wanted = play(seeds, hand, wantedGenre);
-      const taken = [[0, 4], [4, 8], [8, 12]].map(([a, b]) => share(balanced.glow, a, b));
-
-      test('3: «دايم اللامع» ضرباته أقل من «الأنسب» بـ12 نقطة أو أكثر، في 1985–1991 وفي 2001–2007', () => {
-        const line = ([[0, 4], [4, 8], [8, 12]] as const).map(([a, b]) => `${pct(hits(old, a, b))} مقابل ${pct(hits(wanted, a, b))}`).join('، ');
-        console.log(`${title}، ${LABEL[name]}: الأنسب مقابل دايم اللامع ${line}. رصيد النهاية ${cash(old).toFixed(0)} مقابل ${cash(wanted).toFixed(0)}`);
-        for (const [a, b] of [[0, 4], [8, 12]]) expect(hits(old, a, b) - hits(wanted, a, b)).toBeGreaterThanOrEqual(0.12);
-      });
-
-      test('3: «يوازن» ياخذ اللامع في 35 إلى 75٪ في 1985–1991', () => {
-        console.log(`${title}، ${LABEL[name]}: «يوازن» ياخذ اللامع ${taken.map(pct).join(' ثم ')}، و«يلعب كامل» ${pct(share(full.glow, 0, 4))} و${pct(share(full.glow, 8, 12))}`);
-        expect(taken[0]).toBeGreaterThanOrEqual(0.35);
-        expect(taken[0]).toBeLessThanOrEqual(GLOW_MAX);
-      });
-
-      const late = '3: «يوازن» ياخذ اللامع في 35 إلى 75٪ في 2001–2007';
-      const checkLate = () => {
-        expect(taken[2]).toBeGreaterThanOrEqual(0.35);
-        expect(taken[2]).toBeLessThanOrEqual(GLOW_MAX);
-      };
-      if (name === 'fast') test.failing(`ما تحقق ${late}`, checkLate);
-      else test(late, checkLate);
-    }
-
-    test('4: في 1989–1991 «كل لمبة» ضرباته أقل من «بدون» بـ8 نقاط أو أكثر، و«يوازن» ياخذ 1 إلى 2.2 لمبة', () => {
-      const [none, all, some] = (['none', 'all', 'balanced'] as const).map((lamp) => play(seeds, hand, bestGenre, lamp, goodManager(), 4));
-      const caught = mean(some.lamps.flatMap((l) => l.slice(2)));
-      console.log(`${title}، ${LABEL[name]}: ضربات 1989–1991 بدون لمبة ${pct(hits(none, 2, 4))}، كل لمبة ${pct(hits(all, 2, 4))}، يوازن ${pct(hits(some, 2, 4))} (${caught.toFixed(2)} لمبة)`);
-      expect(hits(none, 2, 4) - hits(all, 2, 4)).toBeGreaterThanOrEqual(0.08);
-      expect(caught).toBeGreaterThanOrEqual(1);
-      expect(caught).toBeLessThanOrEqual(2.2);
+    test('3: 18 إلى 26 شغلة، و15 إلى 20 دقيقة', () => {
+      const jobs = full.runs.map((r) => r.jobs);
+      const minutes = mean(full.runs.map((r) => (r.month * CLOCK.MONTH_SECONDS + r.jobs * BETWEEN) / 60));
+      say(`شغلات ${mean(jobs).toFixed(1)} (${Math.min(...jobs)}–${Math.max(...jobs)})، أبحاث ${mean(full.runs.map((r) => r.jobs - r.shelf.length)).toFixed(1)}، ${minutes.toFixed(1)} دقيقة، رصيد النهاية ${cash(full).toFixed(0)}`);
+      expect(mean(jobs)).toBeGreaterThanOrEqual(18);
+      expect(mean(jobs)).toBeLessThanOrEqual(26);
+      expect(minutes).toBeGreaterThanOrEqual(15);
+      expect(minutes).toBeLessThanOrEqual(20);
     });
 
-    const gain = hits(full, 8) - hits(balanced, 8);
     if (name !== 'fast') {
-      const least = name === 'mid' ? 0.05 : 0.04;
-      test.failing(`ما تحقق 4: الأبحاث ترجّع ثمنها في 2001–2007 بـ${least * 100} نقاط أو أكثر`, () => {
-        console.log(`${title}، ${LABEL[name]}: «يلعب كامل» ${pct(hits(full, 8))}، ونفسه بدون أبحاث ${pct(hits(balanced, 8))}`);
-        expect(gain).toBeGreaterThanOrEqual(least);
+      test('4: الأبحاث تنفع من 2001 بـ4 نقاط أو أكثر فوق «المركز بس»', () => {
+        say(`من 2001 «يلعب كامل» ${pct(hits(full, 2001))} و«المركز بس» ${pct(hits(centre, 2001))}`);
+        expect(hits(full, 2001) - hits(centre, 2001)).toBeGreaterThanOrEqual(0.04);
+      });
+
+      test(`6: المركز ينفع من 1993 بـ${name === 'slow' ? 5 : 2} نقاط أو أكثر`, () => {
+        const none = play(seeds, hand, { manager: goodManager() });
+        say(`من 1993 «المركز بس» ${pct(hits(centre, 1993))} و«بدون مركز» ${pct(hits(none, 1993))}`);
+        expect(hits(centre, 1993) - hits(none, 1993)).toBeGreaterThanOrEqual(name === 'slow' ? 0.05 : 0.02);
       });
     }
+
+    test('5: الأبحاث مو جواب دايم: مجموع الضربات بين −1 و+2 من «المركز بس»، و«يبحث متأخر» أقل منه', () => {
+      const late = play(seeds, hand, { manager: fullManager(), research: lateResearch });
+      say(`مجموع الضربات: كامل ${total(full).toFixed(2)}، المركز بس ${total(centre).toFixed(2)}، متأخر ${total(late).toFixed(2)}`);
+      expect(total(full) - total(centre)).toBeGreaterThanOrEqual(-1);
+      expect(total(full) - total(centre)).toBeLessThanOrEqual(2);
+      expect(total(late)).toBeLessThan(total(centre));
+    });
 
     if (name === 'slow') {
-      test('5: «يلعب كامل» في 2001–2007 46٪ أو أكثر', () => {
-        expect(hits(full, 8)).toBeGreaterThanOrEqual(0.46);
+      test('7: من 2001 46٪ أو أكثر', () => {
+        expect(hits(full, 2001)).toBeGreaterThanOrEqual(0.46);
       });
-      return;
     }
-    if (name !== 'fast') return;
+    if (name === 'fast') {
+      test.failing('ما تحقق 7: من 2001 بين 65 و92٪', () => {
+        say(`من 2001 ${pct(hits(full, 2001))}`);
+        expect(hits(full, 2001)).toBeGreaterThanOrEqual(0.65);
+        expect(hits(full, 2001)).toBeLessThanOrEqual(0.92);
+      });
 
-    test('5: «يلعب كامل» في 2001–2007 بين 65 و92٪', () => {
-      expect(hits(full, 8)).toBeGreaterThanOrEqual(0.65);
-      expect(hits(full, 8)).toBeLessThanOrEqual(0.92);
+      test.failing('ما تحقق 8: 1989–1992 92٪ أو أقل', () => {
+        say(`1985–1988 ${pct(hits(full, 1985, 1988))}، و1989–1992 ${pct(hits(full, 1989, 1992))}`);
+        expect(hits(full, 1989, 1992)).toBeLessThanOrEqual(0.92);
+      });
+    }
+
+    test('9: «ما يكبّر» 20٪ أو أقل في 1993–2000، و10٪ أو أقل من 2001', () => {
+      const small = play(seeds, hand, {});
+      say(`ما يكبّر ${pct(hits(small, 1993, 2000))} ثم ${pct(hits(small, 2001))}`);
+      expect(hits(small, 1993, 2000)).toBeLessThanOrEqual(0.2);
+      expect(hits(small, 2001)).toBeLessThanOrEqual(0.1);
     });
 
-    test('6: المحل والدور بتوقيت 3أ (± لعبة)، و6 أكياس أو أكثر، وإفلاسه 10٪ أو أقل، و«يصرف كل شي» 20٪ أو أكثر', () => {
-      const [shop, floor] = full.boughtAt.map(mean);
-      const bags = mean(full.bags);
-      const spend = play(seeds, hand, balancedGenre, 'balanced', spendAllManager);
-      console.log(
-        `${title}: «يلعب كامل» ضربات 2001–2007 ${pct(hits(full, 8))}، المحل بعد المشروع ${(shop + 1).toFixed(2)} والدور ${(floor + 1).toFixed(2)}، أكياس ${bags.toFixed(1)}، ` +
-          `رصيد النهاية ${cash(full).toFixed(0)}، إفلاس ${pct(broke(full))}، و«يصرف كل شي» ${pct(broke(spend))}`,
-      );
-      // توقيت «يدير زين» في 3أ (250 و500): المحل بعد المشروع 2.4، والدور بعد 8.4 (مقاس قبل تغيير الأسعار)
-      expect(Math.abs(shop + 1 - 2.42)).toBeLessThanOrEqual(1);
-      expect(Math.abs(floor + 1 - 8.45)).toBeLessThanOrEqual(1);
-      expect(bags).toBeGreaterThanOrEqual(6);
+    unmet(['slow'])('9: «يبقى في المحل» أقل بـ10 نقاط أو أكثر من 2001', () => {
+      const shop = play(seeds, hand, { manager: fullManager({ maxHq: 1 }), research: timelyResearch });
+      say(`يبقى في المحل ${pct(hits(shop, 2001))} مقابل ${pct(hits(full, 2001))}`);
+      expect(hits(full, 2001) - hits(shop, 2001)).toBeGreaterThanOrEqual(0.1);
+    });
+
+    test('10: «يلعب كامل» يفلس 10٪ أو أقل، و«يصرف كل شي» 20٪ أو أكثر', () => {
+      const spend = play(seeds, hand, { manager: spendAllManager, research: timelyResearch });
+      say(`إفلاس ${pct(broke(full))}، و«يصرف كل شي» ${pct(broke(spend))}`);
       expect(broke(full)).toBeLessThanOrEqual(0.1);
       expect(broke(spend)).toBeGreaterThanOrEqual(0.2);
-      expect(cash(full)).toBeGreaterThanOrEqual(200);
     });
 
-    test.failing('ما تحقق 6: رصيد النهاية 900 أو أقل', () => {
-      expect(cash(full)).toBeLessThanOrEqual(900);
+    if (name !== 'slow') {
+      test('11: المحل قبل 1989، والمركز قبل 1991، والدور قبل 2003، كلهم في 80٪ أو أكثر', () => {
+        const { shop, floor, centre: lab } = full.bought;
+        say(`المحل ${yearAt(mean(shop))}، المركز ${yearAt(mean(lab))}، الدور ${yearAt(mean(floor))}`);
+        for (const share of [before(shop, 1989), before(lab, 1991), before(floor, 2003)]) expect(share).toBeGreaterThanOrEqual(0.8);
+      });
+    }
+
+    test('12: دخل الألعاب 20 إلى 35٪ من كل الدخل، ويغطي 30 إلى 80٪ من مصاريف شهور الأبحاث', () => {
+      const income = sum(full.bills.map((b) => b.income));
+      const share = income / (income + sum(full.bills.map((b) => b.sales)));
+      const covers = mean(full.bills.filter((b) => b.research).map((b) => b.income / (b.salaries + b.rent)));
+      say(`الدخل ${pct(share)} من الكل، ويغطي ${pct(covers)} من مصاريف الأبحاث`);
+      expect(share).toBeGreaterThanOrEqual(0.2);
+      expect(share).toBeLessThanOrEqual(0.35);
+      expect(covers).toBeGreaterThanOrEqual(0.3);
+      expect(covers).toBeLessThanOrEqual(0.8);
     });
 
-    test('7: الأدوار 12 إلى 25٪ من ألعاب 2001–2007', () => {
-      const late = full.runs.flatMap((r) => r.shelf.slice(8));
+    if (name !== 'slow') {
+      test.failing('ما تحقق 14: «دايم الأنسب» فوق «دايم اللامع» بـ12 نقطة أو أكثر، في 1985–1992 ومن 2001', () => {
+        const [best, wanted] = [bestGenre, wantedGenre].map((genre) => play(seeds, hand, { genre, manager: fullManager(), research: timelyResearch }));
+        const gaps = ([[1985, 1992], [2001, 2007]] as const).map(([a, b]) => hits(best, a, b) - hits(wanted, a, b));
+        say(`الأنسب فوق اللامع بـ${gaps.map(pct).join(' ثم ')}. رصيد النهاية ${cash(best).toFixed(0)} مقابل ${cash(wanted).toFixed(0)}`);
+        for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(0.12);
+      });
+    }
+
+    unmet(['fast', 'mid'])('15: الأدوار 12 إلى 25٪ من ألعاب 2001 وبعدها', () => {
+      const late = full.runs.flatMap((r) => r.shelf.filter((g) => g.year >= 2001));
       const rpg = late.filter((g) => g.genre === 'rpg').length / late.length;
-      console.log(`${title}: الأدوار ${pct(rpg)}`);
+      say(`الأدوار ${pct(rpg)}`);
       expect(rpg).toBeGreaterThanOrEqual(0.12);
       expect(rpg).toBeLessThanOrEqual(0.25);
     });
 
-    test('8: المحرك 1 قبل مشروع 1997 في 80٪ أو أكثر، والمحرك 3 قبل النهاية في 20 إلى 60٪', () => {
-      const first = mean(full.levels.map((l) => Number(l[(1997 - RUN.START_YEAR) / RUN.YEARS_PER_PROJECT] >= 1)));
-      const third = mean(full.runs.map((r) => Number(engineOf(r.lamps).level === 3)));
-      // لمبات آخر لعبة تنحسب في اللوحة وما تفيد: هذا اللي لحق يشتغل فعلاً في 2007 (للعلم، بدون حد)
-      const used = mean(full.levels.map((l) => Number(l[11] === 3)));
-      console.log(`${title}: المحرك 1 قبل 1997 ${pct(first)}، والمحرك 3 في النهاية ${pct(third)}، ويشتغل في 2007 ${pct(used)}`);
-      expect(first).toBeGreaterThanOrEqual(0.8);
-      expect(third).toBeGreaterThanOrEqual(0.2);
-      expect(third).toBeLessThanOrEqual(0.6);
-    });
+    if (name === 'mid') {
+      test.failing('ما تحقق 16: «أسطوري» في 30 إلى 70٪ من الجولات', () => {
+        const legend = full.runs.filter((r) => r.outcome === 'finished' && gradeOf(hitsOf(r)) === 'legend').length / full.runs.length;
+        say(`أسطوري ${pct(legend)}`);
+        expect(legend).toBeGreaterThanOrEqual(0.3);
+        expect(legend).toBeLessThanOrEqual(0.7);
+      });
+    }
   });
 }

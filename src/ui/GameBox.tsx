@@ -1,7 +1,7 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import type { Task } from '../engine/project';
+import { deadlineOf, type Task } from '../engine/project';
 import type { Genre } from '../engine/run';
 import { feel } from './feel';
 import type { GameForm } from './GameCover';
@@ -191,11 +191,11 @@ function BoxBase({ done, total, size, genre, form, onSlotView, bump = 0 }: BoxPr
 
 export const Box = memo(BoxBase);
 
-/** حلقة الوقت: تنقص لين يخلص الوقت، وتنبض في آخره. */
+/** حلقة الوقت هي المهلة: قطعة لكل شهر، وكل ما انقلب التقويم راحت قطعة. وتنبض في آخره. */
 function TimeRing({ runner, size }: { runner: ProjectRunner; size: number }) {
   const left = useFrameValue(runner, (r) => {
     const p = r.project;
-    if (p.review) return 0;
+    if (p.over) return 0;
     return Math.max(0, 1 - (p.tick + r.alpha) / p.totalTicks);
   });
   const urgent = left > 0 && left < URGENT_FRACTION;
@@ -223,27 +223,19 @@ function TimeRing({ runner, size }: { runner: ProjectRunner; size: number }) {
   const stroke = Math.max(9, size * 0.055);
   return (
     <Animated.View style={{ transform: [{ scale: pulse }] }}>
-      <Ring size={size} stroke={urgent ? stroke + 3 : stroke} fraction={left} color={COLORS.ink} track={COLORS.track} />
+      <Ring size={size} stroke={urgent ? stroke + 3 : stroke} fraction={left} color={COLORS.ink} track={COLORS.track} cuts={deadlineOf(runner.project)} cutColor={COLORS.bg} />
     </Animated.View>
   );
 }
 
-interface Props extends BoxProps {
-  runner: ProjectRunner;
-  ringSize: number;
-  /** الشريط يبان لما يوصل الغلاف لمكانه. */
-  boxOpacity?: Animated.AnimatedInterpolation<number>;
-}
-
-export function GameBoxWithTime({ runner, ringSize, boxOpacity, ...box }: Props) {
+/** حلقة الوقت، ووسطها اللي ينبني: صندوق اللعبة، أو المحرك في الأبحاث. opacity = يبان لما يوصل الغلاف لمكانه. */
+export function TimeFrame({ runner, size, opacity, children }: { runner: ProjectRunner; size: number; opacity?: Animated.AnimatedInterpolation<number>; children: ReactNode }) {
   return (
-    <View style={{ width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
-        <TimeRing runner={runner} size={ringSize} />
+        <TimeRing runner={runner} size={size} />
       </View>
-      <Animated.View style={boxOpacity && { opacity: boxOpacity }}>
-        <Box {...box} />
-      </Animated.View>
+      <Animated.View style={opacity && { opacity }}>{children}</Animated.View>
     </View>
   );
 }

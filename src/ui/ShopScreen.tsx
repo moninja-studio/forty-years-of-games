@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Animated, Easing, I18nManager, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Animated, Easing, I18nManager, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { RESEARCH, RUN } from '../data/balance';
 import {
-  bagPrice, billOf, buyBag, checkBag, checkExpand, checkTrain, emptyDesks, engineOf, eraOf, expand, hire, hqOf, lastDeskWarning, nextHq, outlook, presentTeam, projectsLeft,
-  researchNews, researchOpen, salaryOf, train, yearOf,
+  billOf, buyCentre, checkCentre, checkExpand, checkResearch, checkTrain, emptyDesks, engineOf, eraAt, expand, hire, hqOf, isLastGame, lastDeskWarning, nextHq, outlook, presentTeam,
+  researchGap, salaryOf, train, yearAt,
   type Candidate, type Member, type Run, type TrainResult,
 } from '../engine/run';
 import { BIG_BUTTON_H, BigButton, ExpandButton } from './BigButton';
@@ -12,19 +12,19 @@ import { CandidateDoor, type CandidateDrag } from './Door';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
 import { rectAt } from './finger';
-import { LampIcon, ShopTop, Stars } from './icons';
+import { ShopTop, Stars } from './icons';
 import { EraBanner, MoveInSign, OpeningWalls } from './Moments';
 import { Avatar, Figure, figureHeight } from './People';
-import { Bag, BagRise, MachineArrives, ResearchHalf } from './Research';
+import { Bag, BagRise, CentreHalf, MachineArrives, MachineShade, ResearchHalf } from './Research';
 import { isGrave, RiskTag } from './Risk';
 import { Shelf, shelfLayout } from './Shelf';
 import { WantedIcon } from './Shine';
-import { Backdrop, BillTag, CashBox, ShopWindow, YearPage } from './ShopParts';
-import { HEAD_PEEK, inRows, shopLayout, stageLayout, WALL_GAP, type Rect } from './stage';
+import { Backdrop, BillTag, CalendarPage, CashBox, ShopWindow } from './ShopParts';
+import { calendarBox, HEAD_PEEK, inRows, shopLayout, stageLayout, WALL_GAP, type Rect } from './stage';
 import { TaskSquare } from './TaskTile';
-import { COLORS, FONTS, GENRE_NAME, HQ_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { COLORS, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
-import { awayHint, bagHint, earlyHq, engineNews, isFemale, lastDeskText, placeHint, salaryHint, trainHint } from './words';
+import { awayHint, earlyHq, isFemale, lastDeskText, monthsText, placeHint, salaryHint, trainHint } from './words';
 
 interface Props {
   run: Run;
@@ -35,10 +35,15 @@ interface Props {
   /** ما وظّف أحد لسه: يد متحركة تسحب مرشّح لمكتب فاضي، لين أول توظيف. */
   showHint: boolean;
   onFirstHire(): void;
-  /** تغيّرت الجولة (توظيف، دورة، توسعة): تنحفظ بنفس اللحظة. */
+  /** اليد المتحركة تسحب كيس المركز، مرة وحدة في الجولة. */
+  showBagHint: boolean;
+  onBagHint(): void;
+  /** تغيّرت الجولة (توظيف، دورة، توسعة، مركز): تنحفظ بنفس اللحظة. */
   onChange(): void;
   /** desksTop = وين حافة المكاتب الحين، ومنه تنزل لمكانها في الاختيار. */
   onNext(desksTop: number | null): void;
+  /** «ابدأ» أبحاث. */
+  onResearch(): void;
 }
 
 /** ليش ما انقبل في الدورة. */
@@ -50,10 +55,10 @@ const REFUSAL: Partial<Record<TrainResult, string>> = {
 const NOTICE_MS = 1800;
 /** بعد التوسعة يتغير نص الشاشة: الخبر يقعد أطول. */
 const EXPANDED_MS = 3600;
-/** و«المشروع الجاي» ما ينقبل لين توصل المكاتب: الشاشة تهتز، واللي يدق على «وسّع» كان يعدّي التوظيف. */
+/** و«لعبة جديدة» ما ينقبل لين توصل المكاتب: الشاشة تهتز، واللي يدق على «وسّع» كان يعدّي التوظيف. */
 const OPENING_HOLD_MS = 1200;
 const DROP_SLOP = 10;
-/** بين «المشروع الجاي» و«وسّع». */
+/** بين «لعبة جديدة» و«وسّع». */
 const BUTTON_GAP = 8;
 /** المتدرب يبدأ يرجع والغلاف لسه يطير: اللحظتين تتداخلون وما تطول. */
 const COME_BACK_DELAY = 420;
@@ -62,8 +67,7 @@ const BUBBLE_MS = 3200;
 const HINT_DELAY = 1300;
 const HINT_FIGURE = 34;
 const HINT_BAG = 40;
-/** خبر الأبحاث: يطلع بعد ما يرجع المتدرب لمكتبه (وبعد لافتة العصر، تغطي اللوحة)، ويقعد أطول من الرفض. */
-const NEWS_DELAY = 1500;
+/** «المركز لك!»: يقعد أطول من الرفض. */
 const NEWS_MS = 3400;
 /** مكان مسك الكيس ينزل عن الصندوق كذا: 36 + 12 = 48 على أصغر شاشة. ما تحته شي ينلمس. */
 const GRAB_BELOW = 12;
@@ -151,29 +155,31 @@ function DraggableDesk({ member, width, compact, circle, empty, bubble, graduate
 function CashGrab({ onGrab, onMove, onDrop }: { onGrab(view: HostInstance | null): void; onMove(dx: number, dy: number, x: number, y: number): void; onDrop(x: number, y: number, moved: boolean): void }) {
   const ref = useRef<HostInstance>(null);
   const pan = useFingerDrag({ onGrab: () => onGrab(ref.current), onMove, onDrop });
-  return <View ref={ref} testID="bag" accessibilityLabel="الرصيد: اسحب منه كيس لوحة الأبحاث" style={styles.cashGrab} {...pan} />;
+  return <View ref={ref} testID="bag" accessibilityLabel="الرصيد: اسحب منه كيس لمركز الأبحاث" style={styles.cashGrab} {...pan} />;
 }
 
-/** الدكّان (أو المحل) بين مشروعين: الرف، ولوحة التدريب، والباب، والمكاتب بموظفينك، والرصيد والسنة الجاية. */
-export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onChange, onNext }: Props) {
+/** الدكّان (أو المحل) بين شغلتين: التاريخ والرصيد والمصاريف، والرف، ولوحة الدورة والأبحاث، والباب، والمكاتب بموظفينك. */
+export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showBagHint, onBagHint, onChange, onNext, onResearch }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const L = shopLayout(W, screenH, pad, hqOf(run).desks, deskHeight, BIG_BUTTON_H);
   const { compact, peek } = L.grid;
   const padTop = deskPadTop(compact);
   const inner = W - 2 * pad;
-  const shelf = shelfLayout(inner, L.shelfMax, run.index);
+  const shelf = shelfLayout(inner, L.shelfMax, run.shelf, run.month);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const refresh = () => {
     onChange();
     redraw();
   };
   const graduates = run.settlement?.graduates ?? [];
-  const lastGame = projectsLeft(run) === 1;
+  const lastGame = isLastGame(run);
   const bigger = nextHq(run);
   const desks = Array.from({ length: hqOf(run).desks }, (_, desk) => run.team.find((m) => m.desk === desk) ?? null);
-  const eraNow = eraOf(run.index);
-  const eraNext = eraOf(run.index + 1);
+  const calendar = calendarBox(screenH);
+  /** عصر الشغلة اللي خلصت، وعصر اليوم: لو اختلفوا نزلت لافتة العصر الجديد. */
+  const eraNow = eraAt(run.month);
+  const eraBefore = run.settlement ? eraAt(run.month - run.settlement.months) : eraNow;
 
   const rootRef = useRef<HostInstance>(null);
   const boardRef = useRef<HostInstance>(null);
@@ -214,7 +220,9 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
     Animated.sequence([step(6), step(-5), step(3), step(-2), step(0)]).start();
   }, [quake]);
   /** كلام قصير على اللوحة: ليش ما انقبل، أو وش صار بعد التوسعة. */
-  const [notice, setNotice] = useState<{ text: string; ms: number; engine?: number } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; more?: string; ms: number; engine?: number } | null>(null);
+  /** لمست نص الأبحاث: اللوحة كلها له، «ابدأ» وثمنه. لمسة برا ترجّعها. */
+  const [labOpen, setLabOpen] = useState(false);
   const [spent, setSpent] = useState<{ id: number; amount: number } | null>(null);
 
   useEffect(() => {
@@ -304,6 +312,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
     grabbed.current = who;
     hover(null);
     setNotice(null);
+    setLabOpen(false);
     feel.pick();
     rootRef.current?.measureInWindow((x, y) => {
       root.current = { x, y };
@@ -409,7 +418,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
     },
   };
 
-  // ----- الكيس: من صندوق الرصيد للوحة الأبحاث = لمبة -----
+  // ----- الكيس: من صندوق الرصيد لمركز الأبحاث -----
   const bagDrag = {
     onGrab(view: HostInstance | null) {
       grab('bag');
@@ -424,47 +433,23 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
       if (grabbed.current !== 'bag') return;
       release();
       if (moved && onBoard(x, y)) {
-        const price = bagPrice(run);
-        const { level } = engineOf(run.lamps);
-        const res = buyBag(run);
+        const res = buyCentre(run);
         if (res === 'ok') {
           pan.setValue({ x: 0, y: 0 });
           setLift(null);
-          spend(price);
+          spend(RESEARCH.PRICE);
           popBoard();
-          setBagHinting(false);
-          const now = engineOf(run.lamps).level;
-          if (now > level) {
-            feel.research();
-            setNotice({ text: engineNews(now), ms: NEWS_MS, engine: now });
-          } else feel.bag();
+          feel.research();
+          setNotice({ text: 'مركز الأبحاث لك!', more: 'والمحرك معه', ms: NEWS_MS, engine: 1 });
           refresh();
           return;
         }
         feel.reject();
-        if (res === 'poor') setNotice({ text: `ناقصك ${price - run.cash}`, ms: NOTICE_MS });
+        if (res === 'poor') setNotice({ text: `ناقصك ${RESEARCH.PRICE - run.cash} ألف`, ms: NOTICE_MS });
       }
       goBack();
     },
   };
-
-  // ----- خبر الأبحاث مع فتحة الدكّان: المركز فتح، أو لمبات اللعبة وصّلت المحرك -----
-  useEffect(() => {
-    const news = researchNews(run);
-    if (news === null) return;
-    let timer = setTimeout(function tell() {
-      if (grabbed.current !== null) {
-        timer = setTimeout(tell, 400); // ما نغطي كلام اللي بيده
-        return;
-      }
-      feel.research();
-      popBoard();
-      setNotice(news === 'open' ? { text: 'فتحت مركز الأبحاث!', ms: NEWS_MS } : { text: engineNews(news), ms: NEWS_MS, engine: news });
-    }, eraNext === eraNow ? NEWS_DELAY : MOTION.eraDelay + MOTION.eraStay + 400);
-    return () => clearTimeout(timer);
-    // مرة وحدة أول ما ينفتح الدكّان
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // ----- التوسعة -----
   const onExpand = () => {
@@ -472,7 +457,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
     const can = checkExpand(run);
     if (can === 'poor' || can === 'early') {
       feel.reject();
-      const text = can === 'early' ? `${earlyHq(bigger).join(': ')}، بـ${bigger.price}` : `ناقصك ${bigger.price - run.cash} لل${HQ_NAME[run.hq + 1]}، وفيه ${bigger.desks} مكاتب`;
+      const text = can === 'early' ? `${earlyHq(bigger).join(': ')}، بـ${bigger.price} ألف` : `ناقصك ${bigger.price - run.cash} ألف لل${HQ_NAME[run.hq + 1]}، وفيه ${bigger.desks} مكاتب`;
       setNotice({ text, ms: NOTICE_MS });
       return;
     }
@@ -510,35 +495,42 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
   const warn = hiring && lastDeskWarning(run, hiring);
   /** الحساب بعد اللعبة الجاية، على اللي بيدك لو أفلته (توظيف أو دورة). الخطر يبان قبل القرار مو بعده. */
   const bagging = lift?.kind === 'bag';
-  const canBag = bagging && checkBag(run) === 'ok';
-  const research = researchOpen(run);
-  const engine = engineOf(run.lamps);
+  /** المركز معروض للبيع (من 1987)، أو عندك وباقي وقت لأبحاث. */
+  const centre = checkCentre(run);
+  const offered = centre === 'ok' || centre === 'poor';
+  const canBag = bagging && centre === 'ok';
+  const lab = checkResearch(run);
+  const research = offered || (run.centre && lab !== 'late');
+  const engine = engineOf(run);
+  /** أول زيارة بعد ما اشتراه وما بحث لسه: «ابدأ أبحاث» ينبض. */
+  const [hadCentre] = useState(run.centre);
+  const invite = hadCentre && run.lamps === 0 && lab === 'ok';
   /** اللوحة نصين (دورة وأبحاث) لما ما بيدك شي وما فيه خبر. إذا مسكت شي، كلها تصير له. */
-  const split = research && lift === null && notice === null;
+  const split = research && lift === null && notice === null && !labOpen;
   const ready = canTrain || canBag;
-  const look = outlook(run, hiring ? { bill: salaryOf(hiring) } : canTrain ? { cash: -RUN.TRAIN_COST } : canBag ? { cash: -bagPrice(run) } : {});
+  const look = outlook(run, hiring ? { bill: salaryOf(hiring) } : canTrain ? { cash: -RUN.TRAIN_COST } : canBag ? { cash: -RESEARCH.PRICE } : {});
   const holding = hiring !== null || ready;
   const grave = holding && isGrave(look);
   useEffect(() => {
     if (grave) feel.risk();
   }, [grave]);
   const afterExpand = bigger && outlook(run, { cash: -bigger.price, bill: bigger.rent });
-  /** خبر المحرك جملتين: الأولى عنوان، والثانية تحتها. */
-  const [newsTitle, newsMore] = notice?.engine ? notice.text.split(/(?<=!) /) : ['', ''];
+  const newsMore = notice?.more;
   const trainees = run.team.filter((m) => m.training);
   const seatFree = presentTeam(run).length > 1;
   const boardTitle = () => {
-    if (notice) return notice.engine ? newsTitle : notice.text;
+    if (notice) return notice.text;
     if (warn) return lastDeskText(warn);
     if (hiring) return personLabel(hiring);
-    if (bagging) return `${bagPrice(run)} = لمبة`;
+    // على الضيق السعر مكتوب على الكيس نفسه جنبها
+    if (bagging) return L.tight ? 'مركز الأبحاث' : `${RESEARCH.PRICE} ألف = مركز أبحاث`;
     if (trainees.length && !lift) return 'في الدورة';
     return L.tight ? 'اسحب موظف هنا' : 'اسحب موظف للدورة';
   };
   const boardHint = () => {
-    if (notice) return newsMore;
+    if (notice) return notice.more;
     if (hiring) return salaryHint(hiring.name, salaryOf(hiring));
-    if (bagging) return canBag ? bagHint(engine.need - engine.have) : `ناقصك ${bagPrice(run) - run.cash}`;
+    if (bagging) return canBag ? 'معه محرك يخلّص عنك مهمة' : `ناقصك ${RESEARCH.PRICE - run.cash} ألف`;
     return trainees.length && !lift ? awayHint(trainees.map((m) => m.name), lastGame) : trainHint(lastGame);
   };
 
@@ -562,10 +554,10 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
     return () => clearTimeout(timer);
   }, [canHint, run, run.hq, L.circle, padTop]);
 
-  // ----- أول كيس: الزيارة اللي بعد أول لعبة فيها لمبة، إذا الرصيد يغطي المصاريف وفوقها الكيس -----
-  const [bagHinting, setBagHinting] = useState(yearOf(run.index) === RESEARCH.OPENS && run.bags === 0);
+  // ----- المركز انعرض والرصيد مرتاح: يد تسحب الكيس عليه، زيارة وحدة -----
+  const [bagHinting] = useState(showBagHint);
   const [bagPath, setBagPath] = useState<{ from: Point; to: Point } | null>(null);
-  const canBagHint = bagHinting && split && !canHint && checkBag(run) === 'ok' && run.cash - bagPrice(run) >= billOf(run);
+  const canBagHint = bagHinting && split && !canHint && centre === 'ok' && run.cash - RESEARCH.PRICE >= RESEARCH.SPARE_MONTHS * billOf(run);
   useEffect(() => {
     setBagPath(null);
     if (!canBagHint) return;
@@ -573,6 +565,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
       rootRef.current?.measureInWindow((ox, oy) => {
         cashRef.current?.measureInWindow((x, y, w, h) => {
           boardRef.current?.measureInWindow((bx, by, bw, bh) => {
+            onBagHint();
             // نص الأبحاث على يسار اللوحة
             setBagPath({ from: { x: x + w / 2 - ox, y: y + h / 2 - oy }, to: { x: bx + bw / 4 - ox, y: by + bh / 2 - oy } });
           });
@@ -580,7 +573,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
       });
     }, HINT_DELAY);
     return () => clearTimeout(timer);
-  }, [canBagHint]);
+  }, [canBagHint, onBagHint]);
 
   // المقعد ينبض وأنت شايل الموظف: «هنا»
   useEffect(() => {
@@ -609,11 +602,19 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
   /** المقاعد فيها اللي في الدورة، أو المقعد الفاضي لما تمسك موظف ثاني. مو الاثنين مع بعض: الكلام يضيق وينقص. */
   const freeSeat = seatFree && (trainees.length === 0 || canTrain);
   const floor = Math.round(L.bottom + BIG_BUTTON_H + L.gap + L.allDesks - L.desk * 0.45);
-  const room = { year: yearOf(run.index + 1), floor, dado: Math.round(L.desk * 0.45 + peek + L.gap + L.board * 0.42) };
+  const room = { year: yearAt(run.month), floor, dado: Math.round(L.desk * 0.45 + peek + L.gap + L.board * 0.42) };
   const figureTop = (foot: number) => foot - figureHeight(L.circle);
 
   return (
-    <View ref={rootRef} style={styles.root} testID="shop">
+    <View
+      ref={rootRef}
+      style={styles.root}
+      testID="shop"
+      onStartShouldSetResponderCapture={({ nativeEvent: { pageX, pageY } }) => {
+        if (labOpen && board.current && rectAt([board.current], pageX, pageY, 0) === null) setLabOpen(false);
+        return false; // ما ناخذ اللمسة: تكمّل للي تحتها
+      }}
+    >
       <Backdrop {...room} hq={opening && !opened ? run.hq - 1 : run.hq} />
       {opening && !opened && (
         <OpeningWalls t={opening.walls}>
@@ -623,24 +624,24 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
       <ShopTop hq={run.hq} drop={opening?.sign} />
       <Animated.View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: L.top, paddingBottom: L.bottom, transform: [{ translateX: quake }] }]}>
         <View style={styles.header}>
-          <YearPage testID="shop-year" year={yearOf(run.index + 1)} from={yearOf(run.index)} height={L.header} label={`السنة الجاية ${yearOf(run.index + 1)}`} />
+          <CalendarPage month={run.month} width={calendar.w} height={calendar.h} />
           {/* الرصيد في النص مو على الطرف: زر الكتم معلّق فوق الزاوية اليسار، وكان ياخذ مسكة الكيس */}
           <View ref={cashRef}>
             <CashBox testID="shop-cash" value={run.cash} height={L.header} delta={spent} preview={ready ? look.cash : undefined} />
             {/* طرف كيس طالع من الصندوق: «من هنا ينسحب»، إذا الرصيد يكفي */}
-            {research && !bagging && checkBag(run) === 'ok' && (
+            {centre === 'ok' && !bagging && (
               <View style={styles.bagTip}>
                 <Bag size={22} />
               </View>
             )}
-            {research && engine.need > 0 && <CashGrab {...bagDrag} />}
+            {offered && <CashGrab {...bagDrag} />}
           </View>
           <BillTag look={look} preview={hiring !== null} height={L.header} />
         </View>
 
         <View style={styles.shelf}>
           <Shelf games={run.shelf} width={inner} layout={shelf} hq={run.hq} flyFrom={flyFrom} />
-          {eraNext !== eraNow && !opening && <EraBanner from={eraNow} era={eraNext} year={yearOf(run.index + 1)} width={inner} room={shelf.height} onLand={shakeAll} />}
+          {eraBefore !== eraNow && !opening && <EraBanner from={eraBefore} era={eraNow} year={yearAt(run.month)} width={inner} room={shelf.height} onLand={shakeAll} />}
           {opening && <MoveInSign hq={run.hq} before={opening.desks} after={desks.length} width={inner} room={shelf.height} onLand={shakeAll} />}
         </View>
 
@@ -648,7 +649,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
           <Animated.View
             ref={boardRef}
             testID="training"
-            accessibilityLabel={`لوحة التدريب: اسحب موظف هنا. السعر ${RUN.TRAIN_COST}. ${trainHint(lastGame)}`}
+            accessibilityLabel={`لوحة التدريب: اسحب موظف هنا. السعر ${RUN.TRAIN_COST} ألف. ${trainHint(lastGame)}`}
             style={[
               styles.board,
               L.tight && styles.boardTight,
@@ -679,11 +680,46 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
                   </Text>
                   {seatFree && trainees.length === 0 && (
                     <View testID="train-price" style={[styles.price, styles.priceOut]}>
-                      <Text style={[styles.priceText, L.tight && styles.priceTextTight]}>{RUN.TRAIN_COST}</Text>
+                      <Text style={[styles.priceText, L.tight && styles.priceTextTight]}>{RUN.TRAIN_COST} ألف</Text>
                     </View>
                   )}
                 </View>
-                <ResearchHalf level={engine.level} have={engine.have} need={engine.need} tight={L.tight} />
+                {offered ? (
+                  <CentreHalf price={RESEARCH.PRICE} tight={L.tight} />
+                ) : (
+                  <Pressable
+                    testID="open-lab"
+                    accessibilityRole="button"
+                    accessibilityLabel={engine.need ? `الأبحاث: ${engine.have} من ${engine.need}. اضغط تشوف ثمن مشروع أبحاث` : 'المحرك كامل'}
+                    disabled={engine.need === 0}
+                    style={styles.researchHalf}
+                    onPress={() => {
+                      feel.tap();
+                      measureBoard();
+                      setLabOpen(true);
+                    }}
+                  >
+                    <ResearchHalf level={engine.level} have={engine.have} need={engine.need} tight={L.tight} invite={invite} />
+                  </Pressable>
+                )}
+              </>
+            ) : labOpen ? (
+              <>
+                <View testID="lab-offer" style={styles.boardText}>
+                  <Text style={[styles.boardTitle, L.tight && styles.boardNewsSmall]}>{monthsText(RESEARCH.MONTHS)} بالكثير</Text>
+                  <Text testID="lab-cost" style={[styles.boardHint, L.tight && styles.boardHintSmall]}>
+                    {lab === 'poor' ? `ناقصك ${researchGap(run)} ألف لرواتبها` : `رواتبها ${billOf(run) * RESEARCH.MONTHS} ألف`}
+                  </Text>
+                </View>
+                {lab === 'ok' && (
+                  <Pressable testID="start-research" accessibilityRole="button" accessibilityLabel="ابدأ الأبحاث" onPress={onResearch}>
+                    {({ pressed }) => (
+                      <View style={[styles.start, pressed && styles.startPressed]}>
+                        <Text style={styles.startText}>ابدأ</Text>
+                      </View>
+                    )}
+                  </Pressable>
+                )}
               </>
             ) : (
               <>
@@ -703,10 +739,10 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
                 </View>
               )}
             </View>
-            {/* مكان الكيس: لمبة تنتظر، ولما توصل فوق اللوحة الكيس يقعد فيه بدل ما يغطي الكلام */}
+            {/* مكان الكيس: المحرك ينتظر، ولما توصل فوق اللوحة الكيس يقعد فيه بدل ما يغطي الكلام */}
             {bagging && (
               <Animated.View style={[styles.bagSpot, { width: bagSpot, height: bagSpot, borderRadius: bagSpot / 2, transform: [{ scale: seatPulse }] }, over === 'board' && styles.bagSpotOver]}>
-                {over === 'board' ? <Bag price={bagPrice(run)} size={bagSpot} short={!canBag} /> : <LampIcon size={bagSpot * 0.66} on={canBag} />}
+                {over === 'board' ? <Bag price={RESEARCH.PRICE} size={bagSpot} short={!canBag} /> : <MachineShade level={1} size={bagSpot * 0.56} color={canBag ? COLORS.glow : SHOP.steel} hole={COLORS.ink} />}
               </Animated.View>
             )}
             {notice?.engine && <MachineArrives level={notice.engine} size={L.tight ? 34 : 46} />}
@@ -731,8 +767,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
               )}
             </View>
             {showSeats && freeSeat && (
-              <View testID="train-price" style={styles.price}>
-                <Text style={styles.priceText}>{RUN.TRAIN_COST}</Text>
+              <View testID="train-price" style={[styles.price, L.tight && styles.priceLow]}>
+                <Text style={[styles.priceText, L.tight && styles.priceTextTight]}>{RUN.TRAIN_COST} ألف</Text>
               </View>
             )}
               </>
@@ -750,7 +786,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
               }}
             />
           ) : (
-            <ShopWindow width={inner - WALL_GAP - L.boardW} height={L.board} day={run.index} hq={run.hq} />
+            <ShopWindow width={inner - WALL_GAP - L.boardW} height={L.board} day={run.jobs} hq={run.hq} />
           )}
         </View>
 
@@ -807,7 +843,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
         <View key={run.hq} style={[styles.next, bigger && styles.nextRow]}>
           <BigButton
             testID="next-project"
-            label={lastGame ? 'المشروع الأخير' : 'المشروع الجاي'}
+            label={lastGame ? 'آخر لعبة' : 'لعبة جديدة'}
             onPress={next}
             width={bigger ? inner - BUTTON_GAP - expandW : undefined}
             look={look}
@@ -860,11 +896,11 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, onCha
         {hint && canHint && (
           <DragHint from={hint.from} to={hint.to} w={HINT_FIGURE} h={figureHeight(HINT_FIGURE)} ghost={<Figure name={hint.who.name} skill={hint.who.skill} size={HINT_FIGURE} />} />
         )}
-        {bagPath && canBagHint && <DragHint from={bagPath.from} to={bagPath.to} w={HINT_BAG} h={HINT_BAG} ghost={<Bag price={bagPrice(run)} size={HINT_BAG} />} />}
+        {bagPath && canBagHint && <DragHint from={bagPath.from} to={bagPath.to} w={HINT_BAG} h={HINT_BAG} ghost={<Bag price={RESEARCH.PRICE} size={HINT_BAG} />} />}
         {lift?.kind === 'bag' && (
           <Animated.View testID="held-bag" style={{ position: 'absolute', left: lift.x - BAG / 2, top: lift.foot - BAG / 2, transform: pan.getTranslateTransform() }}>
             <View style={over === 'board' && styles.faded}>
-              <BagRise price={bagPrice(run)} size={BAG} short={!canBag} />
+              <BagRise price={RESEARCH.PRICE} size={BAG} short={!canBag} />
             </View>
           </Animated.View>
         )}
@@ -906,6 +942,10 @@ const styles = StyleSheet.create({
   // نصين: كل نص لوحة لحاله، والمكان نفسه
   boardSplit: { paddingHorizontal: 0, gap: HALF_GAP, alignItems: 'stretch', borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none' },
   trainHalf: { width: '40%', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.ink, boxShadow: hardShadow(4, SHOP.shade) },
+  researchHalf: { flex: 1 },
+  start: { minWidth: 58, minHeight: MIN_TOUCH, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: LINE, borderColor: COLORS.card, backgroundColor: COLORS.brand },
+  startPressed: { transform: [{ translateY: 2 }] },
+  startText: { fontFamily: FONTS.display, fontSize: 21, lineHeight: 30, color: COLORS.onBrand },
   halfText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.card },
   halfTextTight: { fontSize: 13, lineHeight: 17 },
   bagTip: { position: 'absolute', left: 7, bottom: -11, pointerEvents: 'none', transform: [{ rotate: '-8deg' }] },
@@ -925,13 +965,13 @@ const styles = StyleSheet.create({
   boardWarn: { fontSize: 17.5, lineHeight: 23, paddingBottom: 3, marginBottom: -3 },
   boardWarnSmall: { fontSize: 15.5, lineHeight: 18 },
   gone: { display: 'none' },
-  boardTitleSmall: { fontSize: 16, lineHeight: 21 },
+  boardTitleSmall: { fontSize: 15, lineHeight: 19 },
   // سطر واحد: المحرك جنبها ياخذ مكان
   boardNews: { fontSize: 16, lineHeight: 23 },
   boardNewsSmall: { fontSize: 15, lineHeight: 20 },
   // أبيض: اللوحة تصير خضراء وقت السحب، والجص فوق الأخضر أقل من 4.5:1
   boardHint: { fontFamily: FONTS.text, fontSize: 12.5, lineHeight: 17, color: COLORS.card },
-  boardHintSmall: { fontSize: 12, lineHeight: 15 },
+  boardHintSmall: { fontSize: 11.5, lineHeight: 14 },
   seats: { flexDirection: 'row', alignItems: 'center' },
   seat: { alignItems: 'center', justifyContent: 'center', borderWidth: LINE, borderStyle: 'dashed', borderColor: COLORS.card, backgroundColor: 'rgba(255, 255, 255, 0.12)' },
   seatOver: { backgroundColor: 'rgba(255, 255, 255, 0.4)' },
@@ -950,6 +990,8 @@ const styles = StyleSheet.create({
   },
   // النصين: السعر على الطرف البعيد عن الأبحاث، فما يغطي كلامها
   priceOut: { left: 'auto', right: -6, minWidth: 0, transform: [{ rotate: '7deg' }] },
+  // الضيق: تحت الدائرة، فما يغطي العنوان
+  priceLow: { top: 'auto', bottom: -13, left: -7, minWidth: 0, paddingHorizontal: 5 },
   priceText: { fontFamily: FONTS.display, fontSize: 18, lineHeight: 25, color: COLORS.ink },
   priceTextTight: { fontSize: 15, lineHeight: 20 },
   hidden: { display: 'none' },

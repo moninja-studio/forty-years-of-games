@@ -192,9 +192,10 @@ describe('2001', () => {
     expect(r.take()).toEqual([`match-${TUNE[0] + 1}`]);
   });
 
-  it('كل عصر له سطر، والسلم مع نوتات العد فوقه يكفي أطول جولة', () => {
+  it('كل عصر له سطر، والسلم فوقه نوتات العد', () => {
     expect(Object.keys(ERA_SOUND).sort()).toEqual(ERAS.map((e) => e.id).sort());
-    expect(SCALE_STEPS + SOUNDS.tally.files.length).toBeGreaterThanOrEqual(ERAS.reduce((n, e) => n + e.projects, 0));
+    // كان يكفي 12 لعبة بنوتة لكل ضربة. الجولة صارت حول 25، فالضربات تتوزع على النوتات (feel.tally)
+    expect(SCALE_STEPS + SOUNDS.tally.files.length).toBe(12);
     expect([1, 4].map((n) => createPicker().next('tally', n))).toEqual(['tally-1', 'tally-4']);
   });
 

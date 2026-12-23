@@ -1,5 +1,5 @@
 /**
- * فحص تسريب الذاكرة على نسخة الويب: يلعب جولات كاملة ورا بعض بدون إعادة تحميل، ويقيس بعد كل مشروع.
+ * فحص تسريب الذاكرة على نسخة الويب: يلعب جولات كاملة ورا بعض بدون إعادة تحميل، ويقيس بعد كل شغلة (لعبة أو أبحاث).
  *   npm run web:build && npm run web:serve
  *   node scripts/leak.mjs http://localhost:8080/ [عدد الجولات = 3]
  * يحتاج Playwright مركّب على الجهاز (مو من حزم المشروع). يطلع بخطأ (1) إذا فيه تسريب.
@@ -61,8 +61,8 @@ const tap = async (selector) => {
   await touch('touchEnd');
 };
 const id = (name) => `[data-testid="${name}"]`;
-/** يوصل لحالة الجولة من داخل React: رصيد يكفي، وsoon يقدّم الوقت (عشان الفحص ما يطول): 'lamp' لأول لمبة، و'end' لقرب النهاية. */
-const boost = (soon) =>
+/** يوصل لحالة الجولة من داخل React: رصيد يكفي، وsoon يقدّم الوقت لقرب نهاية الشغلة (عشان الفحص ما يطول). */
+const boost = (soon = false) =>
   ev((near) => {
     const el = document.querySelector('[data-testid="choose"],[data-testid="shop"],[data-testid="review"],[data-testid^="desk-"]');
     let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber$'))];
@@ -71,13 +71,24 @@ const boost = (soon) =>
         const r = h.memoizedState;
         if (!r || typeof r !== 'object' || !('rngState' in r && 'covers' in r)) continue;
         r.cash = 3000;
-        const p = r.current?.project;
-        if (near === 'lamp' && p.lamps.at.length) p.tick = p.lamps.at[0] + 1;
-        if (near === 'end') p.tick = p.totalTicks - 30;
+        const p = r.lab ?? r.current?.project;
+        if (near) p.tick = p.totalTicks - 30;
         return;
       }
     throw new Error('ما لقينا حالة الجولة');
   }, soon);
+
+/** سحبات على الموظفين والمحرك، ثم يقدّم الوقت. */
+async function work() {
+  await sleep(1000);
+  for (let k = 0; k < 4; k++) {
+    await drag(await spot(id(`task-${k}`)), await spot(id(`desk-${k % 3}`))); // آخر وحدة على موظف مشغول: ترجع مكانها
+    await sleep(150);
+  }
+  if (await has('engine')) await drag(await spot(id('task-5')), await spot(id('engine')));
+  await sleep(300);
+  await boost(true);
+}
 
 async function measure(at) {
   for (let i = 0; i < 4; i++) {
@@ -107,17 +118,7 @@ for (let r = 1; r <= rounds; r++) {
     await sleep(700);
     await tap('[data-testid^="cover-"]:not([aria-disabled="true"])');
     await wait('task-0');
-    await sleep(1000);
-    for (let k = 0; k < 4; k++) {
-      await drag(await spot(id(`task-${k}`)), await spot(id(`desk-${k % 3}`))); // آخر وحدة على موظف مشغول: ترجع مكانها
-      await sleep(150);
-    }
-    await drag(await spot(id('task-5')), await spot(id('engine')));
-    await boost('lamp');
-    await sleep(400);
-    await drag(await spot(id('lamp')), await spot(id('desk-2')));
-    await sleep(300);
-    await boost('end');
+    await work();
     await wait('review');
     await sleep(300);
     for (const c of [0, 1, 2]) {
@@ -135,14 +136,31 @@ for (let r = 1; r <= rounds; r++) {
       await sleep(1800);
     }
     if (await has('candidate-0')) await drag(await spot(id('candidate-0')), await spot('[data-testid^="empty-desk-"]'));
-    else await drag(await spot(id('shop-desk-1')), await spot(id('training')));
+    else if (i % 3 !== 0) await drag(await spot(id('shop-desk-1')), await spot(id('training')));
     await sleep(400);
-    await drag(await spot(id('bag')), await spot(id('training')));
-    await sleep(800);
+    if (await has('bag')) {
+      await drag(await spot(id('bag')), await spot(id('training')));
+      await sleep(3200);
+    }
+    if (i % 3 === 0 && (await has('open-lab'))) {
+      await tap(id('open-lab'));
+      await wait('start-research');
+      await sleep(400);
+      await tap(id('start-research'));
+      await wait('task-0');
+      await work();
+      await wait('lab');
+      await wait('next');
+      await sleep(900);
+      await tap(id('next'));
+      await wait('shop');
+      await sleep(1500);
+      all.push(await measure(`جولة ${r}، أبحاث بعد لعبة ${i}`));
+    }
     await tap(id('next-project'));
     await wait('choose');
     await sleep(800);
-    all.push(await measure(`جولة ${r}، بعد مشروع ${i}`));
+    all.push(await measure(`جولة ${r}، بعد لعبة ${i}`));
   }
   await sleep(3000);
   await tap(id('new-run'));

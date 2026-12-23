@@ -2,17 +2,20 @@
 import { AUDIENCE, ERAS, STUDIO } from '../src/data/balance';
 import { fullManager, makeByHand, playRun, randomGenre } from '../src/engine/bots';
 import { wantedSales } from '../src/engine/project';
-import { chooseGenre, createRun, drawWanted, emptyDesks, expand, hire, longedGenres, nextProject, openGenres, settle, train, type Genre, type Run } from '../src/engine/run';
+import {
+  chooseGenre, createRun, drawWanted, emptyDesks, eraAt, expand, hire, longedGenres, nextGame, openGenres, settle, settleResearch, startResearch, train, type Genre, type Run,
+} from '../src/engine/run';
+import { openOf, shelfGame, work } from './play';
 
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-const openOf = (run: Run): Genre[] => run.covers.filter((c) => !c.locked).map((c) => c.genre);
+const [PIXEL, MUSIC, DEPTH] = ERAS;
 
 /** يلعب ويمر على كل اختيار قبل ما ينلعب. */
 function eachChoice(seed: number, look: (run: Run) => void): Run {
   return playRun(seed, (run, rng, hand) => {
     look(run);
     return randomGenre(run, rng, hand);
-  }, { manager: fullManager });
+  }, { manager: fullManager() });
 }
 
 describe('من يلمع', () => {
@@ -22,13 +25,13 @@ describe('من يلمع', () => {
       eachChoice(seed, (run) => {
         games++;
         expect(openOf(run)).toContain(run.wanted);
-        expect(openOf(run)).toEqual(openGenres(run.shelf));
+        expect(openOf(run)).toEqual(openGenres(run.shelf, eraAt(run.month)));
       });
     }
     expect(games).toBeGreaterThan(3000);
   });
 
-  test('ينسحب وقت الحساب: اللي على زر «المشروع الجاي» هو اللي يلمع في الاختيار، وفي النهاية ما فيه', () => {
+  test('ينسحب وقت الحساب: اللي على زر «لعبة جديدة» هو اللي يلمع في الاختيار، وفي النهاية ما فيه', () => {
     for (const seed of seeds(20)) {
       const run = createRun(seed);
       for (;;) {
@@ -36,12 +39,36 @@ describe('من يلمع', () => {
         settle(run);
         if (run.outcome) break;
         const told = run.wanted;
-        fullManager(run, { rngState: 1 });
-        nextProject(run);
+        fullManager()(run, { rngState: 1 });
+        nextGame(run);
         expect([run.wanted, openOf(run).includes(told!)]).toEqual([told, true]);
       }
       expect(run.wanted).toBeNull();
     }
+  });
+
+  test('مشروع الأبحاث ما يبدّل اللامع ولا الأغلفة ما دام العصر نفسه: ما أحد يبحث عشان يغيّر حظه', () => {
+    let same = 0;
+    for (const seed of seeds(40)) {
+      playRun(seed, randomGenre, {
+        manager: (run, rng) => {
+          fullManager()(run, rng);
+          run.cash += 500;
+          const lab: Run = JSON.parse(JSON.stringify(run));
+          if (startResearch(lab) !== 'ok') return;
+          work(lab.lab!);
+          settleResearch(lab);
+          if (eraAt(lab.month) !== eraAt(run.month)) return;
+          expect(lab.wanted).toBe(run.wanted);
+          const now: Run = JSON.parse(JSON.stringify(run));
+          nextGame(now);
+          nextGame(lab);
+          expect(lab.covers).toEqual(now.covers);
+          same++;
+        },
+      });
+    }
+    expect(same).toBeGreaterThan(300);
   });
 
   test('الاشتياق: 60 إلى 70٪ من المرات اللي فيها واحد مشتاق له لحاله', () => {
@@ -49,7 +76,7 @@ describe('من يلمع', () => {
     let all = 0;
     for (const seed of seeds(400)) {
       eachChoice(seed, (run) => {
-        const oldest = longedGenres(run.shelf);
+        const oldest = longedGenres(run.shelf, eraAt(run.month));
         if (oldest.length !== 1) return; // متساوين: بالقرعة بينهم
         all++;
         longed += Number(run.wanted === oldest[0]);
@@ -61,21 +88,22 @@ describe('من يلمع', () => {
   });
 
   test('المشتاق له = المفتوح اللي ما انصنع أبداً، وإلا الأقدم، والمقفل ما يدخل', () => {
-    const shelf = (...genres: Genre[]) => genres.map((genre, i) => ({ genre, name: `${i}`, year: 1985 + i * 2, average: 7, hit: false }));
-    expect(longedGenres([])).toEqual(['racing', 'adventure', 'puzzle']);
-    expect(longedGenres(shelf('racing', 'adventure'))).toEqual(['puzzle']);
-    expect(longedGenres(shelf('racing', 'adventure', 'puzzle'))).toEqual(['racing']);
-    expect(longedGenres(shelf('racing', 'racing', 'racing'))).toEqual(['adventure', 'puzzle']);
-    expect(longedGenres(shelf('racing', 'adventure', 'puzzle', 'racing'))).toEqual(['rhythm']); // دخل في 1993
+    const shelf = (...genres: Genre[]) => genres.map((genre, i) => shelfGame(genre, i + 1));
+    expect(longedGenres([], PIXEL)).toEqual(['racing', 'adventure', 'puzzle']);
+    expect(longedGenres(shelf('racing', 'adventure'), PIXEL)).toEqual(['puzzle']);
+    expect(longedGenres(shelf('racing', 'adventure', 'puzzle'), PIXEL)).toEqual(['racing']);
+    expect(longedGenres(shelf('racing', 'racing', 'racing'), PIXEL)).toEqual(['adventure', 'puzzle']);
+    const four = shelf('racing', 'adventure', 'puzzle', 'racing');
+    expect([longedGenres(four, PIXEL), longedGenres(four, MUSIC)]).toEqual([['adventure'], ['rhythm']]); // دخل في 1993
     const at2001 = shelf('racing', 'adventure', 'puzzle', 'racing', 'puzzle', 'adventure', 'racing', 'rhythm');
-    expect(openGenres(at2001)).not.toEqual(expect.arrayContaining(['racing'])); // آخر نوعين مقفلين من 2001
-    expect(longedGenres(at2001)).toEqual(['rpg']);
+    expect(openGenres(at2001, DEPTH)).not.toEqual(expect.arrayContaining(['racing'])); // آخر نوعين مقفلين من 2001
+    expect(longedGenres(at2001, DEPTH)).toEqual(['rpg']);
   });
 
   test('عشوائيته من البذرة والرف بس: نفس الجواب لو انسأل ألف مرة، وما يحرّك الجولة', () => {
     const run = createRun(9);
     const frozen = JSON.stringify(run);
-    for (let i = 0; i < 1000; i++) expect(drawWanted(run.seed, run.shelf)).toBe(run.wanted);
+    for (let i = 0; i < 1000; i++) expect(drawWanted(run.seed, run.shelf, eraAt(run.month))).toBe(run.wanted);
     expect(JSON.stringify(run)).toBe(frozen);
   });
 });
@@ -113,7 +141,7 @@ describe('كم يبيع', () => {
   });
 });
 
-test('نفس اللعب يطلع نفس أغلفة 3أ وأسماءها ومرشّحينها ونقادها بالحرف', () => {
+test('بذور ثابتة: نفس اللعب يطلع نفس الأغلفة والأسماء والمرشّحين والنقاد بالحرف', () => {
   let hash = 0x811c9dc5;
   const eat = (text: string) => {
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
@@ -123,11 +151,11 @@ test('نفس اللعب يطلع نفس أغلفة 3أ وأسماءها ومرش
     for (;;) {
       eat(JSON.stringify(run.covers));
       const open = openOf(run);
-      makeByHand(run, open[(seed + run.index) % open.length], { rngState: seed });
+      makeByHand(run, open[(seed + run.jobs) % open.length], { rngState: seed });
       eat(run.current!.name);
       run.cash = 9000;
       settle(run);
-      eat(JSON.stringify(run.shelf[run.index]));
+      eat(JSON.stringify(run.shelf.at(-1)));
       if (run.outcome) break;
       expand(run);
       eat(JSON.stringify(run.candidates));
@@ -135,11 +163,12 @@ test('نفس اللعب يطلع نفس أغلفة 3أ وأسماءها ومرش
         const [desk] = emptyDesks(run);
         if (desk !== undefined) hire(run, c.id, desk);
       }
-      train(run, run.index % run.team.length);
-      nextProject(run);
+      train(run, run.jobs % run.team.length);
+      nextGame(run);
     }
   }
-  // انحسب من محرك 3أ قبل ما ينلمس (نفس اللعب بالحرف). يتغير بس إذا تغيّرت أنواع العصور أو الأسماء بقصد
-  expect(hash).toBe(234982944);
+  // البصمة القديمة (234982944) كانت على 12 لعبة بسنينها. مع الساعة تغيّر عدد الألعاب ومجرى الأغلفة، فانحسبت من جديد في 3ب.
+  // تتغير بس إذا تغيّرت العشوائية أو الأنواع أو الأسماء أو المهلات بقصد
+  expect(hash).toBe(2097748801);
   expect(ERAS).toHaveLength(3);
 });

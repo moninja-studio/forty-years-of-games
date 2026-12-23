@@ -9,20 +9,23 @@ import { Confetti } from './Confetti';
 import { feel } from './feel';
 import { coverHeight, GameCover, gameForm, type GameForm } from './GameCover';
 import { ShopTop } from './icons';
-import { countNumber, signed } from './numbers';
+import { countNumber } from './numbers';
 import { Head } from './People';
 import { AlertIcon, CheckIcon } from './Risk';
 import { HitStamp, stampSpot } from './Shelf';
 import { CoverBurst, WantedLine } from './Shine';
-import { Backdrop } from './ShopParts';
-import type { Rect } from './stage';
+import { Backdrop, CalendarPage, Money } from './ShopParts';
+import { calendarBox, type Rect } from './stage';
 import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { billText } from './words';
 
 interface Props {
   project: Project;
   genre: Genre;
   name: string;
+  /** سنة بدايتها، والتاريخ الحين (نزلت فيه). */
   year: number;
+  month: number;
   /** رقم المقر، ومكاتبه وقت المشروع (null = فاضي). كل الفريق ياخذ راتبه، حتى اللي في دورة. */
   hq: number;
   seats: readonly (Seat | null)[];
@@ -281,7 +284,7 @@ function beats(t: Animated.Value, n: number, from: number, to: number) {
 const SALES_COINS = 7;
 const LEDGER_GAP = 8;
 
-export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, done, settlement, last, onNext }: Props) {
+export function ReviewScreen({ project, genre, name, year, month, hq, seats, screenH, done, settlement, last, onNext }: Props) {
   const review = project.review!;
   const { width } = useWindowDimensions();
   const W = Math.min(width, 480);
@@ -289,6 +292,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const inner = W - 2 * pad;
   const tight = screenH < 600;
   const small = screenH < 720;
+  const calendar = calendarBox(screenH);
   const cardW = Math.floor((inner - 2 * 12) / 3);
   const cardH = Math.round(cardW * (tight ? 1.12 : small ? 1.15 : 1.35));
   const coverSize = tight ? 102 : small ? 118 : Math.min(190, Math.round(screenH * 0.215));
@@ -437,8 +441,12 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
   const paid = step === 'bill' || over;
   const headSize = 30;
-  // خانات الحساب من اليمين: المبيعات، المصاريف، الصندوق. نص كل خانة (من اليسار):
-  const cellX = (fromRight: number) => (inner / 3) * (2.5 - fromRight);
+  // خانات الحساب من اليمين: المبيعات، المصاريف، الصندوق. المصاريف أوسع: «رواتب وإيجار 14 شهر»
+  const billW = Math.round((inner - 2 * LEDGER_GAP) * 0.39);
+  const sideW = (inner - 2 * LEDGER_GAP - billW) / 2;
+  /** نص كل خانة (من اليسار). */
+  const cellX = [inner - sideW / 2, inner / 2, sideW / 2];
+  const digits = W < 360 ? 23 : 27;
   return (
     <View style={styles.root} testID="review" onStartShouldSetResponder={() => counting} onResponderGrant={skip}>
       <Backdrop hq={hq} year={year} floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
@@ -450,6 +458,9 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
           { transform: [{ translateX: quake }] },
         ]}
       >
+        <View style={{ position: 'absolute', top: calendar.top, right: pad }}>
+          <CalendarPage month={month} width={calendar.w} height={calendar.h} />
+        </View>
         <View style={styles.top}>
           <Animated.View style={{ transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }}>
             <View ref={coverRef} style={{ width: coverSize, height: coverHeight(coverSize) }}>
@@ -498,28 +509,26 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
         {/* الحساب: الصندوق ظاهر من البداية، والمبيعات تدخله والرواتب تطلع منه قدّامك */}
         <View style={[styles.ledger, { marginTop: headSize - 14 }]}>
-          <Animated.View style={[styles.cell, { opacity: step === 'cards' ? 0 : 1, transform: [{ scale: shine.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.12, 1], extrapolate: 'clamp' }) }] }]}>
+          <Animated.View style={[{ width: sideW, opacity: step === 'cards' ? 0 : 1, transform: [{ scale: shine.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.12, 1], extrapolate: 'clamp' }) }] }]}>
             <View style={[styles.face, styles.paper, boosted && styles.boosted]}>
               <Text style={styles.cellLabel}>المبيعات</Text>
-              <Text testID="sales" style={styles.cellValue}>
-                {signed(sales, true)}
-              </Text>
+              <Money testID="sales" value={sales} size={digits} color={COLORS.ink} plus />
             </View>
             {target !== null && (
               <View testID="sales-target" style={[styles.target, sales >= target && styles.targetMet]}>
                 {sales >= target ? <CheckIcon size={13} color={COLORS.onBrand} /> : <AlertIcon size={13} />}
-                <Text style={[styles.targetText, sales >= target && styles.targetTextMet]}>لازم {target}</Text>
+                <Text style={[styles.targetText, sales >= target && styles.targetTextMet]}>لازم {target} ألف</Text>
               </View>
             )}
           </Animated.View>
-          <View style={[styles.cell, { opacity: paid ? 1 : 0 }]}>
+          <View style={{ width: billW, opacity: paid ? 1 : 0 }}>
             {/* الفريق يستلم: كل واحد ينط لما توصله عملته */}
             <View style={[styles.payees, { top: -headSize * 0.68 }]}>
               {people.map((m, i) => (
                 <Animated.View
                   key={m.id}
                   style={{
-                    marginHorizontal: -Math.max(0, (people.length * headSize - inner / 3) / (2 * people.length)),
+                    marginHorizontal: -Math.max(0, (people.length * headSize - billW) / (2 * people.length)),
                     transform: [
                       {
                         translateY: payday.interpolate({
@@ -536,16 +545,16 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
               ))}
             </View>
             <View style={[styles.face, styles.paper]}>
-              <Text style={styles.cellLabel}>{settlement.rent > 0 ? 'رواتب وإيجار' : 'الرواتب'}</Text>
-              <Text testID="salaries" style={styles.cellValue}>
-                {signed(-bill)}
+              <Text style={[styles.cellLabel, W < 360 && styles.cellLabelSmall]} numberOfLines={1}>
+                {billText(settlement)}
               </Text>
+              <Money testID="salaries" value={-bill} size={digits} color={COLORS.ink} />
             </View>
           </View>
           <Animated.View
             style={[
-              styles.cell,
               {
+                width: sideW,
                 transform: [
                   { translateX: broke.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, 7, -7, 5, -5, 0] }) },
                   { scale: beats(income, SALES_COINS, 1, 1.06) },
@@ -555,9 +564,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
           >
             <View style={[styles.face, styles.register]}>
               <Text style={[styles.cellLabel, styles.registerLabel]}>الرصيد</Text>
-              <Text testID="cash" style={[styles.cellValue, styles.registerValue]}>
-                {signed(cash)}
-              </Text>
+              <Money testID="cash" value={cash} size={digits} color={COLORS.card} />
             </View>
             {bankrupt && (
               <Animated.View style={[styles.brokeSign, { opacity: broke.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 1, 1] }) }]}>
@@ -566,8 +573,8 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
             )}
           </Animated.View>
           <View style={styles.coins}>
-            {step === 'sales' && <Coins t={income} n={SALES_COINS} fromX={cellX(0)} toX={cellX(2)} />}
-            {step === 'bill' && <Coins t={payday} n={people.length} fromX={cellX(2)} toX={cellX(1)} />}
+            {step === 'sales' && <Coins t={income} n={SALES_COINS} fromX={cellX[0]} toX={cellX[2]} />}
+            {step === 'bill' && <Coins t={payday} n={people.length} fromX={cellX[2]} toX={cellX[1]} />}
           </View>
         </View>
 
@@ -650,12 +657,11 @@ const styles = StyleSheet.create({
   score: { fontFamily: FONTS.display, color: COLORS.ink },
   outOf: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft, marginTop: -6 },
   ledger: { flexDirection: 'row', gap: LEDGER_GAP },
-  cell: { flex: 1 },
   face: { alignItems: 'center', paddingVertical: 4, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink },
   paper: { backgroundColor: COLORS.card },
   boosted: { backgroundColor: COLORS.glow },
   cellLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
-  cellValue: { fontFamily: FONTS.display, fontSize: 29, lineHeight: 37, color: COLORS.ink },
+  cellLabelSmall: { fontSize: 11 },
   // على حافة الخانة: وش كان لازم تبيع. أسفلها فوق راس كلمة «المبيعات»
   target: {
     position: 'absolute',
@@ -676,7 +682,6 @@ const styles = StyleSheet.create({
   payees: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
   register: { backgroundColor: COLORS.ink, boxShadow: hardShadow(3, SHOP.shade) },
   registerLabel: { color: COLORS.track },
-  registerValue: { color: COLORS.card },
   brokeSign: {
     position: 'absolute',
     alignSelf: 'center',

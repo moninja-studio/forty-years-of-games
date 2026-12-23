@@ -148,14 +148,13 @@ export function Stars({ stars, max = 3, size = 14, color = COLORS.ink, empty = C
   );
 }
 
-/** لمبة الأبحاث: زجاجة وقاعدة بلولب. on = منوّرة. quiet = مطفية بمكانها: خطها خفيف وما تلفت. */
-export const LampIcon = memo(function LampIcon({ size, on = true, quiet = false }: { size: number; on?: boolean; quiet?: boolean }) {
-  const line = quiet ? COLORS.inkSoft : COLORS.ink;
+/** لمبة الأبحاث: زجاجة وقاعدة بلولب. on = منوّرة. */
+export const LampIcon = memo(function LampIcon({ size, on = true }: { size: number; on?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
-      <Path d="M12 1.4a7.7 7.7 0 0 0-4.6 13.9c.9.7 1.3 1.3 1.3 2.2h6.6c0-.9.4-1.5 1.3-2.2A7.7 7.7 0 0 0 12 1.4z" fill={on ? COLORS.glow : COLORS.slot} stroke={line} strokeWidth={quiet ? 1.6 : 1.9} strokeLinejoin="round" />
-      <Path d="M8.6 17.4h6.8v3.2a2 2 0 0 1-2 2h-2.8a2 2 0 0 1-2-2z" fill={quiet ? COLORS.track : COLORS.card} stroke={line} strokeWidth={1.6} strokeLinejoin="round" />
-      {on && <Path d="M9.2 9.6l1.9 1.6.9-1.8.9 1.8 1.9-1.6M12 11.6v5" stroke={line} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
+      <Path d="M12 1.4a7.7 7.7 0 0 0-4.6 13.9c.9.7 1.3 1.3 1.3 2.2h6.6c0-.9.4-1.5 1.3-2.2A7.7 7.7 0 0 0 12 1.4z" fill={on ? COLORS.glow : COLORS.slot} stroke={COLORS.ink} strokeWidth={1.9} strokeLinejoin="round" />
+      <Path d="M8.6 17.4h6.8v3.2a2 2 0 0 1-2 2h-2.8a2 2 0 0 1-2-2z" fill={COLORS.card} stroke={COLORS.ink} strokeWidth={1.6} strokeLinejoin="round" />
+      {on && <Path d="M9.2 9.6l1.9 1.6.9-1.8.9 1.8 1.9-1.6M12 11.6v5" stroke={COLORS.ink} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />}
     </Svg>
   );
 });

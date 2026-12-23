@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { STUDIO } from '../data/balance';
-import { gradeOf, hitsOf, yearOf, type Grade, type Run } from '../engine/run';
+import { CLOCK, STUDIO } from '../data/balance';
+import { gradeOf, hitsOf, yearAt, type Grade, type Run } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
 import { Confetti } from './Confetti';
 import { personLabel } from './Desk';
 import { feel } from './feel';
 import { ShopTop, Stars } from './icons';
-import { signed } from './numbers';
+import { money } from './numbers';
 import { Figure, figureHeight, type Mood } from './People';
-import { Shelf, shelfLayout, Sidewalk, sidewalkLayout } from './Shelf';
+import { finalLayout, Shelf, Sidewalk, sidewalkLayout } from './Shelf';
 import { Backdrop } from './ShopParts';
 import { stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
@@ -26,6 +26,8 @@ interface Props {
 
 /** اسم الموظف ونجومه تحت دائرته. */
 const NAME_H = 19 + 13 + 4;
+/** عد الرف كله ما يطول عن كذا. */
+const TALLY_MS = 2600;
 
 function layoutOf(W: number, H: number, pad: number, crew: number) {
   const tight = H < 600;
@@ -78,7 +80,7 @@ function Hits({ run, shown, settled = true, height, width, goal, pop, dark = fal
   const digit = Math.round(Math.min(height * 0.98, 150, hitsOf(run) > 9 ? width * 0.31 : Infinity));
   const low = height < 80;
   return (
-    <View testID="hits" accessibilityLabel={`${hitsLabel(hitsOf(run), games)}. الرصيد ${run.cash}`} style={[styles.hits, { height, width }, dark && styles.hitsDark]}>
+    <View testID="hits" accessibilityLabel={`${hitsLabel(hitsOf(run), games)}. الرصيد ${money(run.cash)}`} style={[styles.hits, { height, width }, dark && styles.hitsDark]}>
       <Animated.Text
         style={[
           styles.hitsValue,
@@ -96,7 +98,7 @@ function Hits({ run, shown, settled = true, height, width, goal, pop, dark = fal
         <View style={styles.hitsFoot}>
           {goal && <Text style={[styles.goal, low && styles.goalLow, !settled && styles.hidden]}>{goal}</Text>}
           <Text testID="final-cash" style={[styles.cash, low && styles.cashLow, dark && styles.onNight]}>
-            الرصيد {signed(run.cash)}
+            الرصيد {money(run.cash)}
           </Text>
         </View>
       </View>
@@ -120,7 +122,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   const grade = gradeOf(hits);
   const party = PARTY[grade];
   const spare = screenH - L.top - L.title - L.crew - BIG_BUTTON_H - L.bottom - 4 * L.gap;
-  const shelf = shelfLayout(L.inner, spare - L.hits, run.index, true);
+  const shelf = finalLayout(L.inner, spare - L.hits, run.shelf);
   const hitsH = Math.max(L.hits, Math.min(156, spare - shelf.height - L.gap));
   const banner = useRef(new Animated.Value(0)).current;
   const bursts = useRef(party.bursts.map(() => new Animated.Value(0))).current;
@@ -132,13 +134,15 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   // آخر غلاف يستقر، والأغلفة تنط وحدة ورا الثانية، وكل ضربة تزيد العداد. وبعد آخر وحدة ينزل العنوان
   useEffect(() => {
     const start = (flyFrom ? MOTION.shelve + 80 : 200) + 120;
+    // 25 لعبة بسرعة 12 تاخذ فوق 4 ثواني: العد يسرع، وينتهي بنفس الوقت
+    const gap = Math.min(MOTION.tally, TALLY_MS / run.shelf.length);
     const jump = (v: Animated.Value) => Animated.timing(v, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
     const running: Animated.CompositeAnimation[] = [];
     const go = (a: Animated.CompositeAnimation) => {
       running.push(a);
       a.start();
     };
-    go(Animated.sequence([Animated.delay(start), Animated.stagger(MOTION.tally, cheer.map(jump))]));
+    go(Animated.sequence([Animated.delay(start), Animated.stagger(gap, cheer.map(jump))]));
     let counted = 0;
     const timers = run.shelf.flatMap((game, i) =>
       game.average < STUDIO.HIT_AVERAGE
@@ -146,13 +150,13 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
         : [
             setTimeout(() => {
               setShown((n) => n + 1);
-              feel.tally(++counted);
+              feel.tally(++counted, hits);
               pop.setValue(0);
               go(Animated.spring(pop, { toValue: 1, speed: 24, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }));
-            }, start + 180 + i * MOTION.tally),
+            }, start + 180 + i * gap),
           ],
     );
-    const end = start + 260 + run.shelf.length * MOTION.tally;
+    const end = start + 260 + run.shelf.length * gap;
     timers.push(
       setTimeout(() => {
         setVerdict(true);
@@ -184,7 +188,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
   const plain = grade === 'survived';
   return (
     <View style={styles.root} testID="finished">
-      <Backdrop hq={run.hq} year={yearOf(run.index)} floor={floor} dado={L.figure + 34} />
+      <Backdrop hq={run.hq} year={yearAt(run.month)} floor={floor} dado={L.figure + 34} />
       <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: L.top, paddingBottom: L.bottom }]}>
         <Animated.View style={[styles.bannerWrap, { height: L.title, transform: [{ translateY: banner.interpolate({ inputRange: [0, 1], outputRange: [-L.title - 60, 0] }) }] }]}>
@@ -198,7 +202,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
               <Text style={[styles.title, L.tight && styles.titleSmall, plain && styles.inkText]}>{gradeTitle(hits)}</Text>
               {grade === 'legend' && <Stars stars={1} max={1} size={L.tight ? 20 : 28} color={COLORS.onBrand} />}
             </View>
-            <Text testID="reached" style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>وصلت {yearOf(run.index)}</Text>
+            <Text testID="reached" style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>وصلت {yearAt(run.month)}</Text>
           </View>
         </Animated.View>
         <View style={styles.center}>
@@ -287,7 +291,7 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
           >
             <Text style={[styles.noticeTitle, L.tight && styles.noticeSmall]}>أفلس الاستوديو</Text>
             <Text style={styles.noticeYears}>
-              من {yearOf(0)} إلى {yearOf(run.index)}
+              من {CLOCK.START_YEAR} إلى {yearAt(run.month)}
             </Text>
           </Animated.View>
         </View>
@@ -306,7 +310,7 @@ function Bankrupt({ run, screenH, flyFrom, onNewRun }: Props) {
   );
 }
 
-/** نهاية الجولة: وصلت 2007، أو أفلس الاستوديو. رفّك وفريقك وعدد ضرباتك، وجولة جديدة. */
+/** نهاية الجولة: وصلت 2008، أو أفلس الاستوديو. رفّك وفريقك وعدد ضرباتك، وجولة جديدة. */
 export function OverScreen(props: Props) {
   return props.run.outcome === 'bankrupt' ? <Bankrupt {...props} /> : <Finished {...props} />;
 }

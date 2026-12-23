@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { yearOf, type Run } from '../engine/run';
+import { yearAt, type Run } from '../engine/run';
 import { BIG_BUTTON_H, BigButton, PlainButton } from './BigButton';
 import { ShopTop } from './icons';
-import { signed } from './numbers';
+import { money } from './numbers';
 import { Figure, figureHeight } from './People';
 import { Shelf, shelfLayout } from './Shelf';
-import { Backdrop } from './ShopParts';
-import { stageLayout } from './stage';
+import { Backdrop, CalendarPage } from './ShopParts';
+import { calendarBox, stageLayout } from './stage';
 import { AWNING_H, COLORS, FONTS, SHOP } from './theme';
+import { dateText } from './words';
 
 interface Props {
   run: Run;
@@ -33,17 +34,19 @@ export function StartScreen({ run, screenH, onContinue, onNewRun }: Props) {
   const bottom = tight ? 12 : 24;
   const gap = tight ? 10 : 18;
   const crewH = figureHeight(figure);
-  // السنة اللي بيكمّل منها: من الدكّان، اللعبة الجاية
-  const year = yearOf(run.phase === 'shop' ? run.index + 1 : run.index);
+  const calendar = calendarBox(screenH);
   const actions = 2 * BIG_BUTTON_H + LINE_H + 2 * gap;
-  const top = AWNING_H + 56; // تحت زر الكتم
-  const shelf = shelfLayout(W - 2 * pad, screenH - top - crewH - actions - bottom - 2 * gap, run.index);
+  const top = Math.max(AWNING_H + 56, calendar.top + calendar.h + 10); // تحت زر الكتم والتقويم
+  const shelf = shelfLayout(W - 2 * pad, screenH - top - crewH - actions - bottom - 2 * gap, run.shelf, run.month);
   const floor = bottom + actions + gap + Math.round(crewH * 0.3);
   return (
     <View style={styles.root} testID="start">
-      <Backdrop hq={run.hq} year={year} floor={floor} dado={Math.round(crewH * 0.7) + 30} />
+      <Backdrop hq={run.hq} year={yearAt(run.month)} floor={floor} dado={Math.round(crewH * 0.7) + 30} />
       <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: top, paddingBottom: bottom }]}>
+        <View style={{ position: 'absolute', top: calendar.top, right: pad }}>
+          <CalendarPage month={run.month} width={calendar.w} height={calendar.h} />
+        </View>
         <Shelf games={run.shelf} width={W - 2 * pad} layout={shelf} hq={run.hq} />
         <View style={styles.crew}>
           {run.team.map((m) => (
@@ -63,7 +66,7 @@ export function StartScreen({ run, screenH, onContinue, onNewRun }: Props) {
             <>
               <BigButton key="continue" testID="continue" label="كمّل" onPress={onContinue} />
               <Text style={styles.line} testID="saved-run">
-                {year}، رصيدك {signed(run.cash)}
+                {dateText(run.month)}، رصيدك {money(run.cash)}
               </Text>
               <PlainButton key="new" testID="new-run" label="جولة جديدة" onPress={() => setAsking(true)} />
             </>

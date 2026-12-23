@@ -1,4 +1,5 @@
 /** معيار الفريق 2 على بذور ما انضبطت عليها الأرقام، بيد أبطأ. */
-import { checkManagers, HANDS, range } from './managers';
+import { checkManagers, HANDS } from './managers';
+import { range } from './play';
 
 checkManagers('بذور ثانية 20001–20400', range(20001, 20400), HANDS.slice(1, 2));

@@ -1,21 +1,22 @@
 /** نصوص تتغير حسب الشخص: المذكر والمؤنث والجمع. */
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
 import { HQS } from '../src/data/balance';
-import { awayHint, bagHint, earlyHq, engineNews, hitsLabel, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
+import { awayHint, billText, earlyHq, engineNews, hitsLabel, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
+import { money } from '../src/ui/numbers';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
-    for (const n of FEMALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, true, 'تغيب المشروع الجاي، وترجع بنجمة']);
-    for (const n of MALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, false, 'يغيب المشروع الجاي، ويرجع بنجمة']);
+    for (const n of FEMALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, true, 'تغيب الشغلة الجاية، وترجع بنجمة']);
+    for (const n of MALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, false, 'يغيب الشغلة الجاية، ويرجع بنجمة']);
   });
 
   test('قبل آخر لعبة يقول إنه يغيب عنها، بدل ما يوعد بنجمة ما تلحق تفيد', () => {
-    expect(trainHint(false)).toBe('يغيب مشروع، ويرجع بنجمة وراتب أعلى');
+    expect(trainHint(false)).toBe('يغيب شغلة وحدة، ويرجع بنجمة وراتب أعلى');
     expect(trainHint(true)).toBe('يغيب عن آخر لعبة');
   });
 
   test('اثنين مع بعض: جمع', () => {
-    expect(awayHint(['نورة', 'خالد'], false)).toBe('يغيبون مشروع، ويرجعون بنجمة');
+    expect(awayHint(['نورة', 'خالد'], false)).toBe('يغيبون شغلة وحدة، ويرجعون بنجمة');
   });
 
   test('اللي راح قبل آخر لعبة: ما نوعده بنجمة، نفس اللي قلناه قبل ما يروح', () => {
@@ -25,8 +26,8 @@ describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي 
 
 describe('المرشّح بيدك: راتبه ومكانه', () => {
   test('بصيغة المذكر والمؤنث', () => {
-    expect([salaryHint('خالد', 60), placeHint('خالد')]).toEqual(['راتبه 60 كل لعبة', 'حطّه على مكتب فاضي']);
-    expect([salaryHint('نورة', 30), placeHint('نورة')]).toEqual(['راتبها 30 كل لعبة', 'حطّها على مكتب فاضي']);
+    expect([salaryHint('خالد', 4), placeHint('خالد')]).toEqual(['راتبه 4 ألف في الشهر', 'حطّه على مكتب فاضي']);
+    expect([salaryHint('نورة', 2), placeHint('نورة')]).toEqual(['راتبها 2 ألف في الشهر', 'حطّها على مكتب فاضي']);
   });
 });
 
@@ -46,22 +47,25 @@ describe('نصوص 3أ من الوثيقة بالحرف', () => {
 });
 
 describe('نصوص 3ب من الوثيقة بالحرف', () => {
-  test('كم باقي للمحرك وأنت شايل الكيس', () => {
-    expect([1, 2, 3, 10, 11, 20].map(bagHint)).toEqual([
-      'باقي لمبة للمحرك', 'باقي لمبتين للمحرك', 'باقي 3 لمبات للمحرك', 'باقي 10 لمبات للمحرك', 'باقي 11 لمبة للمحرك', 'باقي 20 لمبة للمحرك',
-    ]);
+  test('خانة الحساب بشهور الشغلة، والإيجار إذا فيه', () => {
+    expect([billText({ rent: 0, months: 11 }), billText({ rent: 28, months: 14 }), billText({ rent: 0, months: 3 })]).toEqual(['رواتب 11 شهر', 'رواتب وإيجار 14 شهر', 'رواتب 3 شهور']);
   });
 
   test('خبر المحرك', () => {
-    expect([1, 2, 3].map(engineNews)).toEqual([
-      'المحرك صار عندك! يخلّص مهمة كل لعبة', 'المحرك كبر! يخلّص مهمتين كل لعبة', 'المحرك كبر! يخلّص 3 مهام كل لعبة',
+    expect([2, 3].map(engineNews)).toEqual([['المحرك كبر!', 'يخلّص مهمتين كل لعبة'], ['المحرك كبر!', 'يخلّص 3 مهام كل لعبة']]);
+  });
+
+  test('الفلوس بالألف والمليون: رقمين بعد الفاصلة بالكثير، مقطوعة مو مقرّبة', () => {
+    expect([0, 7, 412, 999, 1000, 1039, 1999, 12345, -40].map((n) => money(n).replace('\u200E', ''))).toEqual([
+      '0 ألف', '7 ألف', '412 ألف', '999 ألف', '1 مليون', '1.03 مليون', '1.99 مليون', '12.34 مليون', '−40 ألف',
     ]);
+    expect(money(363, true).replace('\u200E', '')).toBe('+363 ألف');
   });
 
   test('الخطر ما يقول «ضربة» إلا لما ما يكفي شي', () => {
     const say = (risk: Parameters<typeof needText>[0]['risk']) => needText({ risk, need: 320, cash: 0, bill: 320, score: null });
     expect((['none', 'sell', 'risky', 'hit', 'wanted', 'short'] as const).map(say)).toEqual([
-      null, 'لازم تبيع 320', 'لازم تبيع 320', 'لازم تبيع 320', 'ما يكفي إلا اللامع', 'ما تكفي ضربة',
+      null, 'لازم تبيع 320 ألف', 'لازم تبيع 320 ألف', 'لازم تبيع 320 ألف', 'ما يكفي إلا اللامع', 'ما تكفي ضربة',
     ]);
   });
 });
@@ -69,7 +73,7 @@ describe('نصوص 3ب من الوثيقة بالحرف', () => {
 describe('عدد الضربات: ضربة، ضربتين، ضربات', () => {
   test('الكلمة جنب الرقم الكبير', () => {
     expect([0, 1, 2, 3, 7, 8].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربتين', 'ضربات', 'ضربات', 'ضربات']);
-    expect([10, 11, 12].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربة']); // الجولة صارت 12 لعبة
+    expect([10, 11, 25].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربة']); // الجولة حول 25 لعبة
   });
 
   test('الجملة كاملة لقارئ الشاشة', () => {

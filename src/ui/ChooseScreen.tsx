@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { eraOf, eraSkills, outlook, projectsLeft, seatsOf, yearOf, type Cover, type Genre, type Run } from '../engine/run';
+import { eraAt, eraSkills, isLastGame, outlook, seatsOf, yearAt, type Cover, type Genre, type Run } from '../engine/run';
 import { AwayDesk, Desk, EmptyDesk, workDeskHeight } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover, gameForm } from './GameCover';
@@ -10,8 +10,8 @@ import { pipLayout, type PipLayout } from './pipLayout';
 import { Pips } from './Pips';
 import { RiskTag } from './Risk';
 import { CoverBurst, Sheen, WANTED, WantedTag } from './Shine';
-import { Backdrop, YearPage } from './ShopParts';
-import { deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
+import { Backdrop, CalendarPage } from './ShopParts';
+import { calendarBox, deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
@@ -150,11 +150,12 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   const grid = deskGrid(W, pad, seats.length, screenH);
   const { width: deskW, compact, peek } = grid;
   const deskH = workDeskHeight(deskW, compact);
-  const first = run.index === 0;
+  const first = run.shelf.length === 0;
+  const year = yearAt(run.month);
   const look = outlook(run);
   const tight = screenH < 600;
-  const headerH = tight ? 38 : 50;
-  const top = AWNING_H + (tight ? 6 : 14);
+  const { top, w: calendarW, h: calendarH } = calendarBox(screenH);
+  const headerH = tight ? 40 : 52;
   const desksTop = screenH - DESKS_BOTTOM - gridHeight(grid, deskH);
   const inner = W - 2 * pad;
   const room = desksTop - peek - top - headerH - (tight ? 10 : 34);
@@ -173,7 +174,7 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
       ]);
     const lesson = Animated.sequence([
       Animated.delay(550),
-      ...eraSkills(eraOf(run.index)).flatMap((skill) => [beat(skill), Animated.delay(120)]),
+      ...eraSkills(eraAt(run.month)).flatMap((skill) => [beat(skill), Animated.delay(120)]),
       Animated.delay(780),
     ]);
     const anim = first ? Animated.loop(lesson) : lesson;
@@ -192,20 +193,22 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
 
   return (
     <View style={styles.root} testID="choose">
-      <Backdrop hq={run.hq} year={yearOf(run.index)} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      <Backdrop hq={run.hq} year={year} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
       <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: top }]}>
         <View style={[styles.header, { height: headerH }]}>
-          <YearPage testID="year" year={yearOf(run.index)} height={headerH} />
+          <View style={styles.date}>
+            <CalendarPage month={run.month} width={calendarW} height={calendarH} />
+          </View>
           <View style={styles.titles}>
-            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : projectsLeft(run) === 0 ? 'اختر آخر لعبة' : 'اختر اللعبة الجاية'}</Text>
+            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : isLastGame(run) ? 'اختر آخر لعبة' : 'اختر اللعبة الجاية'}</Text>
             {note ? (
               <Text testID="save-note" style={[styles.sub, styles.note, tight && styles.noteSmall]} numberOfLines={1} adjustsFontSizeToFit>
                 {note}
               </Text>
             ) : look.risk === 'none' ? (
               <Text style={styles.sub} numberOfLines={1}>
-                {run.index < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : 'المربعات مهامها، وفريقك تحت'}
+                {run.shelf.length < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : 'المربعات مهامها، وفريقك تحت'}
               </Text>
             ) : (
               // الخطر يمشي معك من الدكّان: تختار وأنت تدري وش لازم تبيع
@@ -220,7 +223,7 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
           {run.covers.map((c) => strips && c.locked ? (
             <LockedStrip key={c.genre} cover={c} width={inner} />
           ) : (
-            <CoverRow key={c.genre} cover={c} wanted={c.genre === run.wanted} year={yearOf(run.index)} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
+            <CoverRow key={c.genre} cover={c} wanted={c.genre === run.wanted} year={year} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
           ))}
         </Animated.View>
 
@@ -248,6 +251,8 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
   column: { flex: 1, paddingBottom: DESKS_BOTTOM },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // فوق سطرها: نفس مكان التقويم في كل الشاشات
+  date: { alignSelf: 'flex-start' },
   titles: { flex: 1 },
   ask: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 31, color: COLORS.ink },
   askSmall: { fontSize: 20, lineHeight: 24 },

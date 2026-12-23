@@ -1,8 +1,9 @@
-import { balancedGenre, bestGenre, fullManager, goodManager, makeByHand, playRun, randomGenre, spendAllManager, spendManager, type LampStyle, type Manager } from '../src/engine/bots';
-import { ERAS } from '../src/data/balance';
-import { salesFor, wantedSales } from '../src/engine/project';
-import { seedToState, type RngHolder } from '../src/engine/rng';
-import { createRun, LAMPS_MAX, nextProject, settle, type Run } from '../src/engine/run';
+import {
+  alwaysResearch, balancedGenre, bestGenre, fullManager, goodManager, makeByHand, playProject, playRun, randomGenre, spendAllManager, spendManager, studioPolicy, type GenrePolicy, type Manager, type Researcher,
+} from '../src/engine/bots';
+import { step } from '../src/engine/project';
+import { randInt, seedToState, type RngHolder } from '../src/engine/rng';
+import { checkResearch, createRun, eraAt, LAMPS_MAX, monthAt, nextGame, settle, settleResearch, startResearch, yearAt, type Run } from '../src/engine/run';
 import { packRun, SAVE_VERSION, unpackRun } from '../src/engine/save';
 import { RUN_KEY, runStore, type Storage } from '../src/ui/keep';
 
@@ -16,7 +17,7 @@ function reopen(run: Run): Run {
 }
 
 /** نفس playRun، بس الجولة تنقفل وتنفتح في كل وقفة: الاختيار، وبعد الحساب، وبعد أفعال الدكّان. */
-function playReopening(seed: number, manager: Manager, onStop: (run: Run) => void = () => {}, lamp: LampStyle = 'none', genre = randomGenre): Run {
+function playReopening(seed: number, manager: Manager, { genre = randomGenre, research }: { genre?: GenrePolicy; research?: Researcher } = {}, onStop: (run: Run) => void = () => {}): Run {
   let run = createRun(seed);
   const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
   const stop = () => {
@@ -25,24 +26,36 @@ function playReopening(seed: number, manager: Manager, onStop: (run: Run) => voi
   };
   for (;;) {
     stop();
-    makeByHand(run, genre(run, rng, [0.8, 1.6], lamp), rng, [0.8, 1.6], lamp);
-    settle(run);
+    if (run.phase === 'choose') {
+      makeByHand(run, genre(run, rng, [0.8, 1.6]), rng, [0.8, 1.6]);
+      settle(run);
+    } else {
+      // قفل وسط البحث: يرجع لدكّانه، ويبدأ نفس المشروع من جديد
+      const text = packRun(run);
+      startResearch(run);
+      for (let i = 0; i < 90; i++) step(run.lab!);
+      expect(() => packRun(run)).toThrow();
+      run = (unpackRun(text) as { run: Run }).run;
+      startResearch(run);
+      playProject(run.lab!, studioPolicy, rng, () => randInt(rng, 16, 32), 24);
+      settleResearch(run);
+    }
     stop();
     if (run.outcome) return run;
     manager(run, rng);
     stop();
-    nextProject(run);
+    if (!(checkResearch(run) === 'ok' && research?.(run))) nextGame(run);
   }
 }
 
-const saved = (run: Run) => ({ ...run, current: null });
+const saved = (run: Run) => ({ ...run, current: null, lab: null });
 
 /** جولة في كل حالة تنحفظ: اختيار، ودكّان، وفوز، وإفلاس. */
 const stops: Run[] = [];
 const keepStop = (r: Run) => void stops.push(JSON.parse(JSON.stringify(saved(r))));
-for (const seed of [1, 2, 3, 4, 5, 6]) playReopening(seed, seed % 2 ? goodManager() : spendManager, keepStop);
-// ومعهم اللمبات والأكياس
-for (const seed of [7, 8, 9, 10]) playReopening(seed, seed % 2 ? fullManager : spendAllManager, keepStop, 'balanced');
+for (const seed of [1, 2, 3, 4, 5, 6]) playReopening(seed, seed % 2 ? goodManager() : spendManager, {}, keepStop);
+// ومعهم المركز والأبحاث
+for (const seed of [7, 8, 9, 10]) playReopening(seed, seed % 2 ? fullManager() : spendAllManager, { research: alwaysResearch }, keepStop);
 
 describe('الحفظ والاسترجاع', () => {
   test.each<[string, Manager]>([
@@ -56,16 +69,17 @@ describe('الحفظ والاسترجاع', () => {
     }
   });
 
-  test('ومثلها باللمبات والأكياس والمحرك واللامع', () => {
+  test('ومثلها بالمركز والأبحاث والمحرك واللامع، ويقفل وسط كل مشروع أبحاث بعد', () => {
     for (const seed of seeds.slice(0, 20)) {
-      const plain = playRun(seed, balancedGenre, { manager: fullManager, lamp: 'balanced' });
+      const plain = playRun(seed, balancedGenre, { manager: fullManager(), research: alwaysResearch });
       expect(plain.lamps).toBeGreaterThan(5);
-      expect(playReopening(seed, fullManager, () => {}, 'balanced', balancedGenre)).toEqual(saved(plain));
+      expect(playReopening(seed, fullManager(), { genre: balancedGenre, research: alwaysResearch })).toEqual(saved(plain));
     }
   });
 
   test('العينة فيها كل الحالات', () => {
-    expect(stops.some((r) => r.phase === 'shop' && r.bags > 0 && r.settlement!.lamps > 0)).toBe(true);
+    expect(stops.some((r) => r.phase === 'shop' && r.settlement!.research && r.settlement!.lamps > 0)).toBe(true);
+    expect(stops.some((r) => r.phase === 'shop' && r.centre && r.lamps === 0)).toBe(true);
     expect(stops.some((r) => r.phase === 'over' && r.lamps > 0)).toBe(true);
     expect(new Set(stops.map((r) => r.outcome ?? r.phase))).toEqual(new Set(['choose', 'shop', 'finished', 'bankrupt']));
   });
@@ -81,50 +95,6 @@ describe('الحفظ والاسترجاع', () => {
     settle(run);
     settle(again);
     expect(again).toEqual(run);
-  });
-});
-
-describe('محفوظ من قبل ما تنضبط أرقام 2001 (ألغاز 4/9/1/1، ومبيعات × 1.5): يكمّل وما يضيع شي', () => {
-  const DEPTH = ERAS[2];
-  const OLD_SALES = 1.5;
-  /** أول اختيار في 2001 والألغاز مفتوحة، بغلافها القديم. */
-  const oldChoice = (): Run => {
-    const run = stops.find((r) => r.phase === 'choose' && r.index >= 8 && !r.covers[2].locked)!;
-    const copy: Run = JSON.parse(JSON.stringify(run));
-    copy.covers[2].tasks = [...Array(4).fill('code'), ...Array(9).fill('art'), 'sound', 'story'];
-    return copy;
-  };
-  const sold = (run: Run, mult: number) => salesFor(run.shelf[run.shelf.length - 1].average, DEPTH.taskCount, mult);
-  /** اللي دخل فعلاً: مرة ونص إذا كانت الألغاز هي اللامعة وقت الاختيار. */
-  const paid = (base: number) => (oldChoice().wanted === 'puzzle' ? wantedSales(base) : base);
-
-  test('في الاختيار: نفس الغلاف ومهامه على الطاولة، ومبيعاتها على المضاعف الجديد، وتوصل للنهاية', () => {
-    const old = oldChoice();
-    const run = reopen(old);
-    expect(run).toEqual(old);
-    const rng = { rngState: 5 };
-    makeByHand(run, 'puzzle', rng);
-    expect(run.current!.project.tasks.map((t) => t.skill).sort()).toEqual(old.covers[2].tasks.slice().sort());
-    expect(settle(run).sales).toBe(paid(sold(run, DEPTH.salesMult)));
-    while (!run.outcome) {
-      goodManager()(run, rng);
-      nextProject(run);
-      makeByHand(run, randomGenre(run, rng, [0.8, 1.6]), rng);
-      settle(run);
-    }
-    expect(run.outcome === 'bankrupt' || run.shelf.length === 12).toBe(true);
-  });
-
-  test('بعد التقييم وفي الدكّان: اللعبة اللي انباعت على المضاعف القديم تبقى برصيدها', () => {
-    const run = oldChoice();
-    makeByHand(run, 'puzzle', { rngState: 5 });
-    const s = settle(run);
-    const baseSales = sold(run, OLD_SALES);
-    const sales = paid(baseSales);
-    run.cash += sales - s.sales;
-    run.settlement = { ...s, sales, baseSales, cashAfter: run.cash };
-    expect(run.phase).toBe('shop');
-    expect(reopen(run)).toEqual(saved(run));
   });
 });
 
@@ -156,7 +126,7 @@ describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () 
         const at = `${path}.${key}`;
         for (const bad of [undefined, {}, 'zz', -1e9, NaN]) {
           if (typeof value === 'string' && bad === 'zz' && key === 'name') continue; // اسم غير، بس اسم
-          if (typeof value === 'number' && bad === -1e9 && /seed|rngState|cash/i.test(key)) continue; // رقم مسموح في مكانه
+          if (typeof value === 'number' && bad === -1e9 && /seed|rngState|cash/i.test(key) && !/Before/.test(key)) continue; // رقم مسموح في مكانه
           if (value === null && Number.isNaN(bad)) continue; // تنكتب null
           node[key] = bad;
           expect([at, bad, unpackRun(JSON.stringify(root))]).toEqual([at, bad, 'broken']);
@@ -165,7 +135,7 @@ describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () 
         if (typeof value === 'object' && value !== null) visit(root, value as Record<string, unknown>, at);
       }
     };
-    const kinds = new Map(stops.map((r) => [`${r.outcome ?? r.phase}${r.lamps > 0 ? ' بلمبات' : ''}${r.bags > 0 ? ' وأكياس' : ''}`, r]));
+    const kinds = new Map(stops.map((r) => [`${r.outcome ?? r.phase}${r.lamps > 0 ? ' بلمبات' : ''}${r.settlement?.research ? ' بعد أبحاث' : ''}`, r]));
     expect(kinds.size).toBeGreaterThan(6);
     for (const run of kinds.values()) {
       const root = JSON.parse(packRun(run));
@@ -179,30 +149,57 @@ describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () 
       const copy: Run = JSON.parse(JSON.stringify(run));
       expect(unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))).toEqual({ run });
       spoil(copy);
-      expect(unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))).toBe('broken');
+      expect([String(spoil), unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))]).toEqual([String(spoil), 'broken']);
     };
-    const early = stops.find((r) => r.phase === 'choose' && r.index === 0)!;
+    const early = stops.find((r) => r.phase === 'choose' && r.month === 0)!;
     refuse(early, (r) => (r.wanted = 'rhythm')); // ما دخل إلا في 1993
     refuse(early, (r) => (r.wanted = null));
-    refuse(early, (r) => (r.lamps = 1)); // الأبحاث ما فتحت
+    refuse(early, (r) => (r.centre = true)); // المركز ما فتح
+    refuse(early, (r) => (r.lamps = 1));
+    refuse(early, (r) => (r.month = 1)); // ما خلصت ولا شغلة، والتاريخ مشى
+    refuse(early, (r) => (r.jobs = 1.5));
     const depth = stops.find((r) => r.phase === 'choose' && r.covers.some((c) => c.locked))!;
     refuse(depth, (r) => (r.wanted = r.covers.find((c) => c.locked)!.genre));
-    const shop = stops.find((r) => r.phase === 'shop' && r.bags > 0 && r.settlement!.lamps > 0)!;
-    refuse(shop, (r) => (r.bags = r.lamps - r.settlement!.lamps + 1)); // أكياس أكثر من اللمبات
-    refuse(shop, (r) => (r.lamps = r.settlement!.lamps - 1));
-    refuse(shop, (r) => (r.lamps = LAMPS_MAX + 1));
-    refuse(shop, (r) => (r.lamps += 0.5));
-    refuse(shop, (r) => (r.settlement!.lamps = 4)); // ما ينوّر إلا 3 في اللعبة
+    const lab = stops.find((r) => r.phase === 'shop' && r.settlement!.research && r.settlement!.lamps > 0)!;
+    refuse(lab, (r) => (r.centre = false)); // أبحاث بدون مركز
+    refuse(lab, (r) => (r.lamps = r.settlement!.lamps - 1));
+    refuse(lab, (r) => (r.lamps = LAMPS_MAX + 1));
+    refuse(lab, (r) => (r.lamps += 0.5));
+    refuse(lab, (r) => (r.lamps = 10 * (r.jobs - r.shelf.length) + 1)); // أكثر من اللي تعطيه مشاريعه
+    refuse(lab, (r) => (r.jobs = r.shelf.length)); // لمبات بدون ولا مشروع
+    refuse(lab, (r) => (r.settlement!.lamps = 11));
+    refuse(lab, (r) => (r.settlement!.sales = 40)); // الأبحاث ما تبيع
+    refuse(lab, (r) => (r.settlement!.research = false));
+    const shop = stops.find((r) => r.phase === 'shop' && !r.settlement!.research)!;
     refuse(shop, (r) => (r.settlement!.sales += 1)); // لا هي العادية ولا مرة ونص
-    const choose = stops.find((r) => r.phase === 'choose' && r.lamps > 0)!;
-    refuse(choose, (r) => (r.bags = 1)); // العداد يصفّر أول ما يطلع من الدكّان
+    refuse(shop, (r) => (r.settlement!.lamps = 1)); // اللعبة ما تعطي لمبات
+    refuse(shop, (r) => (r.settlement!.months = r.month + 1));
+    refuse(shop, (r) => (r.month += 1)); // آخر لعبة نزلت اليوم
+    refuse(shop, (r) => (r.month = monthAt(2008)));
+    refuse(shop, (r) => (r.shelf.at(-1)!.sales += 1));
+    refuse(shop, (r) => (r.shelf.at(-1)!.year += 2));
+    const many = stops.find((r) => r.phase === 'shop' && r.shelf.length > 4)!;
+    refuse(many, (r) => ([r.shelf[1], r.shelf[2]] = [r.shelf[2], r.shelf[1]])); // الرف بترتيب نزوله
+    refuse(many, (r) => (r.shelf[1].released = r.shelf[0].released)); // لعبتين بنفس الشهر
     refuse(stops.find((r) => r.phase === 'over')!, (r) => (r.wanted = 'racing'));
   });
 
-  test('جولة من 3أ (إصدار 2، بدون الحقول الجديدة): قديمة، مو خربانة', () => {
-    const { wanted, lamps, bags, ...old } = stops.find((r) => r.phase === 'choose' && r.index > 3)!;
-    expect([wanted !== null, lamps >= 0, bags]).toEqual([true, true, 0]);
-    expect(unpackRun(JSON.stringify({ v: 2, run: old }))).toBe('outdated');
+  test('كل لعبة محفوظة أخذت من شهر لين مهلة عصرها، والتاريخ يطابق سنتها', () => {
+    for (const run of stops) {
+      let before = 0;
+      for (const g of run.shelf) {
+        expect(g.released).toBeGreaterThan(before);
+        expect(g.released - monthAt(g.year)).toBeLessThanOrEqual(11 + eraAt(monthAt(g.year)).months);
+        expect(yearAt(g.released - 1)).toBeGreaterThanOrEqual(g.year);
+        before = g.released;
+      }
+    }
+  });
+
+  test('جولة من قبل الساعة (إصدار 3): قديمة، مو خربانة', () => {
+    const { month, jobs, centre, ...old } = stops.find((r) => r.phase === 'choose' && r.month > 60)!;
+    expect([month > 60, jobs > 0, typeof centre]).toEqual([true, true, 'boolean']);
+    expect(unpackRun(JSON.stringify({ v: 3, run: { ...old, index: 4, bags: 0 } }))).toBe('outdated');
     expect(unpackRun(JSON.stringify({ v: SAVE_VERSION, run: old }))).toBe('broken');
   });
 
@@ -214,16 +211,22 @@ describe('محفوظ ما ينقرا = جولة جديدة بدون عطل', () 
       (r) => (r.team[1].id = 7),
       (r) => r.team.forEach((m) => (m.training = true)), // ما بقى أحد يشتغل
       (r) => (r.hq = 9),
-      (r) => (r.index += 1), // الرف أقصر من المشاريع
+      (r) => (r.jobs = r.shelf.length - 1), // الرف أطول من الشغلات
       (r) => r.shelf.pop(),
       (r) => (r.phase = 'over'),
       (r) => (r.phase = 'making'),
+      (r) => (r.phase = 'research'),
       (r) => (r.outcome = 'finished'),
-      (r) => r.covers.forEach((c) => (c.locked = true)),
-      (r) => r.covers[0].tasks.pop(),
+      (r) => (r.phase = 'choose'), // بدون أغلفة
     ];
     for (const spoil of broken) {
       const copy: Run = JSON.parse(JSON.stringify(shop));
+      spoil(copy);
+      expect(unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))).toBe('broken');
+    }
+    const choose = stops.find((r) => r.phase === 'choose' && r.month > 100)!;
+    for (const spoil of [(r: Run) => r.covers.forEach((c) => (c.locked = true)), (r: Run) => r.covers[0].tasks.pop(), (r: Run) => r.covers.pop(), (r: Run) => (r.month = 0)]) {
+      const copy: Run = JSON.parse(JSON.stringify(choose));
       spoil(copy);
       expect(unpackRun(JSON.stringify({ v: SAVE_VERSION, run: copy }))).toBe('broken');
     }

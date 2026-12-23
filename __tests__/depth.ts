@@ -1,13 +1,13 @@
 /**
- * معايير 3أ ببوتات الإدارة (جولة كاملة، 12 مشروع). الشروط هنا مرة وحدة، والملفات depth-*.test.ts يقسمون البذور والأيدي بينهم
- * عشان jest يشغّلهم مع بعض. معايير 2ب على أول 8 مشاريع في managers.ts.
+ * معايير 3أ ببوتات الإدارة (جولة كاملة). الشروط هنا مرة وحدة، والملفات depth-*.test.ts يقسمون البذور والأيدي بينهم
+ * عشان jest يشغّلهم مع بعض. معايير 2ب على أول عصرين في managers.ts.
  */
 import { ERAS, HQS } from '../src/data/balance';
 import { bestGenre, fillManager, goodManager, playRun, runHitRate, type HandSpeed, type Manager } from '../src/engine/bots';
-import { yearOf, type Run } from '../src/engine/run';
+import { yearAt, type Run } from '../src/engine/run';
 import { mean, pct } from './managers';
 
-const DEPTH = 8;
+const FROM = ERAS[2].from;
 export const FAST: HandSpeed = [0.8, 1.6];
 export const SLOW: HandSpeed = [1.5, 2.5];
 
@@ -17,7 +17,7 @@ interface Played {
   broke: number;
   /** ضربات 2001–2007. */
   hits: number;
-  /** الدور انشرى في الزيارة اللي بعد المشروع رقم كذا (null = ما انشرى). */
+  /** الشهر اللي انشرى فيه الدور (null = ما انشرى). */
   floorAt: (number | null)[];
   /** صافي أول لعبتين بعد شراء الدور. */
   hitNets: number[];
@@ -30,35 +30,36 @@ export function playAll(seeds: readonly number[], hand: HandSpeed, manager?: Man
   const missNets: number[] = [];
   const runs = seeds.map((s) => {
     let bought: number | null = null;
-    const note = (run: Run) => {
-      if (bought === null || run.index > bought + 2) return;
-      const { sales, salaries, rent } = run.settlement!;
-      (run.shelf[run.index].hit ? hitNets : missNets).push(sales - salaries - rent);
-    };
+    let left = 2;
     const run = playRun(s, bestGenre, {
       hand,
+      // حساب أول لعبتين بعد الدور
+      onSettle: (r) => {
+        if (bought === null || left-- <= 0) return;
+        // ورقة الحساب كاملة: دخل الألعاب القديمة جزء منها (في 3أ ما كان فيه دخل بعد النزول)
+        const { income, sales, salaries, rent } = r.settlement!;
+        (r.shelf.at(-1)!.hit ? hitNets : missNets).push(income + sales - salaries - rent);
+      },
       manager: (r, rng) => {
-        note(r);
         manager?.(r, rng);
-        if (r.hq === 2) bought ??= r.index;
+        if (r.hq === 2) bought ??= r.month;
       },
     });
-    if (run.shelf.length > (bought ?? Infinity) + 1) note(run);
     floorAt.push(bought);
     return run;
   });
-  return { runs, broke: runs.filter((r) => r.outcome === 'bankrupt').length / runs.length, hits: runHitRate(runs, DEPTH), floorAt, hitNets, missNets };
+  return { runs, broke: runs.filter((r) => r.outcome === 'bankrupt').length / runs.length, hits: runHitRate(runs, FROM), floorAt, hitNets, missNets };
 }
 
 function report(title: string, { runs, broke, hits, floorAt, hitNets, missNets }: Played): string {
-  const games = runs.flatMap((r) => r.shelf.slice(DEPTH));
+  const games = runs.flatMap((r) => r.shelf.filter((g) => g.year >= FROM));
   const share = ERAS[2].genres.map(({ genre }) => {
     const g = games.filter((x) => x.genre === genre);
     return `${genre} ${pct(g.length / games.length)}/${pct(g.filter((x) => x.hit).length / (g.length || 1))}`;
   });
   const bought = floorAt.filter((i) => i !== null).length;
   return (
-    `${title}: إفلاس ${pct(broke)}، ضربات 2001–2007 ${pct(hits)}، كل سنة ${[8, 9, 10, 11].map((i) => pct(runHitRate(runs, i, i + 1))).join(' ')}` +
+    `${title}: إفلاس ${pct(broke)}، ضربات 2001–2007 ${pct(hits)}، كل سنتين ${[2001, 2003, 2005, 2007].map((y) => pct(runHitRate(runs, y, y + 1))).join(' ')}` +
     `\n  الدور ${pct(bought / runs.length)}، صافي أول لعبتين: ضربة ${mean(hitNets).toFixed(0)} (${hitNets.length})، بدونها ${mean(missNets).toFixed(0)} (${missNets.length})` +
     `\n  اختياره/ضرباته: ${share.join('، ')}`
   );
@@ -69,11 +70,11 @@ export function checkFast(title: string, seeds: readonly number[]): void {
   describe(`معايير 3أ على ${title}، سحبة كل 0.8–1.6 ث`, () => {
     const good = playAll(seeds, FAST, goodManager());
 
-    test('4: «يدير زين» يوصل 2007 في 85٪ أو أكثر، وضرباته من 2001 بين 65 و92٪', () => {
+    // الحد الأعلى (92٪) صار معيار 7 في 3ب، على «يلعب كامل»: studio.ts
+    test('4: «يدير زين» يوصل 2007 في 85٪ أو أكثر، وضرباته من 2001 65٪ أو أكثر', () => {
       console.log(report(`يدير زين، ${title}`, good));
       expect(1 - good.broke).toBeGreaterThanOrEqual(0.85);
       expect(good.hits).toBeGreaterThanOrEqual(0.65);
-      expect(good.hits).toBeLessThanOrEqual(0.92);
     });
 
     test('5: «ما يكبّر» 10٪ أو أقل', () => {
@@ -105,10 +106,10 @@ export function checkSlow(title: string, seeds: readonly number[]): void {
       expect(1 - good.broke).toBeGreaterThanOrEqual(0.85);
     });
 
-    test('11ب: ملأ المحل بدون صوت ويدّخر: الدور في يده قبل مشروع 2005 في نص الجولات أو أكثر، وإفلاسه 10٪ أو أقل', () => {
+    test('11ب: ملأ المحل بدون صوت ويدّخر: الدور في يده قبل 2005 في نص الجولات أو أكثر، وإفلاسه 10٪ أو أقل', () => {
       const stuck = playAll(seeds, SLOW, fillManager({ skip: ['sound', 'story'], saver: true }));
-      const inTime = stuck.floorAt.filter((i) => i !== null && yearOf(i + 1) <= 2005).length / seeds.length;
-      console.log(`${report(`ملأ المحل بدون صوت، ${title}`, stuck)}\n  الدور بـ${HQS[2].price} قبل مشروع 2005: ${pct(inTime)}`);
+      const inTime = stuck.floorAt.filter((i) => i !== null && yearAt(i) < 2005).length / seeds.length;
+      console.log(`${report(`ملأ المحل بدون صوت، ${title}`, stuck)}\n  الدور بـ${HQS[2].price} قبل 2005: ${pct(inTime)}`);
       expect(inTime).toBeGreaterThanOrEqual(0.5);
       expect(stuck.broke).toBeLessThanOrEqual(0.1);
     });

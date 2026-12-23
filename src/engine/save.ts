@@ -2,22 +2,25 @@
  * حفظ الجولة: نص واحد فيه رقم إصدار وحالة الجولة، واسترجاعها بعد ما تنفحص حقل حقل.
  * منطق نقي بدون تخزين ولا متصفح (التخزين نفسه في src/ui/keep.ts).
  *
- * ما ننحفظ إلا بين المشاريع: اختيار، أو دكّان، أو النهاية. المشروع الشغّال ما ينحفظ، واللي قفل وسطه يرجع لاختياره
- * بنفس الأغلفة (العشوائية كلها من rngState المحفوظ، فالباقي يطلع بالحرف).
+ * ما ننحفظ إلا بين الشغلات: اختيار، أو دكّان، أو النهاية. الشغلة الجارية ما تنحفظ، واللي قفل وسطها يرجع لاختياره بنفس
+ * الأغلفة (أو لدكّانه لو كان يبحث) بنفس التاريخ والرصيد. العشوائية كلها من rngState المحفوظ، فالباقي يطلع بالحرف.
  */
 import { ERAS, HQS, RESEARCH, STUDIO } from '../data/balance';
 import { SKILLS, wantedSales, type Skill } from './project';
-import { eraOf, LAMPS_MAX, openGenres, researchOpen, RUN_PROJECTS, yearOf, type Genre, type Run } from './run';
+import { END_MONTH, eraAt, LAMPS_MAX, monthAt, openGenres, yearAt, type Genre, type Run } from './run';
 
-/** يزيد كل ما تغيّر شكل Run، أو طالت الجولة (3ب و3ج): الجولة القديمة ما تنفهم على القواعد الجديدة. */
-export const SAVE_VERSION = 3;
+/** يزيد كل ما تغيّر شكل Run، أو طالت الجولة: الجولة القديمة ما تنفهم على القواعد الجديدة. */
+export const SAVE_VERSION = 4;
+
+/** آخر شهر توصله جولة: آخر لعبة تبدأ في ديسمبر 2007 وتاخذ مهلتها. */
+const LAST_MONTH = END_MONTH - 1 + ERAS[ERAS.length - 1].months;
 
 /** outdated = محفوظة من إصدار ثاني، broken = الملف خربان. الاثنين يعني جولة جديدة. */
 export type Loaded = { run: Run } | 'none' | 'outdated' | 'broken';
 
 export function packRun(run: Run): string {
-  if (run.phase === 'making') throw new Error('المشروع الشغّال ما ينحفظ');
-  return JSON.stringify({ v: SAVE_VERSION, run: { ...run, current: null } });
+  if (run.phase === 'making' || run.phase === 'research') throw new Error('الشغلة الجارية ما تنحفظ');
+  return JSON.stringify({ v: SAVE_VERSION, run: { ...run, current: null, lab: null } });
 }
 
 type Fields = Record<string, unknown>;
@@ -41,16 +44,23 @@ function isTeam(x: unknown, desks: number): boolean {
   return team.length > 0 && unique(team.map((m) => m.desk)) && team.some((m) => !m.training);
 }
 
-function isShelf(x: unknown, games: number): boolean {
-  return (
-    isList(x, (g, i) => isObject(g) && isGenre(g.genre) && isText(g.name) && g.year === yearOf(i) && typeof g.average === 'number' && g.average >= STUDIO.SCORE_MIN && g.average <= STUDIO.SCORE_MAX && g.hit === g.average >= STUDIO.HIT_AVERAGE) &&
-    x.length === games
-  );
+/** الرف بترتيب نزوله: كل لعبة بدت بعد ما نزلت اللي قبلها، وأخذت من شهر لين مهلة عصرها. today = التاريخ. */
+function isShelf(x: unknown, today: number): boolean {
+  let before = 0;
+  return isList(x, (g) => {
+    if (!isObject(g) || !isGenre(g.genre) || !isText(g.name) || !isInt(g.year) || !isInt(g.released, before + 1, today) || !isInt(g.sales, 0)) return false;
+    if (typeof g.average !== 'number' || g.average < STUDIO.SCORE_MIN || g.average > STUDIO.SCORE_MAX || g.hit !== g.average >= STUDIO.HIT_AVERAGE) return false;
+    // شهر البداية ما ينحفظ، بس سنته تنحفظ: لازم يكون فيها شهر ينفع
+    const from = Math.max(before, monthAt(g.year));
+    const to = Math.min(g.released - 1, monthAt(g.year + 1) - 1);
+    before = g.released;
+    return from <= to && g.released - to <= eraAt(from).months;
+  });
 }
 
-/** أغلفة المشروع: نفس أنواع عصره بترتيبها، وعدد مهامه، وفيها واحد مفتوح على الأقل. */
-function areCovers(x: unknown, index: number): boolean {
-  const era = eraOf(index);
+/** أغلفة الاختيار: نفس أنواع عصره بترتيبها، وعدد مهامه، وفيها واحد مفتوح على الأقل. */
+function areCovers(x: unknown, month: number): boolean {
+  const era = eraAt(month);
   return (
     isList(x, (c, i) => isObject(c) && c.genre === era.genres[i]?.genre && isList(c.tasks, isSkill) && c.tasks.length === era.taskCount && isFlag(c.locked)) &&
     x.length === era.genres.length &&
@@ -58,32 +68,42 @@ function areCovers(x: unknown, index: number): boolean {
   );
 }
 
-/** الجمهور والأبحاث. اللامع لازم يكون مفتوح في اللعبة الجاية على الرف، واللمبات ما تجي إلا من لعبة أو كيس. */
+/** المركز واللمبات واللامع. اللمبات ما تجي إلا من مشاريع أبحاث، واللامع لازم يكون مفتوح في اللعبة الجاية. */
 function isStudio(run: Run): boolean {
-  const { wanted, lamps, bags, settlement, phase } = run;
-  if (!isInt(lamps, settlement?.lamps ?? 0, LAMPS_MAX) || !isInt(bags, 0, phase === 'shop' ? lamps - settlement!.lamps : 0)) return false;
-  if (lamps > 0 && !researchOpen(run)) return false;
-  return phase === 'over' ? wanted === null : isGenre(wanted) && openGenres(run.shelf).includes(wanted);
+  const { wanted, centre, lamps, jobs, shelf, month, phase } = run;
+  const researched = jobs - shelf.length;
+  if (!isFlag(centre) || !isInt(lamps, 0, Math.min(LAMPS_MAX, researched * RESEARCH.TASKS)) || researched < 0) return false;
+  if (researched > 0 && !centre) return false;
+  if (centre && yearAt(month) < RESEARCH.OPENS) return false;
+  if (jobs === 0 && month > 0) return false;
+  return phase === 'over' ? wanted === null : isGenre(wanted) && openGenres(shelf, eraAt(month)).includes(wanted);
 }
 
-function isSettlement(x: unknown, cash: unknown, crew: number): boolean {
-  if (!isObject(x) || !isInt(x.baseSales, 0) || (x.sales !== x.baseSales && x.sales !== wantedSales(x.baseSales)) || !isInt(x.lamps, 0, RESEARCH.LAMP_AT.length)) return false;
-  return [x.sales, x.salaries, x.rent].every((n) => isInt(n, 0)) && isInt(x.cashBefore) && isInt(x.cashAfter) && isInt(cash) && isList(x.graduates, (id) => isInt(id, 0, crew - 1));
+function isSettlement(x: unknown, run: Fields, crew: number): boolean {
+  if (!isObject(x) || !isFlag(x.research) || !isInt(x.months, 1, run.month as number)) return false;
+  if (![x.income, x.sales, x.baseSales, x.salaries, x.rent].every((n) => isInt(n, 0)) || !isInt(x.cashBefore, 0) || !isInt(x.cashAfter) || !isInt(run.cash)) return false;
+  if (x.sales !== x.baseSales && x.sales !== wantedSales(x.baseSales as number)) return false;
+  if (x.cashAfter !== (x.cashBefore as number) + (x.sales as number) - (x.salaries as number) - (x.rent as number)) return false;
+  if (!isInt(x.lamps, 0, x.research ? Math.min(RESEARCH.TASKS, run.lamps as number) : 0) || (x.research && x.sales !== 0)) return false;
+  return isList(x.graduates, (id) => isInt(id, 0, crew - 1));
 }
 
-/** هل هذي حالة ممكن توصلها الجولة فعلاً؟ الحقول وحدها ما تكفي: رف ناقص أو مكتب برا المقر يعطّل الشاشة بعدين. */
+/** هل هذي حالة ممكن توصلها الجولة فعلاً؟ الحقول وحدها ما تكفي: رف من المستقبل أو مكتب برا المقر يعطّل الشاشة بعدين. */
 function isRun(x: unknown): x is Run {
   if (!isObject(x)) return false;
-  const { phase, index, hq, team, outcome, current } = x;
-  if (!isInt(x.rngState) || !isInt(x.seed) || !isInt(index, 0, RUN_PROJECTS - 1) || !isInt(hq, 0, HQS.length - 1) || current !== null) return false;
-  if (!isTeam(team, HQS[hq].desks) || !areCovers(x.covers, index)) return false;
+  const { phase, month, hq, team, outcome, shelf, settlement } = x;
+  if (!isInt(x.rngState) || !isInt(x.seed) || !isInt(x.jobs, 0) || !isInt(month, 0, LAST_MONTH) || !isInt(hq, 0, HQS.length - 1) || x.current !== null || x.lab !== null) return false;
+  if (!isTeam(team, HQS[hq].desks) || !isShelf(shelf, month)) return false;
   const crew = (team as unknown[]).length;
   if (!isList(x.candidates, (c) => isPerson(c)) || !unique((x.candidates as Fields[]).map((c) => c.id))) return false;
-  if (phase === 'choose') return isInt(x.cash, 0) && outcome === null && x.settlement === null && x.candidates.length === 0 && isShelf(x.shelf, index);
-  if (!isShelf(x.shelf, index + 1) || !isSettlement(x.settlement, x.cash, crew)) return false;
-  if (phase === 'shop') return isInt(x.cash, 0) && outcome === null && index < RUN_PROJECTS - 1 && (x.candidates.length === 0 || crew < HQS[hq].desks);
-  if (phase !== 'over' || x.candidates.length > 0) return false;
-  return outcome === 'bankrupt' ? isInt(x.cash, -Infinity, -1) : outcome === 'finished' && isInt(x.cash, 0) && index === RUN_PROJECTS - 1;
+  if (phase === 'choose') return isInt(x.cash, 0) && outcome === null && settlement === null && x.candidates.length === 0 && month < END_MONTH && areCovers(x.covers, month);
+  // الدكّان والنهاية: الأغلفة ما انعرضت لسه، وآخر شغلة محسوبة. إذا كانت لعبة فهي آخر الرف ونزلت اليوم
+  if (!isList(x.covers, () => false) || !isSettlement(settlement, x, crew)) return false;
+  const last = (shelf as Fields[]).at(-1);
+  if (!(settlement as Fields).research && (last?.released !== month || last.sales !== (settlement as Fields).sales)) return false;
+  if (phase === 'shop') return isInt(x.cash, 0) && outcome === null && month < END_MONTH && (x.candidates.length === 0 || crew < HQS[hq].desks);
+  if (phase !== 'over' || x.candidates.length > 0 || (settlement as Fields).research) return false;
+  return outcome === 'bankrupt' ? isInt(x.cash, -Infinity, -1) : outcome === 'finished' && isInt(x.cash, 0);
 }
 
 export function unpackRun(text: string | null | undefined): Loaded {

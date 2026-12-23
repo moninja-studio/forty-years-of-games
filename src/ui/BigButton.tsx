@@ -96,7 +96,7 @@ export function ExpandButton({ price, rent, desks, cash, locked, early, look, wi
     <Pressable
       testID="expand"
       accessibilityRole="button"
-      accessibilityLabel={`وسّع: ${desks} مكاتب. السعر ${price}، والإيجار ${rent} كل لعبة${early ? `. ${early.join(': ')}` : locked ? '. الرصيد ما يكفي' : need ? `. انتبه، بعدها ${need}` : ''}`}
+      accessibilityLabel={`وسّع: ${desks} مكاتب. السعر ${price} ألف، والإيجار ${rent} ألف في الشهر${early ? `. ${early.join(': ')}` : locked ? '. الرصيد ما يكفي' : need ? `. انتبه، بعدها ${need}` : ''}`}
       onPress={press}
     >
       {({ pressed }) => (
@@ -108,9 +108,9 @@ export function ExpandButton({ price, rent, desks, cash, locked, early, look, wi
           )}
           <View style={styles.row}>
             {locked && <LockIcon size={15} color={COLORS.ink} />}
-            <Text style={[styles.expandText, early && styles.earlyText, !!need && styles.expandWarned]}>{early ? early[0] : `وسّع ${price}`}</Text>
+            <Text style={[styles.expandText, early && styles.earlyText, !!need && styles.expandWarned]}>{early ? early[0] : `وسّع ${price} ألف`}</Text>
           </View>
-          <Text style={[styles.rent, locked && styles.lockedText, !!need && styles.rentWarned]}>{early ? early[1] : `وإيجار ${rent}`}</Text>
+          <Text style={[styles.rent, locked && styles.lockedText, !!need && styles.rentWarned]}>{early ? early[1] : `إيجاره ${rent} في الشهر`}</Text>
           {need && <Warning look={look} testID="expand-risk" />}
         </View>
       )}

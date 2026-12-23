@@ -5,9 +5,9 @@
  * فالواجهة تنادي step() من حلقة الإطارات، والبوتات تنادينها في حلقة عادية بدون شاشة.
  * العشوائية كلها من rng.ts ببذرة: نفس البذرة ونفس الحركات = نفس النتيجة.
  */
-import { AUDIENCE, RESEARCH, STUDIO } from '../data/balance';
+import { AUDIENCE, CLOCK, STUDIO } from '../data/balance';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
-import { nextFloat, randInt, seedToState, shuffle, streamOf, type RngHolder } from './rng';
+import { randInt, seedToState, shuffle, type RngHolder } from './rng';
 
 export type Skill = 'code' | 'art' | 'sound' | 'story';
 /** بترتيب دخولهم اللعبة. */
@@ -18,13 +18,11 @@ export interface Employee {
   name: string;
   skill: Skill;
   stars: number; // 1..3
-  /** المهمة اللي يشتغل عليها الحين، أو null إذا فاضي أو معه لمبة. */
+  /** المهمة اللي يشتغل عليها الحين، أو null إذا فاضي. */
   taskId: number | null;
-  /** يشتغل على لمبة أبحاث. */
-  onLamp: boolean;
-  /** خطوات الشغل اللي خلّصها في المهمة (أو اللمبة) الحالية. */
+  /** خطوات الشغل اللي خلّصها في المهمة الحالية. */
   workDone: number;
-  /** خطوات الشغل اللي تحتاجها المهمة (أو اللمبة) الحالية. */
+  /** خطوات الشغل اللي تحتاجها المهمة الحالية. */
   workNeeded: number;
 }
 
@@ -40,11 +38,11 @@ export interface Task {
   onSkill: boolean;
 }
 
-/** سحبة مقبولة: مين أخذ وش ومتى. */
+/** سحبة مقبولة: مين أخذ وش ومتى. employeeId = null: راحت للمحرك. */
 export interface Assignment {
   tick: number;
   taskId: number;
-  employeeId: number;
+  employeeId: number | null;
   onSkill: boolean;
 }
 
@@ -64,18 +62,6 @@ export interface Review {
   unfinished: number;
 }
 
-/** لمبات الأبحاث في لعبة وحدة. وحدة بالكثير منوّرة في نفس الوقت. */
-export interface Lamps {
-  /** متى تنوّر كل وحدة (بالخطوات)، بالترتيب. */
-  at: readonly number[];
-  /** المنوّرة الحين، أو الجاية. */
-  next: number;
-  /** بيد اللاعب: ما تطفي لين يفلتها. */
-  held: boolean;
-  /** كم لمبة أخذها الفريق. تنحسب أول ما ياخذها الموظف. */
-  caught: number;
-}
-
 export interface Project extends RngHolder {
   seed: number;
   tick: number;
@@ -88,11 +74,14 @@ export interface Project extends RngHolder {
   taskLength: number;
   employees: Employee[];
   tasks: Task[];
-  lamps: Lamps;
   /** شحنات المحرك الباقية: كل وحدة تخلّص مهمة. */
   charges: number;
   log: Assignment[];
-  /** null أثناء الصناعة؛ تنحسب أول ما تخلص المهام أو يخلص الوقت. */
+  /** مشروع أبحاث: ما فيه نقاد ولا مبيعات، وكل مهمة تخلص = لمبة. */
+  research: boolean;
+  /** خلصت المهام أو خلص الوقت: الساعة وقفت. */
+  over: boolean;
+  /** تقييم اللعبة، ينحسب أول ما تخلص. يبقى null في الأبحاث. */
   review: Review | null;
 }
 
@@ -109,18 +98,15 @@ export interface ProjectSetup {
   wanted?: boolean;
   /** طول المهمة (بدونه 1). */
   taskLength?: number;
-  /** كم لمبة ناقصة للأبحاث: ما ينوّر أكثر منها بعد ما تنمسك. بدونها ما تنوّر ولا وحدة. */
-  lampsWanted?: number;
   /** شحنات المحرك (بدونها صفر). */
   charges?: number;
+  research?: boolean;
   team?: readonly TeamMember[];
   /** قائمة مهام محددة (للاختبارات). بدونها: خلطة عشوائية من balance. */
   tasks?: readonly Skill[];
 }
 
 export type AssignResult = 'ok' | 'busy' | 'taken' | 'over' | 'invalid';
-/** off = اللمبة مو منوّرة. */
-export type LampResult = 'ok' | 'busy' | 'off' | 'over' | 'invalid';
 /** empty = ما بقى فيه شحنة (أو ما فيه محرك). */
 export type EngineResult = 'ok' | 'empty' | 'taken' | 'over' | 'invalid';
 
@@ -131,6 +117,17 @@ export function secondsToTicks(seconds: number): number {
   return round(seconds * STUDIO.TICKS_PER_SECOND);
 }
 
+/** خطوات الشهر الواحد. */
+export const MONTH_TICKS = secondsToTicks(CLOCK.MONTH_SECONDS);
+
+/** كم ورقة انقلبت من التقويم من أول الشغلة. اللي يخلّص وسط الشهر، شهره ينحسب كامل. */
+export function monthsOf(p: Pick<Project, 'tick' | 'over'>): number {
+  return p.over ? Math.ceil(p.tick / MONTH_TICKS) : Math.floor(p.tick / MONTH_TICKS);
+}
+
+/** مهلة الشغلة بالشهور: قطع الحلقة. */
+export const deadlineOf = (p: Pick<Project, 'totalTicks'>): number => round(p.totalTicks / MONTH_TICKS);
+
 function clampStars(stars: number): number {
   return max(STUDIO.STARS_MIN, min(STUDIO.STARS_MAX, round(stars)));
 }
@@ -140,19 +137,6 @@ export function taskTicks(emp: Pick<Employee, 'skill' | 'stars'>, skill: Skill, 
   const base = STUDIO.TASK_SECONDS_BY_STARS[clampStars(emp.stars) - 1];
   const mult = emp.skill === skill ? 1 : STUDIO.OFF_SKILL_TIME_MULT;
   return secondsToTicks(base * mult * length);
-}
-
-/** اللمبة تاخذ من الموظف وقت مهمة من تخصصه، مهما كان لونه. */
-export function lampTicks(emp: Pick<Employee, 'skill' | 'stars'>, length: number): number {
-  return round(taskTicks(emp, emp.skill, length) * RESEARCH.LAMP_LENGTH);
-}
-
-const LAMP_ON = secondsToTicks(RESEARCH.LAMP_SECONDS);
-
-/** مواعيد اللمبات. من مجرى لحاله، فالنقاد والأسماء ما يتغيرون معها. */
-function lampTimes(seed: number, totalTicks: number, count: number): number[] {
-  const rng = streamOf(seed, 0, 2);
-  return RESEARCH.LAMP_AT.slice(0, count).map((at) => round(at * totalTicks + secondsToTicks(RESEARCH.LAMP_JITTER) * (nextFloat(rng) * 2 - 1)));
 }
 
 export function createProject(seed: number, setup: ProjectSetup = {}): Project {
@@ -170,13 +154,12 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
 
   const team: readonly TeamMember[] = setup.team ?? STUDIO.START_TEAM;
   const names = shuffle(rng, [...MALE_NAMES, ...FEMALE_NAMES]);
-  const totalTicks = secondsToTicks(setup.seconds ?? STUDIO.PROJECT_SECONDS);
 
   return {
     seed,
     rngState: rng.rngState,
     tick: 0,
-    totalTicks,
+    totalTicks: secondsToTicks(setup.seconds ?? STUDIO.PROJECT_SECONDS),
     salesMult: setup.salesMult ?? 1,
     wanted: setup.wanted ?? false,
     taskLength: setup.taskLength ?? 1,
@@ -186,25 +169,25 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
       skill: m.skill,
       stars: clampStars(m.stars),
       taskId: null,
-      onLamp: false,
       workDone: 0,
       workNeeded: 0,
     })),
     tasks: skills.map((skill, i) => ({ id: i, skill, status: 'waiting', employeeId: null, onSkill: false })),
-    lamps: { at: lampTimes(seed, totalTicks, setup.lampsWanted ?? 0), next: 0, held: false, caught: 0 },
     charges: setup.charges ?? 0,
     log: [],
+    research: setup.research ?? false,
+    over: false,
     review: null,
   };
 }
 
 export function isFree(e: Employee): boolean {
-  return e.taskId === null && !e.onLamp;
+  return e.taskId === null;
 }
 
 /** هل تنقبل هذي السحبة؟ (بدون ما تغيّر شي) */
 export function checkAssign(p: Project, taskId: number, employeeId: number): AssignResult {
-  if (p.review) return 'over';
+  if (p.over) return 'over';
   const task = p.tasks[taskId];
   const emp = p.employees[employeeId];
   if (!task || !emp) return 'invalid';
@@ -229,48 +212,9 @@ export function assign(p: Project, taskId: number, employeeId: number): AssignRe
   return 'ok';
 }
 
-/** هل فيه لمبة منوّرة الحين (على الشاشة أو بيد اللاعب)؟ */
-export function lampOn(p: Project): boolean {
-  const { at, next, held } = p.lamps;
-  return !p.review && next < at.length && p.tick >= at[next] && (held || p.tick < at[next] + LAMP_ON);
-}
-
-/** مسك اللمبة: ما تطفي وهي بيده. */
-export function grabLamp(p: Project): boolean {
-  if (!lampOn(p)) return false;
-  p.lamps.held = true;
-  return true;
-}
-
-/** أفلتها بدون ما ياخذها أحد: ترجع مكانها لو باقي من وقتها، وإلا تطفي. */
-export function dropLamp(p: Project): void {
-  p.lamps.held = false;
-  expireLamps(p);
-}
-
-function expireLamps({ lamps, tick }: Project): void {
-  while (!lamps.held && lamps.next < lamps.at.length && tick >= lamps.at[lamps.next] + LAMP_ON) lamps.next++;
-}
-
-/** اللمبة لأي موظف فاضي، أي لون. تنحسب من لحظتها، ويبقى مشغول لين يخلّصها. المشغول يرفضها وتبقى بيد اللاعب لين dropLamp. */
-export function assignLamp(p: Project, employeeId: number): LampResult {
-  if (p.review) return 'over';
-  const emp = p.employees[employeeId];
-  if (!emp) return 'invalid';
-  if (!lampOn(p)) return 'off';
-  if (!isFree(emp)) return 'busy';
-  emp.onLamp = true;
-  emp.workDone = 0;
-  emp.workNeeded = lampTicks(emp, p.taskLength);
-  p.lamps.caught++;
-  p.lamps.held = false;
-  p.lamps.next++;
-  return 'ok';
-}
-
 /** المحرك يخلّص أي مهمة تنتظر بنفس اللحظة، متقنة، وتنقص شحنة. */
 export function feedEngine(p: Project, taskId: number): EngineResult {
-  if (p.review) return 'over';
+  if (p.over) return 'over';
   const task = p.tasks[taskId];
   if (!task) return 'invalid';
   if (task.status !== 'waiting') return 'taken';
@@ -278,34 +222,33 @@ export function feedEngine(p: Project, taskId: number): EngineResult {
   p.charges--;
   task.status = 'done';
   task.onSkill = true;
+  p.log.push({ tick: p.tick, taskId, employeeId: null, onSkill: true });
   return 'ok';
 }
 
 function rest(emp: Employee): void {
   emp.taskId = null;
-  emp.onLamp = false;
   emp.workDone = 0;
   emp.workNeeded = 0;
 }
 
 /** خطوة وقت وحدة: الموظفين يشتغلون، والمخلّص يطير للعبة، وبعدها نشيك على النهاية. */
 export function step(p: Project): void {
-  if (p.review) return;
+  if (p.over) return;
   for (const emp of p.employees) {
     if (isFree(emp)) continue;
     emp.workDone++;
     if (emp.workDone >= emp.workNeeded) {
-      if (emp.taskId !== null) p.tasks[emp.taskId].status = 'done';
+      p.tasks[emp.taskId!].status = 'done';
       rest(emp);
     }
   }
   p.tick++;
-  expireLamps(p);
   if (p.tick >= p.totalTicks || p.tasks.every((t) => t.status === 'done')) finish(p);
 }
 
 export function advance(p: Project, ticks: number): void {
-  for (let i = 0; i < ticks && !p.review; i++) step(p);
+  for (let i = 0; i < ticks && !p.over; i++) step(p);
 }
 
 /** القاعدة 3: المتقن نقطة، والعادي نص نقطة، واللي ما خلص صفر. */
@@ -335,6 +278,8 @@ export const wantedSales = (sales: number): number => Math.round(sales * AUDIENC
 function finish(p: Project): void {
   // اللي ما خلصت تنحسب صفر، والموظفين يوقفون.
   p.employees.forEach(rest);
+  p.over = true;
+  if (p.research) return;
   const { points, score } = scoreTasks(p.tasks);
   const critics: number[] = [];
   for (let i = 0; i < STUDIO.CRITICS; i++) {

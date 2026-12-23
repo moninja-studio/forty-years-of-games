@@ -2,7 +2,7 @@
 import { ENGINES } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
-import { gradeOf, nextGradeHits, type LastDeskWarning, type Outlook } from '../engine/run';
+import { gradeOf, nextGradeHits, yearAt, type LastDeskWarning, type Outlook, type Settlement } from '../engine/run';
 
 export function isFemale(name: string): boolean {
   return FEMALE_NAMES.includes(name);
@@ -13,12 +13,12 @@ export function isFemale(name: string): boolean {
  * ونجمته ما تلحق تفيد في هذي الجولة. نقولها بدل ما يدفع 60 ويكتشفها. ومثلها الراتب: كل نجمة تزيده لين آخر الجولة.
  */
 export function trainHint(lastGame: boolean): string {
-  return lastGame ? 'يغيب عن آخر لعبة' : 'يغيب مشروع، ويرجع بنجمة وراتب أعلى';
+  return lastGame ? 'يغيب عن آخر لعبة' : 'يغيب شغلة وحدة، ويرجع بنجمة وراتب أعلى';
 }
 
-/** وأنت شايل مرشّح: وش يزيد عليك كل لعبة لو وظّفته. */
+/** وأنت شايل مرشّح: وش يزيد عليك كل شهر لو وظّفته. */
 export function salaryHint(name: string, salary: number): string {
-  return `${isFemale(name) ? 'راتبها' : 'راتبه'} ${salary} كل لعبة`;
+  return `${isFemale(name) ? 'راتبها' : 'راتبه'} ${salary} ألف في الشهر`;
 }
 
 /** «الصوت جاي»، «القصة جاية»: ما يطلع التحذير إلا عن تخصص دخل بعد البداية، والباقي احتياط. */
@@ -47,8 +47,8 @@ export function placeHint(name: string): string {
 export function awayHint(names: readonly string[], lastGame: boolean): string {
   const verb = names.length > 1 ? 'يغيبون' : isFemale(names[0]) ? 'تغيب' : 'يغيب';
   if (lastGame) return `${verb} عن آخر لعبة`;
-  if (names.length > 1) return 'يغيبون مشروع، ويرجعون بنجمة';
-  return `${verb} المشروع الجاي، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
+  if (names.length > 1) return 'يغيبون شغلة وحدة، ويرجعون بنجمة';
+  return `${verb} الشغلة الجاية، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
 }
 
 /**
@@ -59,20 +59,25 @@ export function needText({ risk, need }: Outlook): string | null {
   if (risk === 'none') return null;
   if (risk === 'short') return 'ما تكفي ضربة';
   // ما نقول «لازم ضربة»: لعبة لامعة بدون ضربة ممكن تكفي
-  return risk === 'wanted' ? 'ما يكفي إلا اللامع' : `لازم تبيع ${need}`;
+  return risk === 'wanted' ? 'ما يكفي إلا اللامع' : `لازم تبيع ${need} ألف`;
 }
 
-/** لمبة، لمبتين، 3 إلى 10 لمبات، ومن 11 ترجع مفرد. */
-const lampsWord = (n: number): string => (n === 1 ? 'لمبة' : n === 2 ? 'لمبتين' : `${n} ${n <= 10 ? 'لمبات' : 'لمبة'}`);
+/** أسماء الشهور على التقويم. */
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'] as const;
+export const monthName = (month: number): string => MONTHS[month % 12];
+/** «مارس 1987». month = كم شهر من يناير 1985. */
+export const dateText = (month: number): string => `${monthName(month)} ${yearAt(month)}`;
 
-/** تحت سعر الكيس وهو بيدك: كم باقي للمحرك، قبل هذا الكيس. */
-export const bagHint = (left: number): string => `باقي ${lampsWord(left)} للمحرك`;
+/** شهر، شهرين، 3 إلى 10 شهور، ومن 11 ترجع مفرد. */
+export const monthsText = (n: number): string => (n === 1 ? 'شهر' : n === 2 ? 'شهرين' : `${n} ${n <= 10 ? 'شهور' : 'شهر'}`);
 
-/** وصل المحرك (level 1)، أو كبر. */
-export function engineNews(level: number): string {
+/** «رواتب 11 شهر»، «رواتب وإيجار 14 شهر»: خانة الحساب، على شهور الشغلة. */
+export const billText = ({ rent, months }: Pick<Settlement, 'rent' | 'months'>): string => `${rent > 0 ? 'رواتب وإيجار' : 'رواتب'} ${monthsText(months)}`;
+
+/** المحرك كبر بعد الأبحاث: عنوان، وسطر تحته. */
+export function engineNews(level: number): readonly [string, string] {
   const { charges } = ENGINES[level - 1];
-  const tasks = charges === 1 ? 'مهمة' : charges === 2 ? 'مهمتين' : `${charges} مهام`;
-  return `${level === 1 ? 'المحرك صار عندك!' : 'المحرك كبر!'} يخلّص ${tasks} كل لعبة`;
+  return ['المحرك كبر!', `يخلّص ${charges === 1 ? 'مهمة' : charges === 2 ? 'مهمتين' : `${charges} مهام`} كل لعبة`];
 }
 
 /** الضربة وعددها: ضربة، ضربتين، 3 إلى 10 ضربات، ومن 11 ترجع مفرد («12 ضربة»). الرقم نفسه مكتوب كبير جنبها. */

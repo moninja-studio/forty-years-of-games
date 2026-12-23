@@ -1,5 +1,4 @@
-/** معايير 3ب على بذور المعيار، بيد الوثيقة. */
-import { range } from './managers';
+/** معايير 3ب: يد الوثيقة على بذور المعيار. */
 import { checkStudio } from './studio';
 
-checkStudio('بذور المعيار 1–200', range(1, 200), 'fast');
+checkStudio('main', 'fast');

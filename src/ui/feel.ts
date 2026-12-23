@@ -9,7 +9,10 @@ import type { Era } from '../data/balance';
 import type { Grade } from '../engine/run';
 import { sound } from './sound';
 import { ERA_SOUND, type Scene } from './sound/mix';
-import { SCALE_STEPS } from './sound/table';
+import { SCALE_STEPS, SOUNDS } from './sound/table';
+
+/** نوتات العد في النهاية: السلم، وفوقه نوتات tally. */
+const NOTES = SCALE_STEPS + SOUNDS.tally.files.length;
 
 /**
  * المتصفح يمنع الاهتزاز قبل أول لمسة، ويكتبها خطأ في الكونسول (شاشة النهاية تنفتح من المحفوظ بدون لمسة).
@@ -61,27 +64,17 @@ export const feel = {
   },
 
   // ----- الأبحاث (3ب): الأصوات أقرب شي موجود، لين يجي صوتها -----
-  /** اللمبة نوّرت. */
-  lampOn() {
-    soft();
-    sound.play('graduate');
-  },
-  /** موظف أخذ اللمبة. ما تعزف نوتة من اللحن: «صحيح = نوتة» للمهام بس. */
-  lamp() {
-    light();
-    sound.play('hire');
-  },
   /** المحرك خلّص مهمة: متقنة، فلها نوتتها. */
   engine() {
     medium();
     sound.play('match');
   },
-  /** كيس فلوس على لوحة الأبحاث. */
-  bag() {
-    medium();
-    sound.play('train');
+  /** مهمة بحث خلصت، ولمبتها نوّرت على المحرك. */
+  lampOn() {
+    soft();
+    sound.play('graduate');
   },
-  /** خبر على لوحة الأبحاث: فتحت، أو وصل المحرك أو كبر. */
+  /** المركز صار لك، أو المحرك كبر. */
   research() {
     success();
     sound.play('sign');
@@ -162,7 +155,7 @@ export const feel = {
     soft();
     sound.play('shelve');
   },
-  /** ورقة التقويم تنقلب. */
+  /** سنة جديدة على التقويم. الشهور تنقلب بدون صوت: كل ثانيتين كثير. */
   year() {
     sound.play('year');
   },
@@ -204,9 +197,10 @@ export const feel = {
   },
 
   // ----- النهاية -----
-  /** ضربة على الرف تنعد. nth = كم وصل العد: كل وحدة أعلى من اللي قبلها. */
-  tally(nth: number) {
+  /** ضربة على الرف تنعد. nth = كم وصل العد من كم: كل وحدة أعلى من اللي قبلها، وإذا الضربات أكثر من النوتات تتوزع عليها. */
+  tally(count: number, total: number) {
     soft();
+    const nth = Math.ceil((count * Math.min(total, NOTES)) / total);
     if (nth <= SCALE_STEPS) sound.play('match', nth);
     else sound.play('tally', nth - SCALE_STEPS); // الجولة أطول من السلم: نوتات أعلى منه
   },
