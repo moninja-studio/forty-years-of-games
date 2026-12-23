@@ -1,4 +1,5 @@
 // المؤثرات: كل صوت دالة ترسم على لوح. المدد مأخوذة من MOTION في src/ui/theme.ts.
+import { INTRO_RATE, INTRO_SECONDS, intro } from './intro.mjs';
 import { pad, pluck } from './music2001.mjs';
 import { BEAT, HIGH, SCALE, TUNE, TUNE_2001 } from './notes.mjs';
 import { Track } from './synth.mjs';
@@ -34,14 +35,20 @@ const paper = (t, at, seconds, amp, band) => {
 };
 const note = (t, at, i, amp, decay = 0.09) => t.tone(at, { freq: SCALE[i][1], amp, decay, partials: TINE });
 
-/** اسم، وثواني، وعلو (dB على سماعة جوال)، ورسم. variants = نسخ تتبدل عشان التكرار ما يزهق. */
+/**
+ * اسم، وثواني، وعلو (dB على سماعة جوال)، ورسم. variants = نسخ تتبدل عشان التكرار ما يزهق.
+ * kbps: النغمات الصافية يكفيها 40 أو 48 (خطأ الترميز تحت الصوت بـ30 ديسيبل أو أكثر)، والضجيج والتصفيق والكلام 64.
+ */
 const list = [];
-const add = (name, seconds, loud, draw, { variants = 1, mp3 = false, kbps = 64 } = {}) => {
+const add = (name, seconds, loud, draw, { variants = 1, mp3 = false, kbps = 64, rate = mp3 ? MP3 : WAV } = {}) => {
   for (let v = 0; v < variants; v++) {
     const file = variants > 1 ? `${name}-${v + 1}` : name;
-    list.push({ name: file, event: name, seconds, loud, mp3, kbps, rate: mp3 ? MP3 : WAV, render(t) { draw(t, v); } });
+    list.push({ name: file, event: name, seconds, loud, mp3, kbps, rate, render(t) { draw(t, v); } });
   }
 };
+
+// ----- الانترو: لازم يبقى أول صوت في القائمة. ترتيبها = ترتيب الفك في out.web.ts، واللمسة ممكن تجي بسرعة -----
+add('intro', INTRO_SECONDS, -16, (t) => intro(t), { mp3: true, rate: INTRO_RATE });
 
 // ----- اليد: تتكرر مئة مرة في الجولة -----
 add('pick', 0.05, -33, (t, v) => {
@@ -79,7 +86,7 @@ add('tick', 0.09, -31, (t, v) => t.tone(0, { freq: [784, 622][v], amp: 0.8, atta
 add('timeup', 0.75, -23, (t) => {
   t.tone(0, { freq: 1396, amp: 0.7, attack: 0.001, decay: 0.12, partials: BELL });
   clack(t, 0, 0.2);
-}, { mp3: true });
+}, { mp3: true, kbps: 48 });
 // خلصت كل المهام قبل الوقت: ثلاث نقرات تقفل الشريط
 add('done', 0.42, -23, (t) => [2, 4, 7].forEach((n, i) => { clack(t, i * 0.085, 0.25); note(t, i * 0.085, n, 0.7, 0.045); }), { mp3: true });
 
@@ -118,8 +125,8 @@ add('hit', 1.3, -15, (t) => {
   [2, 4].forEach((n) => note(t, 0.325, n, 0.22, 0.16));
   claps(t, 0.16, 0.85, 60, 0.8);
 }, { mp3: true });
-add('plain', 0.4, -28, (t) => { note(t, 0, 3, 0.6, 0.06); note(t, 0.12, 2, 0.6, 0.075); }, { mp3: true });
-add('broke', 0.8, -23, (t) => [330, 294, 220].forEach((f, i) => t.tone(i * 0.17, { freq: f, amp: 0.7, attack: 0.006, decay: i === 2 ? 0.1 : 0.06, partials: [[1, 1, 1], [2, 0.7, 0.8], [3, 0.3, 0.6]] })), { mp3: true });
+add('plain', 0.4, -28, (t) => { note(t, 0, 3, 0.6, 0.06); note(t, 0.12, 2, 0.6, 0.075); }, { mp3: true, kbps: 48 });
+add('broke', 0.8, -23, (t) => [330, 294, 220].forEach((f, i) => t.tone(i * 0.17, { freq: f, amp: 0.7, attack: 0.006, decay: i === 2 ? 0.1 : 0.06, partials: [[1, 1, 1], [2, 0.7, 0.8], [3, 0.3, 0.6]] })), { mp3: true, kbps: 48 });
 
 // ----- الدكّان -----
 add('shelve', 0.2, -24, (t) => {
@@ -133,14 +140,14 @@ add('train', 0.34, -23, (t) => {
   thud(t, 0, 0.4);
   [0.09, 0.15, 0.21].forEach((at, i) => coin(t, at, 0.4 - i * 0.05, 1760 / 2 ** (i / 8)));
 }, { mp3: true });
-add('graduate', 0.6, -22, (t) => [2, 4, 7].forEach((n, i) => note(t, i * 0.11, n, 0.7, i === 2 ? 0.1 : 0.06)), { mp3: true });
+add('graduate', 0.6, -22, (t) => [2, 4, 7].forEach((n, i) => note(t, i * 0.11, n, 0.7, i === 2 ? 0.1 : 0.06)), { mp3: true, kbps: 48 });
 add('hire', 0.75, -22, (t) => {
   clack(t, 0, 0.6);
   thud(t, 0, 0.5);
   [[0.06, 1760], [0.2, 1319]].forEach(([at, freq]) => t.tone(at, { freq, amp: 0.5, attack: 0.001, decay: 0.085, partials: BELL }));
 }, { mp3: true });
 // الخطر وأنت شايل: نغمتين تنزل، بنعومة. تحذير مو عقاب
-add('risk', 0.36, -26, (t) => [[0, 392], [0.12, 311]].forEach(([at, freq]) => t.tone(at, { freq, amp: 0.8, attack: 0.008, hold: 0.02, decay: 0.036, partials: [[1, 1, 1], [2, 0.6, 1], [3, 0.3, 0.8]] })), { mp3: true });
+add('risk', 0.36, -26, (t) => [[0, 392], [0.12, 311]].forEach(([at, freq]) => t.tone(at, { freq, amp: 0.8, attack: 0.008, hold: 0.02, decay: 0.036, partials: [[1, 1, 1], [2, 0.6, 1], [3, 0.3, 0.8]] })), { mp3: true, kbps: 48 });
 // التوسعة: الجدار الخشب ينزلق 620ms ويوقف، والمكاتب تطيح
 add('walls', 1.0, -21, (t) => {
   t.noise(0, { amp: 0.7, attack: 0.18, hold: 0.24, decay: 0.05, band: 620, q: 0.7 });
@@ -174,7 +181,7 @@ add('era', 3.2, -17, (t) => {
     note(t, at, n, 0.55 + i * 0.05, i === 3 ? 0.3 : 0.17);
     t.tone(at, { freq: SCALE[n][1] / 2, amp: 0.12 + i * 0.05, attack: 0.004, decay: 0.2, partials: [[1, 1, 1], [3, 0.3, 0.7], [5, 0.12, 0.5]] });
   });
-}, { mp3: true });
+}, { mp3: true, kbps: 40 });
 
 // ----- 2001: علبة القرص تنزل وينطبق غطاها، وصفحة كتاب تنقلب (القصة)، والوتر يعزف أول 4 نوتات من اللحن الجديد -----
 add('era-2001', 3.2, -17, (t) => {
@@ -193,7 +200,7 @@ add('tally', 0.3, -21, (t, v) => {
   t.tone(0.004, { freq: HIGH[v], from: HIGH[v] * 0.84, glide: 0.028, amp: 0.8, attack: 0.002, decay: 0.062, partials: TINE });
 }, { variants: 4, mp3: true, kbps: 48 });
 const chord = (t, at, notes, amp, decay) => notes.forEach((n) => note(t, at, n, amp, decay));
-add('win-survived', 0.95, -22, (t) => { note(t, 0, 2, 0.6, 0.08); note(t, 0.16, 3, 0.6, 0.08); chord(t, 0.32, [2, 4], 0.45, 0.13); }, { mp3: true });
+add('win-survived', 0.95, -22, (t) => { note(t, 0, 2, 0.6, 0.08); note(t, 0.16, 3, 0.6, 0.08); chord(t, 0.32, [2, 4], 0.45, 0.13); }, { mp3: true, kbps: 48 });
 add('win-success', 1.9, -17, (t) => {
   [2, 3, 4, 5].forEach((n, i) => note(t, i * 0.12, n, 0.6, 0.08));
   chord(t, 0.52, [2, 4, 7], 0.42, 0.24);

@@ -1,6 +1,7 @@
 // ملف مولّد من scripts/sounds.mjs. لا تعدّله بيدك.
 
 export const SOUND_FILES: Record<string, unknown> = {
+  'intro': require('../../../assets/sounds/intro.mp3'),
   'pick-1': require('../../../assets/sounds/pick-1.wav'),
   'pick-2': require('../../../assets/sounds/pick-2.wav'),
   'pick-3': require('../../../assets/sounds/pick-3.wav'),

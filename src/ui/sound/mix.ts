@@ -13,6 +13,7 @@ export const REPEAT_MS = 40;
 
 /** 1 = ما ينشال إلا إذا كل الباقين مثله، و3 = أول واحد ينشال إذا زحمت. */
 export const PRIORITY: Record<SoundEvent, 1 | 2 | 3> = {
+  intro: 1,
   match: 1, off: 1, reject: 1, timeup: 1, done: 1, hit: 1, broke: 1, train: 1, hire: 1, walls: 1, sign: 1, floor: 1, era: 1, 'era-2001': 1, tally: 1,
   'win-legend': 1, 'win-success': 1, 'win-survived': 1, shutter: 1,
   tick: 2, pour: 2, flip: 2, tv: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2,

@@ -1,4 +1,4 @@
-// يولّد كل أصوات اللعبة في assets/sounds/ من كود، بدون أي عينة ولا حزمة. الشرح في docs/studio/AUDIO.md.
+// يولّد كل أصوات اللعبة في assets/sounds/ من كود، بدون حزمة. العيّنة الوحيدة كلام الانترو (scripts/sounds/intro.mjs). الشرح في docs/studio/AUDIO.md.
 // ويكتب معها جدولها في src/ui/sound/ (table.ts وfiles*.ts): تغيير نوتة أو مدة أو عدد نسخ ما يحتاج لمس كود الربط.
 //
 //   node scripts/sounds.mjs           يكتب الملفات

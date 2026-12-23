@@ -37,6 +37,16 @@ const warning = () => safe(() => Haptics.notificationAsync(Haptics.NotificationF
 const success = () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
 
 export const feel = {
+  /** أول لمسة في الانترو: عيون النينجا تنفتح، وينقال اسم الاستوديو. */
+  intro() {
+    medium();
+    sound.play('intro');
+  },
+  /** اللاعب تخطى الانترو: الكلام يذوب. */
+  introCut() {
+    sound.stop('intro');
+  },
+
   // ----- اليد -----
   /** مسكت مهمة أو موظف أو مرشّح. */
   pick() {
