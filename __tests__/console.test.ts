@@ -18,20 +18,20 @@ const copyOf = (run: Run): Run => JSON.parse(JSON.stringify(run));
 describe('شراء القطع', () => {
   test('أربع بترتيب ثابت وألوان مختلفة، وأسعار الوثيقة', () => {
     expect(CONSOLE.PARTS.map((p) => [p.id, p.skill, p.price])).toEqual([
-      ['chip', 'code', 250], ['screen', 'art', 500], ['speaker', 'sound', 1000], ['pad', 'story', 2500],
+      ['chip', 'code', 250], ['screen', 'art', 500], ['speaker', 'sound', 1000], ['pad', 'story', 6000],
     ]);
     expect(CONSOLE.PARTS[3].opens).toBe(2001);
   });
 
   test('وحدة وحدة، وكل وحدة تنقص سعرها بس، وبعد الرابعة ما بقى شي', () => {
-    const run = owner(0, 5000, 2001);
+    const run = owner(0, 8000, 2001);
     for (const [i, part] of CONSOLE.PARTS.entries()) {
       const before = copyOf(run);
       expect(nextPart(run)).toBe(part);
       expect(buyPart(run)).toBe('ok');
       expect(run).toEqual({ ...before, parts: i + 1, cash: before.cash - part.price });
     }
-    expect([nextPart(run), checkPart(run), buyPart(run), run.cash]).toEqual([null, 'done', 'done', 750]);
+    expect([nextPart(run), checkPart(run), buyPart(run), run.cash]).toEqual([null, 'done', 'done', 250]);
   });
 
   test('ما تنشرى: بدون مركز، أو ناقصه ألف، أو الرابعة قبل 2001، أو برا الدكّان. ولا شي يتغير', () => {
@@ -149,7 +149,7 @@ describe('نصوص الوثيقة بالحرف', () => {
   test('تحت الجهاز على الرف', () => {
     const label = (centre: boolean, parts: number, year: number) => consoleLabel({ centre, parts, month: monthAt(year), device: null });
     expect([label(false, 0, 1985), label(true, 0, 1988), label(true, 1, 1990), label(true, 2, 1995), label(true, 3, 2000), label(true, 3, 2001), label(true, 4, 2002)]).toEqual([
-      '0 من 4', '250 ألف', '500 ألف', '1 مليون', 'في 2001', '2.5 مليون', 'جهازك جاهز',
+      '0 من 4', '250 ألف', '500 ألف', '1 مليون', 'في 2001', '6 مليون', 'جهازك جاهز',
     ]);
     expect(yearAt(monthAt(2001))).toBe(2001);
   });

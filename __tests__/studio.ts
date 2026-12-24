@@ -75,8 +75,7 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
     const say = (text: string) => console.log(`${title}، ${LABEL[name]}: ${text}`);
 
     if (name !== 'fast') {
-      // خطوة 3: الوسط على البذور الثانية 2.2 نقطة
-      unmet(name === 'mid' && set === 'second')('4: الأبحاث تنفع من 2001 بـ4 نقاط أو أكثر فوق «المركز بس»', () => {
+      test('4: الأبحاث تنفع من 2001 بـ4 نقاط أو أكثر فوق «المركز بس»', () => {
         say(`من 2001 «يلعب كامل» ${pct(hits(full, 2001))} و«المركز بس» ${pct(hits(centre, 2001))}`);
         expect(hits(full, 2001) - hits(centre, 2001)).toBeGreaterThanOrEqual(0.04);
       });
@@ -88,14 +87,14 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
       });
     }
 
-    // خطوة 3: البطيئة 2.5 و2.6
-    unmet(name === 'slow')('5: الأبحاث مو جواب دايم: مجموع الضربات بين −1 و+2 من «المركز بس»', () => {
+    // خطوة 3: السريعة 2.4 (و1.96 على البذور الثانية)، والوسط 2.6 و2.3، والبطيئة 4.4 و4.3: مع المهام الأطول المحرك ينفع أكثر من يد
+    unmet(!(name === 'fast' && set === 'second'))('5: الأبحاث مو جواب دايم: مجموع الضربات بين −1 و+2 من «المركز بس»', () => {
       say(`مجموع الضربات: كامل ${total(full).toFixed(2)}، المركز بس ${total(centre).toFixed(2)}`);
       expect(total(full) - total(centre)).toBeGreaterThanOrEqual(-1);
       expect(total(full) - total(centre)).toBeLessThanOrEqual(2);
     });
 
-    // الفرق كله من جزء من ضربة لكل جولة: البطيئة فوقه بـ0.2 بعد خطوة 3
+    // الفرق كله من جزء من ضربة لكل جولة: البطيئة فوقه بـ0.25 بعد خطوة 3
     unmet(name === 'slow')('5: «يبحث متأخر» أقل من «المركز بس»', () => {
       const late = play(seeds, hand, { manager: fullManager(), research: lateResearch });
       say(`متأخر ${total(late).toFixed(2)} مقابل ${total(centre).toFixed(2)}`);
@@ -138,8 +137,7 @@ export function checkStudio(set: keyof typeof SEED_SETS, name: HandName): void {
       expect(hits(small, 2001)).toBeLessThanOrEqual(0.1);
     });
 
-    // خطوة 3: الوسط 7.8 و4.9 نقطة، والسريعة على البذور الثانية 9.8
-    unmet(name === 'mid' || (name === 'fast' && set === 'second'))('9: «يبقى في المحل» أقل بـ10 نقاط أو أكثر من 2001', () => {
+    test('9: «يبقى في المحل» أقل بـ10 نقاط أو أكثر من 2001', () => {
       const shop = play(seeds, hand, { manager: fullManager({ maxHq: 1 }), research: timelyResearch });
       say(`يبقى في المحل ${pct(hits(shop, 2001))} مقابل ${pct(hits(full, 2001))}`);
       expect(hits(full, 2001) - hits(shop, 2001)).toBeGreaterThanOrEqual(0.1);

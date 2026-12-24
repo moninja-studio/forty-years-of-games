@@ -37,6 +37,9 @@ const wait = async (...ids) => {
   for (const t = Date.now(); Date.now() - t < 60000; await sleep(50)) for (const id of ids) if (await has(id)) return id;
   throw new Error(`ما طلع: ${ids}`);
 };
+const gone = async (id) => {
+  for (const t = Date.now(); await has(id); await sleep(50)) if (Date.now() - t > 60000) throw new Error(`ما راح: ${id}`);
+};
 const spot = (selector) =>
   ev((s) => {
     const r = document.querySelector(s)?.getBoundingClientRect();
@@ -110,11 +113,14 @@ async function measure(at) {
 }
 
 await page.goto(url);
+// الانترو فيديو: يهبط وينام، ولمسة تشغّله، والثانية تتخطاه. الاختيار تحته، فما نلمس شي لين يختفي
 await wait('intro');
-await sleep(700);
-await tap(id('intro')); // لمسة تبدأ الانترو، وبعده الاختيار
+await sleep(2000);
+await tap(id('intro'));
+await sleep(500);
+await tap(id('intro'));
+await gone('intro');
 await wait('choose');
-await sleep(3500);
 await sleep(800);
 const all = [await measure('البداية')];
 const ends = [];

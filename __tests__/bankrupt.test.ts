@@ -26,10 +26,10 @@ function chooseIn(year: number, cash: number, seed = 5): Run {
 const reopen = (run: Run): Run => (unpackRun(packRun(run)) as { run: Run }).run;
 
 describe('الألعاب تكبر', () => {
-  test('من 1991 كل 3 سنين: المهمة أطول بربع، والتكلفة × 1.25، بدون سقف', () => {
-    expect([1985, 1990, 1991, 1993, 1994, 2000, 2003, 2030].map(growthAt)).toEqual([0, 0, 1, 1, 2, 4, 5, 14]);
-    expect([1990, 1991, 1994, 2003, 2030].map(taskLengthAt)).toEqual([1, 1.25, 1.5, 2.25, 4.5]);
-    expect([1990, 1991, 1994, 2003].map((y) => [costAt(y, 'normal'), costAt(y, 'big')])).toEqual([[0, 0], [80, 380], [90, 470], [180, 920]]);
+  test('أرقام المدير (خيار «أ»): من 1993 كل 3 سنين، المهمة أطول بـ0.6، والتكلفة × 1.25 من 60 و500، بدون سقف', () => {
+    expect([1985, 1992, 1993, 1995, 1996, 2002, 2005, 2029].map(growthAt)).toEqual([0, 0, 1, 1, 2, 4, 5, 13]);
+    expect([1992, 1993, 1996, 2002, 2005, 2029].map((y) => taskLengthAt(y).toFixed(1))).toEqual(['1.0', '1.6', '2.2', '3.4', '4.0', '8.8']);
+    expect([1990, 1991, 1993, 1996, 2005].map((y) => [costAt(y, 'normal'), costAt(y, 'big')])).toEqual([[0, 0], [60, 500], [80, 630], [90, 780], [180, 1530]]);
     for (const year of range(1985, 2100)) {
       for (const size of ['normal', 'big'] as const) expect(costAt(year + 1, size)).toBeGreaterThanOrEqual(costAt(year, size));
       expect(taskLengthAt(year + 1)).toBeGreaterThanOrEqual(taskLengthAt(year));
@@ -101,7 +101,7 @@ describe('عادية ولا كبيرة', () => {
 });
 
 describe('الضربة ما تخسّر أبداً', () => {
-  test('أضعف ضربة ممكنة: 8 بالضبط، والفريق كامل، والمهلة كلها. نفس جدول الوثيقة', () => {
+  test('أضعف ضربة ممكنة: 8 بالضبط، والفريق كامل، والمهلة كلها. نفس أرقام الوثيقة (البند 14)', () => {
     /** صافي ضربة 8 لفريق نجومه stars في هذا المقر. */
     const net = (year: number, hq: number, size: GameSize) => {
       const era = eraOfYear(year);
@@ -109,7 +109,7 @@ describe('الضربة ما تخسّر أبداً', () => {
       const sales = salesFor(STUDIO.HIT_AVERAGE, taskCount, era.salesMult, SIZES[size].hitMult);
       return sales + laterSales({ sales, hit: true }) - Math.round(months * salaryOf({ stars: HQS[hq].desks * STUDIO.STARS_MAX })) - months * HQS[hq].rent;
     };
-    expect([net(1985, 1, 'normal'), net(1991, 1, 'normal'), net(1991, 1, 'big'), net(2001, 2, 'normal'), net(2001, 2, 'big')]).toEqual([13, 103, 388, 162, 566]);
+    expect([net(1985, 1, 'normal'), net(1991, 1, 'normal'), net(1991, 1, 'big'), net(2001, 2, 'normal'), net(2001, 2, 'big')]).toEqual([13, 103, 200, 162, 272]);
     for (const era of ERAS) {
       HQS.forEach((q, hq) => {
         if (q.opens > (ERAS[ERAS.indexOf(era) + 1]?.from ?? Infinity) - 1) return; // ما ينفتح في هذا العصر

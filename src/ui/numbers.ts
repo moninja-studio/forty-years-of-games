@@ -48,6 +48,9 @@ export function moneyParts(n: number, plus = false): [string, string] {
 /** «412 ألف»، «1.03 مليون». */
 export const money = (n: number, plus = false): string => moneyParts(n, plus).join(' ');
 
+/** لحد لازم يوصله، أو ناقصه: من المليون الرقم خانتين ويتقرّب لفوق، وإلا يجمعه كله وباقي ناقصه كم ألف. */
+export const moneyUp = (n: number): string => money(n < 1000 ? n : Math.ceil(n / 10) * 10);
+
 /** متوسط الدرجات: «8.3» أو «8». خانة عشرية عشان 7.7 ما تبان 8 بدون ختم. */
 export function averageText(average: number): string {
   return String(Math.round(average * 10) / 10);

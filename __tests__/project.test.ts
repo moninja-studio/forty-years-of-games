@@ -1,10 +1,11 @@
 import { STUDIO } from '../src/data/balance';
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
-import { botStats, randomPolicy, runBot, smartPolicy } from '../src/engine/bots';
+import { botStats, eyeGenre, eyeSize, fullManager, playProject, playRun, randomPolicy, runBot, smartPolicy, studioPolicy, timelyResearch } from '../src/engine/bots';
 import {
-  advance, assign, createProject, salesFor, scoreTasks, secondsToTicks, step, taskTicks,
+  advance, assign, createProject, isFree, salesFor, scoreTasks, secondsToTicks, step, taskTicks,
   type Assignment, type Project, type Skill, type Task,
 } from '../src/engine/project';
+import { gameProject } from '../src/engine/run';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 
@@ -288,6 +289,31 @@ describe('المعيار 4: البوتات على 200 بذرة، تأخير 0.7 
     expect(offSkill).toBeGreaterThan(0); // فيه قرار «أنتظر ولا أعطي غيره» فعلاً
   });
 
+  // playProject يقفز الانتظار بهذا الشرط. بوت جديد يغيّر رايه مع الوقت لحاله لازم يشيل القفزة أول
+  test('اللي قال «أنتظر» يبقى عليها لين يفضى موظف: كل العصور والحجمين، ومع المحرك وبدونه', () => {
+    let waited = 0;
+    for (const policy of [smartPolicy, studioPolicy]) {
+      for (const seed of [1, 2, 3, 4]) {
+        playRun(seed, (run, rng, hand) => {
+          for (const size of ['normal', 'big'] as const) {
+            playProject(gameProject(run, run.covers[0], seed, size), (p, r, drag) => {
+              const move = policy(p, r, drag);
+              if (move) return move;
+              const later = structuredClone(p);
+              const busy = () => later.employees.filter((e) => !isFree(e)).length;
+              const before = busy();
+              for (step(later); !later.over && busy() === before; step(later)) if (policy(later, r, drag)) throw new Error(`غيّر رايه بعد ${++waited} خطوة`);
+              waited += later.tick - p.tick;
+              return null;
+            }, rng, () => 45, 45);
+          }
+          return eyeGenre(run, rng, hand);
+        }, { manager: fullManager(), research: timelyResearch, size: eyeSize });
+      }
+    }
+    expect(waited).toBeGreaterThan(10_000); // فيه انتظار فعلاً (21,584 خطوة)
+  });
+
   test('العشوائي متوسطه 6 أو أقل، والذكي 8 أو أكثر', () => {
     const random = botStats(randomPolicy, SEEDS);
     const smart = botStats(smartPolicy, SEEDS);
@@ -303,7 +329,7 @@ describe('المعيار 4: البوتات على 200 بذرة، تأخير 0.7 
   });
 });
 
-test('الضربة تنحس في الفلوس: 8 يبيع 320 و7.7 يبيع 153، والمكافأة ما تلمس اللي ما ضربت. والكبيرة ضربها 2.5', () => {
+test('الضربة تنحس في الفلوس: 8 يبيع 320 و7.7 يبيع 153، والمكافأة ما تلمس اللي ما ضربت، وأي ضرب ثاني ينحسب مثله', () => {
   expect([8, 23 / 3, 6, 1].map((avg) => salesFor(avg, 10, 1))).toEqual([320, 153, 120, 20]);
   expect([8, 23 / 3].map((avg) => salesFor(avg, 14, 1.2, 2.5))).toEqual([672, 258]);
 });

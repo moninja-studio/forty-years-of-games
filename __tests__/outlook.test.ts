@@ -75,7 +75,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
       expect([year, size, look.score]).toEqual([year, size, (STUDIO.CRITICS * STUDIO.SCORE_MIN + first) / STUDIO.CRITICS]);
     }
     expect(outlook(shopIn(1990, 0), { cash: fullPay(shopIn(1990, 0)) - short })).toMatchObject({ need: 120, score: 6 });
-    expect(outlook(shopIn(1991, 0), { cash: fullPay(shopIn(1991, 0)) - short })).toMatchObject({ need: 200, score: 8, risk: 'hit' }); // 120 + 80 لو فشلت
+    expect(outlook(shopIn(1993, 0), { cash: fullPay(shopIn(1993, 0)) - short })).toMatchObject({ need: 200, score: 8, risk: 'hit' }); // 120 + 80 لو فشلت
     // وفي الاختيار (اللعبة صارت الحالية) نفس الجواب
     const run = shopIn(1991, 60);
     const before = [outlook(run), outlook(run, {}, 'big')];

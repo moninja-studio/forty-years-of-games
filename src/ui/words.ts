@@ -4,7 +4,7 @@ import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
 import type { Review, Skill } from '../engine/project';
 import { hitsOf, nextPart, yearAt, type LastDeskWarning, type Outlook, type Run, type Settlement, type Verdict } from '../engine/run';
-import { money, signed } from './numbers';
+import { money, moneyUp, signed } from './numbers';
 
 export function isFemale(name: string): boolean {
   return FEMALE_NAMES.includes(name);
@@ -122,8 +122,7 @@ export const bonusText = (parts: number): string => `\u200F${signed(Math.round(p
 /** وأنت شايل الكيس للجهاز: وش القطعة، ووش تعطيك (أو كم ينقصك). */
 export const partTitle = (part: ConsolePart): string => `${PART_NAME[part.id].name} لجهازك`;
 export const PART_GIVES = `ألعابك تبيع ${Math.round(CONSOLE.SALES_BONUS * 100)}٪ أكثر`;
-/** من المليون الرقم خانتين: النقص يتقرّب لفوق، وإلا يجمعه كله وباقي ناقصه كم ألف. */
-export const shortText = (short: number): string => `ناقصك ${money(short < 1000 ? short : Math.ceil(short / 10) * 10)}`;
+export const shortText = (short: number): string => `ناقصك ${moneyUp(short)}`;
 /** «ليد التحكم»: سطر لحاله تحت النقص، وإلا ينكسر على 320. */
 export const partFor = (part: ConsolePart): string => PART_NAME[part.id].to;
 

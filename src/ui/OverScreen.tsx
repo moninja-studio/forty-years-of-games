@@ -70,7 +70,7 @@ function Years({ run, record, height, width }: { run: Run; record: number; heigh
   const digit = Math.round(Math.min(height * 0.98, 150, width * 0.31));
   const low = height < 80;
   return (
-    <View testID="years" accessibilityLabel={`صمدت ${yearsText(years)}. ${endLine(run)}. ${recordText(years, record)}`} style={[styles.hits, { height, width }]}>
+    <View testID="years" accessibilityLabel={`صمدت ${yearsText(years)}. ${endLine(run)}. ${recordText(years, record)}`} style={[styles.hits, low && styles.hitsLow, { height, width }]}>
       <Text style={[styles.hitsLabel, low && styles.hitsLabelLow]}>صمدت</Text>
       {/* الأرقام في خط العناوين تطلع فوق نص سطرها، فننزّلها لنص اللوحة */}
       <Text style={[styles.hitsValue, { fontSize: digit, lineHeight: Math.round(digit * 1.1), marginTop: Math.round(digit * 0.17), minWidth: digit * 0.56 }]}>{years}</Text>
@@ -214,16 +214,18 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     boxShadow: hardShadow(4),
   },
+  /** أطول سطر «31 ضربة، وباقي قطعتين على جهازك» يبقى سطر واحد على 320 و360: ما فيه مكان لاثنين. */
+  hitsLow: { gap: 7, paddingHorizontal: 4 },
   // على الويب النص ينضغط قبل الخانة اللي جنبه: «12» كانت تنكسر على سطرين. الرقم ثابت، والهدف والرصيد هم اللي ينزلون تحت بعض
   hitsValue: { flexShrink: 0, fontFamily: FONTS.display, color: COLORS.brand, textAlign: 'center' },
   hitsSide: { flexShrink: 1, alignItems: 'flex-start', gap: 2 },
-  hitsLabel: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 34, color: COLORS.ink },
+  hitsLabel: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 30, color: COLORS.ink },
   hitsLabelLow: { fontSize: 20, lineHeight: 25 },
   hitsFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 9 },
   goal: { paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden', fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.card, backgroundColor: COLORS.ink },
   goalLow: { fontSize: 13, lineHeight: 19 },
-  cash: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.inkSoft },
-  cashLow: { fontSize: 13, lineHeight: 19 },
+  cash: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 20, color: COLORS.inkSoft },
+  cashLow: { fontSize: 11.5, lineHeight: 19 },
 
   night: { backgroundColor: SHOP.night },
   street: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: SHOP.pavement },

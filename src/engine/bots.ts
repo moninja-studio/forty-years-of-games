@@ -4,7 +4,7 @@
  */
 import { CLOCK, ERAS, HQS, RESEARCH, RUN, STUDIO } from '../data/balance';
 import {
-  assign, createProject, feedEngine, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
+  advance, assign, createProject, feedEngine, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
@@ -100,9 +100,14 @@ export interface BotOptions {
   setup?: ProjectSetup;
 }
 
+/** بعد كم خطوة يخلّص أول مشغول. Infinity = كلهم فاضين. */
+const nextFreeTicks = (p: Project): number => p.employees.reduce((soonest, e) => (isFree(e) ? soonest : Math.min(soonest, e.workNeeded - e.workDone)), Infinity);
+
 /**
  * يلعب مشروع جاهز لين ينتهي. nextDrag = كم خطوة تاخذ السحبة الجاية،
  * وplanDrag = الوقت اللي يحسب عليه البوت قراره (ما يدري كم بتاخذ سحبته بالضبط).
+ * البوت اللي يرد null ما ينسأل ثاني لين يفضى موظف: قراره من حالة الطاولة، والوقت لحاله ما يفتح له سحبة
+ * (انتظار أهل التخصص والوقت الباقي ينقصون سوا). ثلثين الأسئلة كانت كذا، والقياس صار أسرع والنتايج نفسها بالحرف.
  */
 export function playProject(p: Project, policy: Policy, rng: RngHolder, nextDrag: () => number, planDrag: number): void {
   let pending: (Move & { at: number }) | null = null;
@@ -116,7 +121,10 @@ export function playProject(p: Project, policy: Policy, rng: RngHolder, nextDrag
         if (res !== 'ok') break;
       }
       const move = policy(p, rng, planDrag);
-      if (!move) break;
+      if (!move) {
+        advance(p, nextFreeTicks(p) - 1); // والخطوة الأخيرة تحت، مثل غيرها
+        break;
+      }
       pending = { ...move, at: p.tick + nextDrag() };
     }
     step(p);

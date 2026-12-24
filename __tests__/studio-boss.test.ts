@@ -104,15 +104,13 @@ describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ث
     expect(two).toBeGreaterThanOrEqual(0.8);
   });
 
-  // خطوة 3: 26٪. الضربات × 2 تجيب فلوس أكثر من كل القطع
-  test.failing('ما تحقق الجهاز 3: القطع 60 إلى 80٪ من رصيد النهاية وثمنها', () => {
+  test('الجهاز 3: القطع 60 إلى 80٪ من رصيد النهاية وثمنها', () => {
     console.log(`${title}: القطع ${pct(spentShare)} من الفلوس`);
     expect(spentShare).toBeLessThanOrEqual(0.8);
     expect(spentShare).toBeGreaterThanOrEqual(0.6);
   });
 
-  // خطوة 3: 55٪، والأربع تنشرى من 2001 بدل 2005
-  test.failing('ما تحقق بعد خطوة 3 الجهاز 4: زيادة المبيعات 40٪ أو أقل من ثمن القطع', () => {
+  test('الجهاز 4: زيادة المبيعات 40٪ أو أقل من ثمن القطع', () => {
     const back = mean(boss.filter((x) => x.spent > 0).map((x) => x.back));
     console.log(`${title}: القطع رجّعت ${pct(back)} من ثمنها`);
     expect(back).toBeLessThanOrEqual(0.4);

@@ -10,7 +10,7 @@ import { Confetti } from './Confetti';
 import { feel } from './feel';
 import { coverHeight, GameCover, gameForm, type GameForm } from './GameCover';
 import { ShopTop } from './icons';
-import { countNumber } from './numbers';
+import { countNumber, moneyUp } from './numbers';
 import { Head } from './People';
 import { AlertIcon, CheckIcon } from './Risk';
 import { HitStamp, stampSpot } from './Shelf';
@@ -533,7 +533,7 @@ export function ReviewScreen({ project, current, year, month, hq, seats, screenH
             {target !== null && (
               <View testID="sales-target" style={[styles.target, W < 375 && styles.targetSmall, sales >= target && styles.targetMet]}>
                 {sales >= target ? <CheckIcon size={W < 375 ? 11 : 13} color={COLORS.onBrand} /> : <AlertIcon size={W < 375 ? 11 : 13} />}
-                <Text numberOfLines={1} style={[styles.targetText, W < 375 && styles.targetTextSmall, sales >= target && styles.targetTextMet]}>لازم {target} ألف</Text>
+                <Text numberOfLines={1} style={[styles.targetText, W < 375 && styles.targetTextSmall, sales >= target && styles.targetTextMet]}>لازم {moneyUp(target)}</Text>
               </View>
             )}
           </Animated.View>

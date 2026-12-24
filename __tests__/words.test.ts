@@ -2,7 +2,7 @@
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
 import { HQS } from '../src/data/balance';
 import { awayHint, billText, earlyHq, engineNews, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
-import { money } from '../src/ui/numbers';
+import { money, moneyUp } from '../src/ui/numbers';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
@@ -55,6 +55,8 @@ describe('نصوص 3ب من الوثيقة بالحرف', () => {
       '0 ألف', '7 ألف', '412 ألف', '999 ألف', '1 مليون', '1.03 مليون', '1.99 مليون', '12.34 مليون', '−40 ألف',
     ]);
     expect(money(363, true).replace('\u200E', '')).toBe('+363 ألف');
+    // «لازم» و«ناقصك» لفوق: اللي يوصل الرقم المكتوب لازم يكفيه
+    expect([744, 999, 1000, 1203, 1210].map(moneyUp)).toEqual(['744 ألف', '999 ألف', '1 مليون', '1.21 مليون', '1.21 مليون']);
   });
 
   test('الخطر ما يقول «ضربة» إلا لما ما يكفي شي', () => {

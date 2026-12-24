@@ -154,13 +154,14 @@ export interface ConsolePart {
 export const CONSOLE: { readonly PARTS: readonly ConsolePart[]; readonly SALES_BONUS: number; readonly TASKS: Readonly<Record<Skill, number>> } = {
   /**
    * الأولى والثانية ما ينلمسون في الضبط: هم اللي يعرّفونه بالهدف. المفتاح سعر الأخيرة: بدأت بـ2000، ومن يوم صارت سنين الأبحاث
-   * ألعاب يكمّل «مثل المدير» الأربع في 95٪ من الجولات. بـ2500 (والزيادة 3٪) صارت 62٪، ووسيط الرابعة 2006.
+   * ألعاب يكمّل «مثل المدير» الأربع في 95٪ من الجولات. بـ2500 (والزيادة 3٪) صارت 62٪.
+   * ومن خطوة 3 الضربة تبيع الضعف فصار الكل يكمّلها: 6000 باعتماد المدير (GDD «إلين ما أفلس»، البند 14).
    */
   PARTS: [
     { id: 'chip', skill: 'code', price: 250, opens: RESEARCH.OPENS },
     { id: 'screen', skill: 'art', price: 500, opens: RESEARCH.OPENS },
     { id: 'speaker', skill: 'sound', price: 1000, opens: RESEARCH.OPENS },
-    { id: 'pad', skill: 'story', price: 2500, opens: 2001 },
+    { id: 'pad', skill: 'story', price: 6000, opens: 2001 },
   ],
   /** كل قطعة مركّبة تزيد مبيعات النزول كذا، والدخل اللي بعدها يتبعها. بـ5٪ ترجّع القطع نص ثمنها لـ«مثل المدير» (الحد 40٪)، وبـ3٪ ≈ 35٪. */
   SALES_BONUS: 0.03,
@@ -190,13 +191,13 @@ export const HQS: readonly Hq[] = [
 
 /**
  * الألعاب تكبر (خطوة 3): من FIRST كل EVERY سنين المهمة تطول والتكلفة تزيد، بدون سقف. هي اللي تخلي كل جولة لها آخر.
- * المفاتيح في GDD «إلين ما أفلس»، البند 10. اثنين مستعملين: FIRST من 1991 (بدت 1993)، والتكلفة 25٪ (بدت 15٪)، وما كفّوا: الأرقام تحت الخطة.
+ * والأرقام اعتمدها المدير 2026-12-24: خيار «أ» في GDD «إلين ما أفلس»، البند 14. بدت الخطة بـ0.25 و15٪، وما كان أحد يفلس.
  */
 export const GROWTH = {
-  FIRST: 1991,
+  FIRST: 1993,
   EVERY: 3,
   /** طول المهمة يزيد كذا كل مرة (يبدأ بـ1). */
-  LENGTH: 0.25,
+  LENGTH: 0.6,
   /** التكلفة تنضرب في كذا كل مرة، وتنقرّب لأقرب 10. */
   COST_MULT: 1.25,
 } as const;
@@ -206,7 +207,7 @@ export const SIZES = {
   /** من أي سنة فيه كبيرة، ومعها تكلفة الإنتاج. قبلها كل الألعاب عادية وببلاش. */
   OPENS: 1991,
   normal: { cost: 60, hitMult: STUDIO.HIT_SALES_MULT },
-  big: { cost: 300, hitMult: 2.5 },
+  big: { cost: 500, hitMult: 2 },
 } as const;
 
 export interface GenreMix {
