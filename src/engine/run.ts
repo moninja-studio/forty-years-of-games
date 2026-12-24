@@ -4,18 +4,22 @@
  * منطق نقي فوق project.ts. الدورة:
  *   choose (تلمس غلاف) ← making (المشروع يمشي بـ step) ← settle (الدخل والمبيعات والمصاريف والرف)
  *   ← shop (تدريب وتوظيف وتوسعة ومركز وموظف يبحث فيه وقطع جهازه) ← nextGame ← choose ...
- *   وآخرها over (إفلاس، أو كمّل الجولة).
+ *   وآخرها over: تلعب إلين ما تفلس (خطوة 3). أول مرة تنزل تحت الصفر، البنك يعطيك لعبة أخيرة.
+ *   ومشروع «اصنع جهازك» يروح من shop لـ making على طول (startConsole).
  *
  * التاريخ (Run.month) = كم شهر من يناير 1985. ما يتحرك إلا بالشغل: كل شغلة تزيده بشهورها (monthsOf).
- * والعصور والمقرّات والنهاية كلها من التاريخ، مو من عدد الشغلات.
+ * والعصور والمقرّات وكبر الألعاب كلها من التاريخ، مو من عدد الشغلات.
  *
  * العشوائية كلها من حالة الجولة ببذرة: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف.
  */
-import { AUDIENCE, CLOCK, CONSOLE, ENGINES, ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO, TAIL, type ConsolePart, type Era, type GenreMix, type Hq } from '../data/balance';
+import { AUDIENCE, CLOCK, CONSOLE, ENGINES, ERAS, GROWTH, HQS, RESEARCH, RUN, SIZES, STUDIO, TAIL, type ConsolePart, type Era, type GenreMix, type Hq } from '../data/balance';
 import { GAME_NAMES } from '../data/gameNames';
 import { FEMALE_NAMES, MALE_NAMES } from '../data/names';
 import { consoleSales, createProject, monthsOf, salesFor, SKILLS, wantedSales, type Project, type Skill } from './project';
 import { chance, pick, randInt, seedToState, shuffle, streamOf, type RngHolder } from './rng';
+
+/** عادية، أو كبيرة: كيس فلوس على الغلاف. */
+export type GameSize = 'normal' | 'big';
 
 export type Genre = 'racing' | 'adventure' | 'puzzle' | 'rhythm' | 'rpg';
 
@@ -39,10 +43,12 @@ export interface Candidate {
   stars: number;
 }
 
-/** غلاف معروض قبل الصناعة. tasks هي نفسها اللي تنكب على الطاولة. */
+/** غلاف معروض قبل الصناعة. tasks هي نفسها اللي تنكب على الطاولة، ومعها extra إذا حط الكيس. */
 export interface Cover {
   genre: Genre;
   tasks: Skill[];
+  /** المهام الزيادة لو صارت كبيرة. فاضية قبل ما تفتح الكبيرة. */
+  extra: Skill[];
   /** توّك سويتها (آخر غلاف، ومن 2001 آخر غلافين): ما ينختار. */
   locked: boolean;
 }
@@ -60,7 +66,16 @@ export interface ShelfGame {
   hit: boolean;
   /** مبيعات النزول. الدخل اللي بعدها ينحسب منها وما ينحفظ. */
   sales: number;
+  size: GameSize;
 }
+
+/** جهازك وهو نازل: مثل اللعبة بدون نوع. */
+export interface Device extends Pick<ShelfGame, 'year' | 'released' | 'average' | 'hit' | 'sales'> {
+  console: true;
+}
+
+/** أي شي نزل ويبيع كل شهر: لعبة أو جهازك. */
+export type Product = Pick<ShelfGame, 'released' | 'hit' | 'sales'> & { console?: true };
 
 /** حساب آخر لعبة. */
 export interface Settlement {
@@ -73,7 +88,11 @@ export interface Settlement {
   baseSales: number;
   salaries: number;
   rent: number;
+  /** تكلفة الإنتاج (وفي الكبيرة الكيس). صفر إذا ضربت. */
+  cost: number;
   cashBefore: number;
+  /** البنك رجّع الرصيد لصفر بكذا: يوم أعطاك الفرصة الأخيرة، أو يوم ضربت فيها. */
+  bank: number;
   cashAfter: number;
   /** موظفين رجعوا من الدورة بنجمة زيادة. */
   graduates: number[];
@@ -84,7 +103,10 @@ export interface Settlement {
 }
 
 export type RunPhase = 'choose' | 'making' | 'shop' | 'over';
-export type RunOutcome = 'finished' | 'bankrupt';
+/** كيف انتهت. حقل مو صح وغلط: الشركات بعدين تضيف نهاية ثانية. */
+export type RunOutcome = 'bankrupt';
+/** الفرصة الأخيرة: ما جت، أو اللعبة الجاية هي، أو راحت. */
+export type LastChance = 'ready' | 'now' | 'used';
 
 export interface Run extends RngHolder {
   seed: number;
@@ -102,10 +124,10 @@ export interface Run extends RngHolder {
   shelf: ShelfGame[];
   /** أغلفة الاختيار. فاضية برا الاختيار والصناعة. */
   covers: Cover[];
-  /** النوع اللي يبيه الجمهور (الغلاف اللامع): في الاختيار للعبة الحالية، وفي الدكّان للجاية. null = ما بقى لعبة. */
+  /** النوع اللي يبيه الجمهور (الغلاف اللامع): في الاختيار للعبة الحالية، وفي الدكّان للجاية. null = أفلس. */
   wanted: Genre | null;
-  /** اللعبة الحالية من لمسة الغلاف لين اللي بعدها. */
-  current: { genre: Genre; name: string; project: Project } | null;
+  /** اللعبة الحالية من لمسة الغلاف لين اللي بعدها. genre = null: جهازك. */
+  current: { genre: Genre | null; name: string; size: GameSize; project: Project } | null;
   settlement: Settlement | null;
   /** اشترى مركز الأبحاث (ومعه المحرك). */
   centre: boolean;
@@ -115,10 +137,14 @@ export interface Run extends RngHolder {
   lamps: number;
   /** كم قطعة من جهازك اشترى. الترتيب ثابت، فالعدد يكفي. */
   parts: number;
+  /** جهازك بعد ما صنعته. */
+  device: Device | null;
+  chance: LastChance;
   outcome: RunOutcome | null;
 }
 
-export type ChooseResult = 'ok' | 'locked' | 'invalid';
+/** early = الكبيرة ما فتحت، poor = سعر الكيس مو معه، last = الفرصة الأخيرة لعبة عادية. */
+export type ChooseResult = 'ok' | 'locked' | 'early' | 'poor' | 'last' | 'invalid';
 /** max = وصل أعلى نجوم، poor = الرصيد ما يكفي، away = في دورة أو في المركز، last = آخر واحد باقي في الدكّان. */
 export type TrainResult = 'ok' | 'max' | 'poor' | 'away' | 'last' | 'invalid';
 /** taken = المكتب مو فاضي. */
@@ -127,8 +153,8 @@ export type HireResult = 'ok' | 'taken' | 'invalid';
 export type ExpandResult = 'ok' | 'max' | 'early' | 'poor' | 'invalid';
 /** own = عنده، early = ما ينعرض لسه، poor = الرصيد ما يكفي. */
 export type CentreResult = 'ok' | 'own' | 'early' | 'poor' | 'invalid';
-/** none = ما عنده مركز، max = المحرك كامل، late = الجاية آخر لعبة، taken = الكرسي مشغول، away = في دورة، last = آخر واحد حاضر. */
-export type SendResult = 'ok' | 'none' | 'max' | 'late' | 'taken' | 'away' | 'last' | 'invalid';
+/** none = ما عنده مركز، max = المحرك كامل، taken = الكرسي مشغول، away = في دورة، last = آخر واحد حاضر. */
+export type SendResult = 'ok' | 'none' | 'max' | 'taken' | 'away' | 'last' | 'invalid';
 
 /** none = ما عنده مركز، done = كل القطع معه، early = ما فتحت لسه (ConsolePart.opens)، poor = الرصيد ما يكفي. */
 export type PartResult = 'ok' | 'none' | 'done' | 'early' | 'poor' | 'invalid';
@@ -136,7 +162,6 @@ export type PartResult = 'ok' | 'none' | 'done' | 'early' | 'poor' | 'invalid';
 /** أول شهر في السنة، بالعد من يناير 1985. */
 export const monthAt = (year: number): number => (year - CLOCK.START_YEAR) * 12;
 export const yearAt = (month: number): number => CLOCK.START_YEAR + Math.floor(month / 12);
-export const END_MONTH = monthAt(CLOCK.END_YEAR);
 
 export function eraOfYear(year: number): Era {
   return ERAS.findLast((era) => year >= era.from) ?? ERAS[0];
@@ -145,8 +170,17 @@ export function eraOfYear(year: number): Era {
 /** العصر في هذا التاريخ: عصر اللعبة اللي تبدأ فيه. */
 export const eraAt = (month: number): Era => eraOfYear(yearAt(month));
 
-/** اللعبة اللي تبدأ الحين هي آخر وحدة: لو أخذت مهلتها كاملة توصل 2008. */
-export const isLastGame = (run: Run): boolean => run.month + eraAt(run.month).months >= END_MONTH;
+/** كم مرة كبرت الألعاب لين هذي السنة (أولها GROWTH.FIRST). */
+export const growthAt = (year: number): number => (year < GROWTH.FIRST ? 0 : 1 + Math.floor((year - GROWTH.FIRST) / GROWTH.EVERY));
+
+/** طول المهمة في لعبة تبدأ هذي السنة. */
+export const taskLengthAt = (year: number): number => 1 + GROWTH.LENGTH * growthAt(year);
+
+/** تكلفة إنتاج لعبة بهذا الحجم تبدأ هذي السنة. */
+export const costAt = (year: number, size: GameSize): number => (year < SIZES.OPENS ? 0 : Math.round((SIZES[size].cost * GROWTH.COST_MULT ** growthAt(year)) / 10) * 10);
+
+/** عدد مهام اللعبة ومهلتها حسب حجمها في هذا العصر. */
+export const sizeOf = (era: Era, size: GameSize): { taskCount: number; months: number } => (size === 'big' && era.big) || era;
 
 /** تخصصات العصر: كل اللي تطلبه أنواعه. */
 export function eraSkills(era: Era): Skill[] {
@@ -181,10 +215,37 @@ function dealMix(rng: RngHolder, { mix }: GenreMix, total: number, taken: readon
   const others = twins.length ? twins : skills.filter((s) => s !== main);
   const moves = others
     .flatMap((other) => [[main, other], [other, main]])
+    .filter(([from]) => base.get(from)! > 0)
     .map(([from, to]) => new Map(base).set(from, base.get(from)! - 1).set(to, base.get(to)! + 1));
   const same = (a: Map<Skill, number>, b: Map<Skill, number>) => SKILLS.every((s) => (a.get(s) ?? 0) === (b.get(s) ?? 0));
   const free = moves.filter((m) => !taken.some((t) => same(m, t)));
   return pick(rng, free.length ? free : moves);
+}
+
+/**
+ * المهام اللي تنضاف على الغلاف لما تصير كبيرة: كل وحدة من اللون اللي أبعد عن نسبته، فالخلطة تقرب من نوعها وتبقى ميلتها.
+ * ولو طلعت مثل كبيرة جنبها، آخر مهمة تنتقل للون ثاني.
+ */
+function dealExtra({ mix }: GenreMix, counts: Map<Skill, number>, total: number, taken: Map<Skill, number>[]): Skill[] {
+  const now = new Map(counts);
+  const extra: Skill[] = [];
+  const skills = [...counts.keys()];
+  const lack = (s: Skill) => (mix[s]! * total) / 100 - now.get(s)!;
+  const same = (m: Map<Skill, number>) => SKILLS.every((s) => (now.get(s) ?? 0) === (m.get(s) ?? 0));
+  for (let left = total - [...counts.values()].reduce((a, b) => a + b, 0); left > 0; left--) {
+    const [first, ...rest] = skills.slice().sort((a, b) => lack(b) - lack(a));
+    let skill = first;
+    now.set(first, now.get(first)! + 1);
+    for (const other of left === 1 ? rest : []) {
+      if (!taken.some(same)) break;
+      now.set(skill, now.get(skill)! - 1);
+      now.set(other, now.get(other)! + 1);
+      skill = other;
+    }
+    extra.push(skill);
+  }
+  taken.push(now);
+  return extra;
 }
 
 /** الأنواع المقفلة: آخر غلاف على الرف، ومن 2001 آخر غلافين. */
@@ -224,23 +285,26 @@ function dealCovers({ seed, shelf, month }: Run): Cover[] {
   const era = eraAt(month);
   const locked = lockedGenres(shelf, era);
   const dealt: Map<Skill, number>[] = [];
+  const bigs: Map<Skill, number>[] = [];
   return era.genres.map((g) => {
     const counts = dealMix(rng, g, era.taskCount, dealt);
     dealt.push(counts);
     return {
       genre: g.genre,
       tasks: shuffle(rng, [...counts].flatMap(([skill, n]) => Array<Skill>(n).fill(skill))),
+      extra: era.big ? shuffle(rng, dealExtra(g, counts, era.big.taskCount, bigs)) : [],
       locked: locked.includes(g.genre),
     };
   });
 }
 
-/** اسم من قائمتين النوع، ما طلع قبل في هذي الجولة. */
+/** اسم من قائمتين النوع، ما طلع قبل في هذي الجولة. وإذا خلصت، ينعاد اسم قديم ومعه سنته: «برق الصحراء 2031». */
 function dealName(run: Run, genre: Genre): string {
   const { first, second } = GAME_NAMES[genre];
   const used = new Set(run.shelf.map((g) => g.name));
-  const free = first.flatMap((a) => second.map((b) => `${a} ${b}`)).filter((n) => !used.has(n));
-  return pick(run, free);
+  const all = first.flatMap((a) => second.map((b) => `${a} ${b}`));
+  const free = all.filter((n) => !used.has(n));
+  return pick(run, free.length ? free : all.map((n) => `${n} ${yearAt(run.month)}`).filter((n) => !used.has(n)));
 }
 
 export function createRun(seed: number): Run {
@@ -263,6 +327,8 @@ export function createRun(seed: number): Run {
     researcher: null,
     lamps: 0,
     parts: 0,
+    device: null,
+    chance: 'ready',
     outcome: null,
   };
   const names = shuffle(run, [...MALE_NAMES, ...FEMALE_NAMES]);
@@ -321,28 +387,44 @@ export function engineOf({ centre, lamps }: Pick<Run, 'centre' | 'lamps'>): { le
   return { level: ENGINES.length, have: 0, need: 0 };
 }
 
-/** مشروع الغلاف: مهامه ووقت عصره وفريقك الحاضر وشحنات محركك. ما يغيّر الجولة (البوت يجرب به). */
-export function gameProject(run: Run, { genre, tasks }: Cover, seed: number): Project {
+/** طاولة بحجمها في هذا التاريخ، ومعها فريقك الحاضر وشحنات محركك. */
+function projectOf(run: Run, size: GameSize, tasks: readonly Skill[], wanted: boolean, seed: number): Project {
   const era = eraAt(run.month);
   return createProject(seed, {
-    seconds: era.months * CLOCK.MONTH_SECONDS,
+    seconds: sizeOf(era, size).months * CLOCK.MONTH_SECONDS,
     salesMult: era.salesMult,
-    wanted: genre === run.wanted,
+    hitMult: SIZES[size].hitMult,
+    wanted,
     parts: run.parts,
-    taskLength: era.taskLength,
+    taskLength: taskLengthAt(yearAt(run.month)),
     charges: ENGINES[engineOf(run).level - 1]?.charges,
     team: presentTeam(run),
     tasks,
   });
 }
 
-export function chooseGenre(run: Run, genre: Genre): ChooseResult {
+/** مشروع الغلاف بحجمه. ما يغيّر الجولة (البوت يجرب به). */
+export const gameProject = (run: Run, { genre, tasks, extra }: Cover, seed: number, size: GameSize = 'normal'): Project =>
+  projectOf(run, size, size === 'big' ? [...tasks, ...extra] : tasks, genre === run.wanted, seed);
+
+/** هل تنقبل لعبة بهذا الحجم الحين؟ (بدون ما تغيّر شي) الكيس لازم يكون معه، بس ما ينخصم إلا إذا فشلت. */
+export function checkSize(run: Run, size: GameSize): ChooseResult {
+  if (run.phase !== 'choose') return 'invalid';
+  if (size === 'normal') return 'ok';
+  if (!eraAt(run.month).big) return 'early';
+  if (run.chance === 'now') return 'last';
+  return run.cash < costAt(yearAt(run.month), size) ? 'poor' : 'ok';
+}
+
+export function chooseGenre(run: Run, genre: Genre, size: GameSize = 'normal'): ChooseResult {
   if (run.phase !== 'choose') return 'invalid';
   const cover = run.covers.find((c) => c.genre === genre);
   if (!cover) return 'invalid';
   if (cover.locked) return 'locked';
+  const fits = checkSize(run, size);
+  if (fits !== 'ok') return fits;
   const name = dealName(run, genre);
-  run.current = { genre, name, project: gameProject(run, cover, randInt(run, 1, 0x7fffffff)) };
+  run.current = { genre, name, size, project: gameProject(run, cover, randInt(run, 1, 0x7fffffff), size) };
   run.phase = 'making';
   return 'ok';
 }
@@ -369,60 +451,82 @@ const { floor, max, min, round } = Math;
 /** رواتب (أو مصاريف) كذا شهر بالألف الصحيح: الراتب فيه نص. */
 const payFor = (months: number, bill: number): number => round(months * bill);
 
+/** ذيله: كم يبيع بعد نزوله، وكم شهر. */
+const tailOf = (p: Pick<Product, 'hit' | 'console'>) => (p.console ? TAIL.console : p.hit ? TAIL.hit : TAIL.plain);
+
+/** كل اللي بيبيعه بعد نزوله. معروف من يوم ينزل. */
+export const laterSales = (p: Omit<Product, 'released'>): number => round(p.sales * tailOf(p).share);
+
+/** كل اللي نزل ويبيع: ألعابه وجهازه. */
+export const productsOf = ({ shelf, device }: Pick<Run, 'shelf' | 'device'>): readonly Product[] => (device ? [...shelf, device] : shelf);
+
 /** كم دخل من اللعبة بعد نزولها لين أول هذا الشهر. أرقام صحيحة، ومجموعها بالضبط النسبة من مبيعات النزول. */
-function soldAfter({ hit, sales, released }: ShelfGame, month: number): number {
+function soldAfter(product: Product, month: number): number {
+  const { sales, released } = product;
   if (month <= released) return 0;
-  const { share, months } = hit ? TAIL.hit : TAIL.plain;
+  const { share, months } = tailOf(product);
   return floor((round(sales * share) * min(months, month - released)) / months);
 }
 
-/** دخل كل ألعاب الرف من أول شهر from لين أول شهر to. معروف من يوم تنزل اللعبة. */
-export const incomeOf = (shelf: readonly ShelfGame[], from: number, to: number): number => shelf.reduce((sum, g) => sum + soldAfter(g, to) - soldAfter(g, from), 0);
+/** دخل كل اللي نزل من أول شهر from لين أول شهر to. معروف من يوم تنزل اللعبة. */
+export const incomeOf = (shelf: readonly Product[], from: number, to: number): number => shelf.reduce((sum, g) => sum + soldAfter(g, to) - soldAfter(g, from), 0);
 
 /** الألعاب اللي لسه تبيع في هذا الشهر، الأحدث أول. */
 export const sellingGames = (shelf: readonly ShelfGame[], month: number): ShelfGame[] =>
-  shelf.filter((g) => month - g.released < (g.hit ? TAIL.hit : TAIL.plain).months).reverse();
+  shelf.filter((g) => month - g.released < tailOf(g).months).reverse();
 
-/** أسوأ نقص في الرصيد لو الشغلة أخذت أي عدد شهور لين المهلة، بدون مبيعاتها. صفر = مغطّاة بدري أو متأخر. */
-function shortfall(run: Run, cash: number, bill: number, months: number): number {
-  let worst = 0;
-  for (let k = 1; k <= months; k++) worst = max(worst, payFor(k, bill) - incomeOf(run.shelf, run.month, run.month + k) - cash);
-  return worst;
+/** أسوأ نقص في الرصيد لو الشغلة أخذت أي عدد شهور لين المهلة، بدون مبيعاتها، إذا ضربت وإذا ما ضربت (عليها التكلفة). صفر = مغطّاة. */
+function shortfall(run: Run, cash: number, bill: number, months: number, cost: number): { hit: number; miss: number } {
+  let worst = -Infinity;
+  const products = productsOf(run);
+  for (let k = 1; k <= months; k++) worst = max(worst, payFor(k, bill) - incomeOf(products, run.month, run.month + k) - cash);
+  return { hit: max(0, worst), miss: max(0, worst + cost) };
 }
 
 /**
  * وش لازم اللعبة الجاية تسوي عشان ما يفلس الاستوديو (المبيعات تدخل قبل ما تنخصم المصاريف):
  * none = أي مبيعات تكفي، sell = لازم تبيع need، risky = لازم تبيع كثير، hit = غلاف عادي ما يكفي إلا لو ضرب،
- * wanted = ما يكفي إلا الغلاف اللامع، short = ولا اللامع بأعلى درجة يكفي.
+ * wanted = ما يكفي إلا الغلاف اللامع، short = ولا اللامع بأعلى درجة يكفي، last = الفرصة الأخيرة: تضرب أو تفلس.
  */
-export type Risk = 'none' | 'sell' | 'risky' | 'hit' | 'wanted' | 'short';
+export type Risk = 'last' | 'none' | 'sell' | 'risky' | 'hit' | 'wanted' | 'short';
 
 export interface Outlook {
   cash: number;
   /** المصاريف في الشهر. */
   bill: number;
-  /** أقل مبيعات تمنع الإفلاس لو خلصت في أي شهر من مهلتها. صفر = الرصيد ودخل ألعابك يغطون. */
+  /** أقل مبيعات تمنع النزول تحت الصفر، والتكلفة محسوبة إذا ما ضربت، لو خلصت في أي شهر من مهلتها. صفر = الرصيد ودخل ألعابك يغطون. */
   need: number;
   /** أقل متوسط نقاد يجيب need بغلاف عادي، أو null إذا ولا أعلى درجة تكفي. */
   score: number | null;
   risk: Risk;
 }
 
-/** نظرة على حساب اللعبة الجاية. change = لو صرفت الحين، أو زادت المصاريف في الشهر، أو ركّبت قطعة (parts: 1): يعرف الخطر قبل ما يقرر. ما تغيّر شي. */
-export function outlook(run: Run, change: { cash?: number; bill?: number; parts?: number } = {}): Outlook {
+/**
+ * نظرة على حساب اللعبة الجاية بحجمها. change = لو صرفت الحين، أو زادت المصاريف في الشهر، أو ركّبت قطعة (parts: 1):
+ * يعرف الخطر قبل ما يقرر. ما تغيّر شي.
+ */
+export function outlook(run: Run, change: { cash?: number; bill?: number; parts?: number } = {}, size: GameSize = 'normal'): Outlook {
   const cash = run.cash + (change.cash ?? 0);
   const bill = billOf(run) + (change.bill ?? 0);
   const era = eraAt(run.month);
-  const need = shortfall(run, cash, bill, era.months);
+  const { taskCount, months } = sizeOf(era, size);
   const parts = run.parts + (change.parts ?? 0);
-  const plain = (average: number) => salesFor(average, era.taskCount, era.salesMult);
-  const top = STUDIO.CRITICS * STUDIO.SCORE_MAX;
-  let sum = STUDIO.CRITICS * STUDIO.SCORE_MIN; // متوسط النقاد = مجموعهم على عددهم
-  while (sum <= top && consoleSales(plain(sum / STUDIO.CRITICS), parts) < need) sum++;
-  if (sum > top) {
-    const best = consoleSales(wantedSales(plain(STUDIO.SCORE_MAX)), parts);
-    return { cash, bill, need, score: null, risk: best >= need ? 'wanted' : 'short' };
-  }
+  const last = run.chance === 'now';
+  const cost = last ? 0 : costAt(yearAt(run.month), size);
+  const short = shortfall(run, cash, bill, months, cost);
+  const sells = (sum: number, wanted = false) => {
+    const plain = salesFor(sum / STUDIO.CRITICS, taskCount, era.salesMult, SIZES[size].hitMult);
+    return consoleSales(wanted ? wantedSales(plain) : plain, parts);
+  };
+  // متوسط النقاد = مجموعهم على عددهم
+  const [worst, top, hit] = [STUDIO.SCORE_MIN, STUDIO.SCORE_MAX, STUDIO.HIT_AVERAGE].map((n) => n * STUDIO.CRITICS);
+  const lives = (sum: number, wanted = false) => sells(sum, wanted) >= (sum >= hit ? short.hit : short.miss);
+  // أي ضربة تبيع أكثر من أي لعبة ما ضربت، حتى اللامعة: لو ولا فاشلة تكفي، الحد هو أقل ضربة
+  const need = short.miss <= sells(hit - 1, true) ? short.miss : max(short.hit, sells(hit));
+  let sum = worst;
+  while (sum <= top && !lives(sum)) sum++;
+  if (last) return { cash, bill, need, score: STUDIO.HIT_AVERAGE, risk: 'last' };
+  if (sum > top) return { cash, bill, need, score: null, risk: lives(top, true) ? 'wanted' : 'short' };
   const score = sum / STUDIO.CRITICS;
   const risk: Risk = score <= STUDIO.SCORE_MIN ? 'none' : score >= STUDIO.HIT_AVERAGE ? 'hit' : score > RUN.RISKY_SCORE ? 'risky' : 'sell';
   return { cash, bill, need, score, risk };
@@ -450,16 +554,24 @@ function dealCandidates(run: Run): Candidate[] {
 }
 
 /**
- * الشغلة خلصت: التاريخ يمشي بشهورها، ودخل الألعاب القديمة فيها ثم مبيعاتها يدخلون، وبعدها تنخصم الرواتب (على نجوم وقتها،
- * حتى الغايب) والإيجار مرة وحدة، والمتدرب يرجع بنجمة، والباحث بلمباته.
+ * الشغلة خلصت: التاريخ يمشي بشهورها، ودخل اللي نزل قبل فيها ثم مبيعاتها يدخلون، وبعدها تنخصم الرواتب (على نجوم وقتها،
+ * حتى الغايب) والإيجار مرة وحدة، والتكلفة إذا ما ضربت، والمتدرب يرجع بنجمة، والباحث بلمباته.
  */
-function close(run: Run, project: Project, sales: number, baseSales: number): Settlement {
+function close(run: Run, project: Project, cost: number): Settlement {
+  const { sales, baseSales, hit } = project.review!;
   const months = monthsOf(project);
-  const income = incomeOf(run.shelf, run.month, run.month + months);
+  const income = incomeOf(productsOf(run), run.month, run.month + months);
   const cashBefore = run.cash + income;
   const salaries = payFor(months, salariesOf(run));
   const rent = months * hqOf(run).rent;
-  run.cash = cashBefore + sales - salaries - rent;
+  run.cash = cashBefore + sales - salaries - rent - cost;
+  // أول مرة تحت الصفر: البنك يرجّعه لصفر ومعه لعبة أخيرة. وفيها الضربة ما تفلّس، وغيرها يفلّس مهما بقى معه
+  const saved = run.chance === 'ready' || (run.chance === 'now' && hit);
+  const bank = saved ? max(0, -run.cash) : 0;
+  run.cash += bank;
+  if (run.chance === 'now' ? !hit : run.cash < 0) run.outcome = 'bankrupt';
+  if (run.chance === 'now') run.chance = 'used';
+  else if (bank > 0) run.chance = 'now';
   run.month += months;
   run.jobs++;
   const graduates: number[] = [];
@@ -474,7 +586,7 @@ function close(run: Run, project: Project, sales: number, baseSales: number): Se
   run.researcher = null;
   run.lamps += lamps;
   run.covers = [];
-  run.settlement = { months, income, sales, baseSales, salaries, rent, cashBefore, cashAfter: run.cash, graduates, researcher, lamps };
+  run.settlement = { months, income, sales, baseSales, salaries, rent, cost, cashBefore, bank, cashAfter: run.cash, graduates, researcher, lamps };
   return run.settlement;
 }
 
@@ -485,22 +597,40 @@ function openShop(run: Run): void {
   run.candidates = dealCandidates(run);
 }
 
-/** بعد تقييم اللعبة: الحساب، واللعبة تنصف على الرف، والدكّان يفتح. تحت الصفر = إفلاس، وآخر لعبة = كمّل الجولة. */
+/** بعد تقييم اللعبة: الحساب، واللعبة تنصف على الرف (وجهازك في مكانه)، والدكّان يفتح، أو أفلس. */
 export function settle(run: Run): Settlement {
   const review = run.current?.project.review;
   if (run.phase !== 'making' || !run.current || !review) throw new Error('settle قبل ما تخلص اللعبة');
-  const { genre, name, project } = run.current;
+  const { genre, name, size, project } = run.current;
   const year = yearAt(run.month);
-  const last = isLastGame(run);
-  const settlement = close(run, project, review.sales, review.baseSales);
-  run.shelf.push({ genre, name, year, released: run.month, average: review.average, hit: review.hit, sales: review.sales });
-  if (run.cash < 0) run.outcome = 'bankrupt';
-  else if (last) run.outcome = 'finished';
+  const { average, hit, sales } = review;
+  // القطع هي ثمن الجهاز، والفرصة الأخيرة على البنك
+  const settlement = close(run, project, hit || genre === null || run.chance === 'now' ? 0 : costAt(year, size));
+  if (genre === null) run.device = { console: true, year, released: run.month, average, hit, sales };
+  else run.shelf.push({ genre, name, year, released: run.month, average, hit, sales, size });
   if (run.outcome) {
     run.phase = 'over';
     run.wanted = null;
   } else openShop(run);
   return settlement;
+}
+
+/** ليش ما ضربت: مهام ما لحقت، أو من غير أهلها، أو الدرجة 8 والنقاد نزّلوها. */
+export type MissCause = 'late' | 'offSkill' | 'critics';
+
+/** وش سوّت اللعبة للاستوديو: صافيها مع دخلها اللي بيجي، وليش ما ضربت (null = ضربت). */
+export interface Verdict {
+  net: number;
+  cause: MissCause | null;
+}
+
+export function verdictOf({ genre, project }: NonNullable<Run['current']>, { sales, salaries, rent, cost }: Settlement): Verdict {
+  const { hit, score, unfinished, offSkill } = project.review!;
+  const net = sales + laterSales({ sales, hit, console: genre === null ? true : undefined }) - salaries - rent - cost;
+  if (hit) return { net, cause: null };
+  if (score >= STUDIO.HIT_AVERAGE) return { net, cause: 'critics' };
+  const lost = offSkill * (STUDIO.ON_SKILL_POINTS - STUDIO.OFF_SKILL_POINTS);
+  return { net, cause: unfinished * STUDIO.ON_SKILL_POINTS >= lost ? 'late' : 'offSkill' };
 }
 
 /** هل ينقبل في الدورة؟ (بدون ما تغيّر شي) */
@@ -576,8 +706,8 @@ export function buyCentre(run: Run): CentreResult {
 /** كم لمبة يرجع بها اللي ينرسل الحين: الباقي على المحرك الكامل إذا كان أقل. */
 export const lampsToBring = (run: Pick<Run, 'lamps'>): number => Math.min(RESEARCH.LAMPS, LAMPS_MAX - run.lamps);
 
-/** هل المركز ينتظر أحد؟ عنده مركز، والكرسي فاضي، والمحرك ناقص، وبعد اللعبة الجاية لعبة تستفيد. */
-export const centreOpen = (run: Run): boolean => run.phase === 'shop' && run.centre && run.researcher === null && run.lamps < LAMPS_MAX && !isLastGame(run);
+/** هل المركز ينتظر أحد؟ عنده مركز، والكرسي فاضي، والمحرك ناقص. */
+export const centreOpen = (run: Run): boolean => run.phase === 'shop' && run.centre && run.researcher === null && run.lamps < LAMPS_MAX;
 
 /** هل ينقبل في المركز؟ (بدون ما تغيّر شي) */
 export function checkSend(run: Run, memberId: number): SendResult {
@@ -585,7 +715,6 @@ export function checkSend(run: Run, memberId: number): SendResult {
   if (run.phase !== 'shop' || !m) return 'invalid';
   if (!run.centre) return 'none';
   if (run.lamps >= LAMPS_MAX) return 'max';
-  if (isLastGame(run)) return 'late';
   if (run.researcher !== null) return 'taken';
   if (m.training) return 'away';
   if (presentTeam(run).length <= 1) return 'last'; // لازم يبقى أحد يصنع اللعبة الجاية
@@ -637,6 +766,21 @@ export function buyPart(run: Run): PartResult {
   return 'ok';
 }
 
+/** هل يقدر يصنع جهازه الحين؟ معه الأربع وما صنعه، ومو في الفرصة الأخيرة (لعبتها عادية). */
+export const canMakeConsole = (run: Run): boolean => run.phase === 'shop' && run.device === null && run.parts === CONSOLE.PARTS.length && run.chance !== 'now';
+
+/** «اصنع جهازك»: من الدكّان للطاولة على طول بدون أغلفة. كبيرة بدون كيس: القطع هي ثمنه. واللي عند الباب يروح. */
+export function startConsole(run: Run): boolean {
+  if (!canMakeConsole(run)) return false;
+  const tasks = shuffle(run, SKILLS.flatMap((skill) => Array<Skill>(CONSOLE.TASKS[skill]).fill(skill)));
+  run.settlement = null;
+  run.candidates = [];
+  run.wanted = null;
+  run.current = { genre: null, name: 'جهازك', size: 'big', project: projectOf(run, 'big', tasks, false, randInt(run, 1, 0x7fffffff)) };
+  run.phase = 'making';
+  return true;
+}
+
 /** المقر الجاي، أو null إذا هذا أكبر واحد. */
 export function nextHq(run: Run): Hq | null {
   return HQS[run.hq + 1] ?? null;
@@ -672,18 +816,10 @@ export function nextGame(run: Run): boolean {
   return true;
 }
 
-export function hitsOf(run: Run): number {
-  return run.shelf.filter((g) => g.hit).length;
+/** ضربات الجولة، وجهازك منها. */
+export function hitsOf(run: Pick<Run, 'shelf' | 'device'>): number {
+  return run.shelf.filter((g) => g.hit).length + Number(run.device?.hit ?? false);
 }
 
-export type Grade = (typeof GRADES)[number]['id'];
-
-/** عنوان نهاية اللي كمّل الجولة، من عدد ضرباته. */
-export function gradeOf(hits: number): Grade {
-  return GRADES.find((g) => hits >= g.hits)!.id;
-}
-
-/** كم ضربة يحتاج العنوان اللي فوق، أو null إذا هو الأعلى. */
-export function nextGradeHits(hits: number): number | null {
-  return GRADES.filter((g) => g.hits > hits).pop()?.hits ?? null;
-}
+/** كم سنة صمد: النتيجة. */
+export const yearsOf = ({ month }: Pick<Run, 'month'>): number => Math.floor(month / 12);

@@ -6,10 +6,12 @@
  */
 import * as Haptics from 'expo-haptics';
 import type { Era } from '../data/balance';
-import type { Grade } from '../engine/run';
 import { sound } from './sound';
 import { ERA_SOUND, type Scene } from './sound/mix';
 import { SCALE_STEPS, SOUNDS } from './sound/table';
+
+/** عناوين نهاية 2008 القديمة. الباقي منها أصواتها: «رقم جديد!» ياخذ وحدة. */
+type Grade = 'legend' | 'success' | 'survived';
 
 /** نوتات العد في النهاية: السلم، وفوقه نوتات tally. */
 const NOTES = SCALE_STEPS + SOUNDS.tally.files.length;

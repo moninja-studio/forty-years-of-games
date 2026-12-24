@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { AUDIENCE, STUDIO } from '../data/balance';
+import { AUDIENCE, CONSOLE, STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
-import type { Genre, Seat, Settlement } from '../engine/run';
+import { verdictOf, type Run, type Seat, type Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
+import { ConsoleArt } from './Console';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
 import { coverHeight, GameCover, gameForm, type GameForm } from './GameCover';
@@ -17,12 +18,12 @@ import { CoverBurst, PartsLine, WantedLine } from './Shine';
 import { Backdrop, CalendarPage, Money } from './ShopParts';
 import { calendarBox, type Rect } from './stage';
 import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { billText } from './words';
+import { billText, verdictText } from './words';
 
 interface Props {
   project: Project;
-  genre: Genre;
-  name: string;
+  /** اللعبة نفسها. genre = null: جهازك. */
+  current: NonNullable<Run['current']>;
   /** سنة بدايتها، والتاريخ الحين (نزلت فيه). */
   year: number;
   month: number;
@@ -33,7 +34,7 @@ interface Props {
   screenH: number;
   done: readonly Task[];
   settlement: Settlement;
-  /** آخر مشروع في الجولة أو إفلاس: الزر يودّي للنهاية بدل الدكّان. */
+  /** أفلس: الزر يودّي للنهاية بدل الدكّان. */
   last: boolean;
   /** cover = مكان الغلاف على الشاشة، منه يطير للرف. */
   onNext(cover: Rect | null): void;
@@ -284,8 +285,9 @@ function beats(t: Animated.Value, n: number, from: number, to: number) {
 const SALES_COINS = 7;
 const LEDGER_GAP = 8;
 
-export function ReviewScreen({ project, genre, name, year, month, hq, seats, screenH, done, settlement, last, onNext }: Props) {
+export function ReviewScreen({ project, current, year, month, hq, seats, screenH, done, settlement, last, onNext }: Props) {
   const review = project.review!;
+  const { genre, name } = current;
   const { width } = useWindowDimensions();
   const W = Math.min(width, 480);
   const pad = W < 360 ? 12 : 16;
@@ -306,12 +308,14 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
   /** النطة صارت. */
   const [boosted, setBoosted] = useState(false);
   const [bill, setBill] = useState(0);
-  const cash = settlement.cashBefore + sales - bill;
-  const fullBill = settlement.salaries + settlement.rent;
+  const over = step === 'done';
+  /** في الأخير البنك يرجّعه لصفر إذا أنقذه. */
+  const cash = settlement.cashBefore + sales - bill + (over ? settlement.bank : 0);
+  const fullBill = settlement.salaries + settlement.rent + settlement.cost;
   const people = seats.filter((s) => s !== null);
   const paidPeople = people.length;
   /** كان لازم تبيع هذا عشان تغطي المصاريف (null = الرصيد كان يغطيها): على خانة المبيعات، وتصير صح لما تتعدّاه. */
-  const target = fullBill > settlement.cashBefore ? fullBill - settlement.cashBefore : null;
+  const target = settlement.bank > 0 && review.hit ? null : last && settlement.cashAfter >= 0 ? null : fullBill > settlement.cashBefore ? fullBill - settlement.cashBefore : null;
 
   useEffect(() => {
     if (allOpen) setStep('sales');
@@ -407,8 +411,9 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
     if (boosted) Animated.spring(shine, { toValue: 1, speed: 16, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER }).start();
   }, [boosted, shine]);
 
-  const over = step === 'done';
-  const bankrupt = settlement.cashAfter < 0;
+  /** البنك أنقذه أول مرة: لعبة أخيرة قدّامه. */
+  const rescued = settlement.bank > 0 && !review.hit;
+  const bankrupt = last || rescued;
   useEffect(() => {
     if (!over) return;
     Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
@@ -469,7 +474,7 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
           <Animated.View style={{ transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }}>
             <View ref={coverRef} style={{ width: coverSize, height: coverHeight(coverSize) }}>
               {project.wanted && <CoverBurst width={coverSize} height={coverHeight(coverSize)} t={shine} />}
-              <GameCover genre={genre} name={name} year={year} size={coverSize} work={{ done, total: project.tasks.length }} />
+              {genre ? <GameCover genre={genre} name={name} year={year} size={coverSize} work={{ done, total: project.tasks.length }} /> : <ConsoleArt parts={CONSOLE.PARTS.length} size={coverSize} />}
             </View>
           </Animated.View>
           {review.hit && (
@@ -497,14 +502,18 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
           </Text>
           {/* مكان سطر النوع: الشاشة ما تطول */}
           <View style={styles.under}>
-            {boosted && project.wanted ? (
+            {over ? (
+              <Text testID="verdict" style={[styles.gameGenre, styles.verdict]} numberOfLines={1} adjustsFontSizeToFit>
+                {verdictText(verdictOf(current, settlement), review)}
+              </Text>
+            ) : boosted && project.wanted ? (
               <WantedLine mult={AUDIENCE.SALES_MULT} t={shine} />
             ) : (
               <Text style={styles.gameGenre}>
-                {GENRE_NAME[genre]}، {year}
+                {genre ? `${GENRE_NAME[genre]}، ` : ''}{year}
               </Text>
             )}
-            {boosted && project.parts > 0 && <PartsLine parts={project.parts} t={shine} />}
+            {!over && boosted && project.parts > 0 && <PartsLine parts={project.parts} t={shine} />}
           </View>
         </View>
 
@@ -575,7 +584,7 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
             </View>
             {bankrupt && (
               <Animated.View style={[styles.brokeSign, { opacity: broke.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 1, 1] }) }]}>
-                <Text style={styles.brokeText}>تحت الصفر</Text>
+                <Text style={styles.brokeText}>{rescued ? 'البنك سدّدها' : settlement.cashAfter < 0 ? 'تحت الصفر' : 'ما ضربت'}</Text>
               </Animated.View>
             )}
           </Animated.View>
@@ -592,7 +601,7 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
             { opacity: button, transform: [{ translateY: button.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
           ]}
         >
-          {over && <BigButton testID="next" label={last ? 'النهاية' : `لل${HQ_NAME[hq]}`} onPress={next} />}
+          {over && <BigButton testID="next" label={last ? 'أفلست' : `لل${HQ_NAME[hq]}`} onPress={next} />}
         </Animated.View>
       </Animated.View>
     </View>
@@ -607,6 +616,7 @@ const styles = StyleSheet.create({
   gameName: { marginTop: 7, fontFamily: FONTS.display, fontSize: 28, lineHeight: 38, color: COLORS.ink },
   gameNameSmall: { marginTop: 5, fontSize: 23, lineHeight: 30 },
   under: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  verdict: { color: COLORS.ink },
   gameGenre: { marginTop: -3, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
   stampWrap: { position: 'absolute', top: 0, pointerEvents: 'none' },
   burst: { position: 'absolute', top: 24, left: 34 },

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import type { Loaded } from '../engine/save';
 import { STUDIO } from '../data/balance';
-import { chooseGenre, createRun, engineOf, eraAt, eraOfYear, nextGame, seatsOf, settle, yearAt, type Run, type Seat } from '../engine/run';
+import { chooseGenre, createRun, engineOf, eraAt, eraOfYear, nextGame, seatsOf, settle, startConsole, yearAt, yearsOf, type Run, type Seat } from '../engine/run';
 import { ChooseScreen, type Pick } from './ChooseScreen';
 import { feel } from './feel';
-import { runStore } from './keep';
+import { bestStore, runStore } from './keep';
 import { MakeScreen } from './MakeScreen';
 import { MuteButton } from './MuteButton';
 import { OverScreen } from './OverScreen';
@@ -26,7 +26,8 @@ interface Making {
   seats: (Seat | null)[];
   /** سنة بدايتها: منها شكل العصر. */
   year: number;
-  pick: Pick;
+  /** null = جهازك. */
+  pick: Pick | null;
   /** ترتيب وصول المهام للشريط. */
   order: number[];
   /** شحنات المحرك أول اللعبة. */
@@ -37,7 +38,9 @@ interface Making {
 
 type Screen = 'start' | 'choose' | 'make' | 'review' | 'shop' | 'over';
 
-const store = runStore(() => (globalThis as { localStorage?: globalThis.Storage }).localStorage);
+const disk = () => (globalThis as { localStorage?: globalThis.Storage }).localStorage;
+const store = runStore(disk);
+const best = bestStore(disk);
 const UNSAVED = 'جولتك ما تنحفظ هنا. لا تقفل الصفحة';
 const UPDATED = 'اللعبة تحدّثت، فبدينا جولة جديدة';
 
@@ -61,6 +64,8 @@ export function StudioGame() {
   const [note, setNote] = useState<string | null>(opened.updated ? UPDATED : null);
   const trouble = useRef<'none' | 'new' | 'told'>('none');
   const [making, setMaking] = useState<Making | null>(null);
+  /** أحسن رقم قبل هذي الجولة: «رقم جديد!» يقارن به. */
+  const [record, setRecord] = useState(() => best.load());
   const [flyFrom, setFlyFrom] = useState<Rect | null>(null);
   /** حافة المكاتب في الدكّان: منها تنزل لمكانها في الاختيار. */
   const [desksFrom, setDesksFrom] = useState<number | null>(null);
@@ -103,16 +108,25 @@ export function StudioGame() {
     if (trouble.current === 'new') tell();
   }, [keep, opened, tell]);
 
+  const open = useCallback((r: Run, pick: Pick | null, seats: (Seat | null)[]) => {
+    const { project } = r.current!;
+    setMaking({ runner: new ProjectRunner(project), seats, year: yearAt(r.month), pick, order: [], engine: project.charges, lesson: r.shelf.length === 1 });
+    setScreen('make');
+  }, []);
+
   const onPick = useCallback(
     (pick: Pick) => {
       const seats = seatsOf(run);
-      if (chooseGenre(run, pick.genre) !== 'ok') return;
-      const { project } = run.current!;
-      setMaking({ runner: new ProjectRunner(project), seats, year: yearAt(run.month), pick, order: [], engine: project.charges, lesson: run.shelf.length === 1 });
-      setScreen('make');
+      if (chooseGenre(run, pick.genre, pick.size) !== 'ok') return;
+      open(run, pick, seats);
     },
-    [run],
+    [open, run],
   );
+
+  const onMakeConsole = useCallback(() => {
+    const seats = seatsOf(run);
+    if (startConsole(run)) open(run, null, seats);
+  }, [open, run]);
 
   const onFirstAssign = useCallback(() => {
     hintNeeded.current = false;
@@ -147,6 +161,7 @@ export function StudioGame() {
     if (!finished) return;
     const t = setTimeout(() => {
       settle(run);
+      if (run.outcome) setRecord(best.beat(yearsOf(run)));
       keep(run);
       setFinished(null);
       setScreen('review');
@@ -175,6 +190,8 @@ export function StudioGame() {
   );
 
   const onNewRun = useCallback(() => {
+    // اللي ترك جولته وهو ما أفلس، سنينه تنحسب في رقمه
+    if (!run.outcome) best.beat(yearsOf(run));
     const next = createRun(run.seed + 1);
     keep(next);
     tell();
@@ -218,8 +235,7 @@ export function StudioGame() {
         <View style={StyleSheet.absoluteFill}>
           <ReviewScreen
             project={making.runner.project}
-            genre={run.current!.genre}
-            name={run.current!.name}
+            current={run.current!}
             year={making.year}
             month={run.month}
             hq={run.hq}
@@ -245,9 +261,10 @@ export function StudioGame() {
           onSendHint={onSendHint}
           onChange={onShopChange}
           onNext={onNextGame}
+          onMakeConsole={onMakeConsole}
         />
       )}
-      {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} onNewRun={onNewRun} />}
+      {screen === 'over' && <OverScreen run={run} screenH={screenH} flyFrom={flyFrom} record={record} onNewRun={onNewRun} />}
       {(screen === 'start' || screen === 'choose' || screen === 'shop') && <MuteButton />}
       {sideways && <TurnPhone />}
     </View>

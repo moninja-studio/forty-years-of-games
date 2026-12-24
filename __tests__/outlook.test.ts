@@ -1,12 +1,12 @@
-/** اللي يعرضه الفنان من المحرك: الخطر قبل القرار، وعنوان النهاية حسب الضربات. */
-import { ERAS, GRADES, HQS, RESEARCH, RUN, STUDIO } from '../src/data/balance';
+/** اللي يعرضه الفنان من المحرك: الخطر قبل القرار، وكلام الحساب والنهاية. */
+import { ERAS, HQS, RESEARCH, RUN, SIZES, STUDIO } from '../src/data/balance';
 import { playProject, randomPolicy, smartPolicy } from '../src/engine/bots';
 import { advance, salesFor, step, wantedSales } from '../src/engine/project';
 import { nextFloat, pick } from '../src/engine/rng';
 import {
-  billOf, buyCentre, chooseGenre, createRun, emptyDesks, eraAt, expand, gradeOf, hire, incomeOf, monthAt, nextGame, nextGradeHits, outlook, salaryOf, sendToCentre, settle, train, type Run,
+  billOf, buyCentre, checkSize, chooseGenre, costAt, createRun, emptyDesks, eraAt, expand, hire, incomeOf, monthAt, nextGame, outlook, salaryOf, sendToCentre, settle, sizeOf, train, yearAt, type GameSize, type Run,
 } from '../src/engine/run';
-import { goalText, gradeTitle, needText } from '../src/ui/words';
+import { endLine, needText, recordText, verdictText } from '../src/ui/words';
 import { afterGames, openOf, plainCover, range, shelfGame, shopWhen } from './play';
 
 const [PIXEL, MUSIC] = ERAS;
@@ -18,7 +18,17 @@ function shopIn(year: number, cash: number, seed = 4): Run {
   return { ...run, month, shelf: run.shelf.map((g) => ({ ...g, released: 11, hit: false })) };
 }
 /** مصاريف لعبة كاملة بالمهلة. */
-const fullPay = (run: Run, bill = billOf(run)) => Math.round(eraAt(run.month).months * bill);
+const fullPay = (run: Run, size: GameSize = 'normal') => Math.round(sizeOf(eraAt(run.month), size).months * billOf(run));
+
+/** كل نهاية ممكنة للعبة بهذا الحجم في هذي السنة: كل متوسط نقاد، بغلاف عادي ولامع، ومعها التكلفة إذا ما ضربت. */
+function endings(year: number, size: GameSize) {
+  const era = eraAt(monthAt(year));
+  return range(STUDIO.CRITICS * STUDIO.SCORE_MIN, STUDIO.CRITICS * STUDIO.SCORE_MAX).map((sum) => {
+    const average = sum / STUDIO.CRITICS;
+    const plain = salesFor(average, sizeOf(era, size).taskCount, era.salesMult, SIZES[size].hitMult);
+    return { plain, glow: wantedSales(plain), cost: average >= STUDIO.HIT_AVERAGE ? 0 : costAt(year, size) };
+  });
+}
 
 describe('وش لازم اللعبة الجاية تسوي عشان ما يفلس الاستوديو', () => {
   const PAY = fullPay(shopIn(1988, 0));
@@ -46,6 +56,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(at(pastRisky).risk).toBe('hit');
     expect(needText(at(pastRisky))).toBe(`لازم تبيع ${pastRisky} ألف`); // مو «لازم ضربة»: لامعة بدون ضربة ممكن تكفي
     expect(needText(at(218))).toBe('لازم تبيع 218 ألف');
+    expect(needText(at(240))).toBe('لازم تبيع 320 ألف'); // ولا فاشلة توصلها: الرقم أقل ضربة
     const best = salesFor(STUDIO.SCORE_MAX, 10, 1);
     expect(at(best).risk).toBe('hit');
     expect(at(best + 1)).toMatchObject({ risk: 'wanted', score: null });
@@ -55,21 +66,30 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(needText(at(wantedSales(best) + 1))).toBe('ما تكفي ضربة');
   });
 
-  test('يحسب على حجم اللعبة الجاية ومهلتها: نفس الناقص أهون في 1991', () => {
-    const need = 120;
-    const at = (year: number) => outlook(shopIn(year, fullPay(shopIn(year, 0)) - need));
-    const [pixel, music] = [at(1990), at(1991)];
-    expect([pixel.need, music.need]).toEqual([need, need]);
-    expect(pixel.score!).toBeGreaterThan(music.score!);
-    expect(music.score).toBe(Array.from({ length: 28 }, (_, i) => (i + 3) / 3).find((a) => salesFor(a, MUSIC.taskCount, MUSIC.salesMult) >= need));
+  test('يحسب على حجم اللعبة وسنتها: من 1991 التكلفة على اللي ما ضربت بس، والكبيرة بمهامها ومهلتها وكيسها', () => {
+    const short = 120;
+    for (const [year, size] of [[1990, 'normal'], [1991, 'normal'], [1991, 'big'], [2004, 'normal'], [2004, 'big']] as const) {
+      const empty = shopIn(year, 0);
+      const look = outlook(empty, { cash: fullPay(empty, size) - short }, size);
+      const first = endings(year, size).findIndex((e) => e.plain - e.cost >= short);
+      expect([year, size, look.score]).toEqual([year, size, (STUDIO.CRITICS * STUDIO.SCORE_MIN + first) / STUDIO.CRITICS]);
+    }
+    expect(outlook(shopIn(1990, 0), { cash: fullPay(shopIn(1990, 0)) - short })).toMatchObject({ need: 120, score: 6 });
+    expect(outlook(shopIn(1991, 0), { cash: fullPay(shopIn(1991, 0)) - short })).toMatchObject({ need: 200, score: 8, risk: 'hit' }); // 120 + 80 لو فشلت
     // وفي الاختيار (اللعبة صارت الحالية) نفس الجواب
     const run = shopIn(1991, 60);
-    const before = outlook(run);
+    const before = [outlook(run), outlook(run, {}, 'big')];
     nextGame(run);
-    expect(outlook(run)).toEqual(before);
+    expect([outlook(run), outlook(run, {}, 'big')]).toEqual(before);
   });
 
-  test('المعيار 13: على كل شهر من المهلة. «لازم تبيع س» تنجح بـ س وتفلس بـ س−1، وبدون تحذير ولا إفلاس', () => {
+  test('الفرصة الأخيرة: ما فيه رقم، تضرب أو تفلس', () => {
+    const run: Run = { ...shopIn(1995, 5000), chance: 'now' };
+    expect(outlook(run)).toMatchObject({ risk: 'last', score: STUDIO.HIT_AVERAGE });
+    expect(needText(outlook(run))).toBe('تضرب أو تفلس');
+  });
+
+  test('المعيار 13: على كل شهر من المهلة. كل نهاية تبيع «لازم تبيع س» تعيش، وكل وحدة تحتها ما تعيش، وبدون تحذير ولا إفلاس. عادية وكبيرة', () => {
     const texts = new Set<string>();
     let tested = 0;
     const rng = { rngState: 77 };
@@ -80,17 +100,19 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
         // ألعاب تبيع في وسطها: دخل يطيح في نص المهلة، وشهور متأخرة أغلى من بدري والعكس
         const shelf = [30, 20, 9, 3, 1].slice(0, k % 4).map((ago, i) => shelfGame('racing', Math.max(1, now - ago), { hit: (k + i) % 2 === 0, sales: 60 + Math.floor(nextFloat(rng) * 700) }));
         const run: Run = { ...base, month: now, shelf, cash: Math.floor(nextFloat(rng) * 90) };
-        const { months } = eraAt(now);
-        const look = outlook(run);
-        const text = needText(look);
-        texts.add(text?.replace(/\d+/, '#') ?? 'null');
-        const worst = salesFor(STUDIO.SCORE_MIN, eraAt(now).taskCount, eraAt(now).salesMult);
-        /** يعيش في كل نهاية ممكنة: بعد شهر، شهرين ... لين المهلة. */
-        const survives = (sales: number) => range(1, months).every((m) => run.cash + incomeOf(shelf, now, now + m) + sales - Math.round(m * billOf(run)) >= 0);
-        if (look.risk === 'none') expect(survives(worst)).toBe(true);
-        else {
-          tested++;
-          expect([survives(look.need), survives(look.need - 1)]).toEqual([true, false]);
+        for (const size of year < SIZES.OPENS ? (['normal'] as const) : (['normal', 'big'] as const)) {
+          const { months } = sizeOf(eraAt(now), size);
+          const look = outlook(run, {}, size);
+          texts.add(needText(look)?.replace(/\d+/, '#') ?? 'null');
+          /** يعيش في كل نهاية ممكنة: بعد شهر، شهرين ... لين المهلة. */
+          const survives = (sales: number, cost: number) => range(1, months).every((m) => run.cash + incomeOf(shelf, now, now + m) + sales - cost - Math.round(m * billOf(run)) >= 0);
+          if (look.risk !== 'none') tested++;
+          for (const { plain, glow, cost } of endings(yearAt(now), size)) {
+            for (const sales of [plain, glow]) {
+              const says = look.risk === 'none' || sales >= look.need;
+              if (says !== survives(sales, cost)) throw new Error(`${size} شهر ${now}: لازم ${look.need}، باعت ${sales}، والتكلفة ${cost}`);
+            }
+          }
         }
       }
     }
@@ -105,6 +127,7 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
         run.month = 36;
         run.shelf = [shelfGame('puzzle', 30, { hit: true, sales: 300 })];
         run.wanted = 'racing';
+        run.chance = 'used'; // والفرصة راحت: تحت الصفر = إفلاس
         const pay = Math.round(month * billOf(run)) - incomeOf(run.shelf, 36, 36 + month);
         nextGame(run);
         run.cash = 0;
@@ -143,41 +166,35 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     expect(outlook(run)).toEqual(afterTrain);
   });
 
-  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، لامع أو عادي، في العصور الثلاثة', () => {
-    const averages = Array.from({ length: STUDIO.CRITICS * (STUDIO.SCORE_MAX - STUDIO.SCORE_MIN) + 1 }, (_, i) => (STUDIO.CRITICS * STUDIO.SCORE_MIN + i) / STUDIO.CRITICS);
+  test('ما يكذب أبداً: كل ناقص ممكن مع كل متوسط نقاد ممكن، لامع أو عادي، في العصور الثلاثة، عادية وكبيرة', () => {
     const texts = new Set<string>();
-    for (const year of [1988, 1991, 2001]) {
+    for (const [year, size] of [[1988, 'normal'], [1991, 'normal'], [1991, 'big'], [2001, 'normal'], [2001, 'big'], [2020, 'big']] as const) {
       const run = shopIn(year, 0);
-      const era = eraAt(run.month);
-      const bill = fullPay(run);
-      for (let need = -30; need <= 1000; need++) {
-        const look = outlook(run, { cash: bill - need });
+      const bill = fullPay(run, size);
+      const cases = endings(year, size);
+      for (let need = -30; need <= 2100; need++) {
+        const look = outlook(run, { cash: bill - need }, size);
         const text = needText(look);
-        /** يعيش بغلاف عادي، ويعيش باللامع. */
-        const sells = (average: number) => {
-          const plain = salesFor(average, era.taskCount, era.salesMult);
-          return [plain, wantedSales(plain)];
-        };
         const word = text?.replace(/[\d.]+/, '#') ?? null;
-        texts.add(String(word));
-        const number = Number(text?.match(/[\d.]+/)?.[0]);
-        const cases = averages.map(sells);
+        texts.add(String(word?.replace('مليون', 'ألف') ?? null));
         if (word === 'ما يكفي إلا اللامع') {
           // ولا غلاف عادي يعيش بأي درجة، واللامع يعيش بأعلى درجة على الأقل
-          expect([cases.some(([plain]) => plain >= need), cases.some(([, glow]) => glow >= need)]).toEqual([false, true]);
+          expect([cases.some((e) => e.plain - e.cost >= need), cases.some((e) => e.glow - e.cost >= need)]).toEqual([false, true]);
           continue;
         }
-        for (const sales of cases.flat()) {
-          const says = word === null ? true : word === 'لازم تبيع # ألف' ? sales >= number : false; // ما تكفي ضربة
-          const lives = look.cash + sales - bill >= 0;
-          if (says !== lives) throw new Error(`عصر ${era.id}، ناقص ${need}، مبيعات ${sales}: «${text}» والحقيقة ${lives ? 'يعيش' : 'يفلس'}`);
+        for (const { plain, glow, cost } of cases) {
+          for (const sales of [plain, glow]) {
+            const says = word === null || (word !== 'ما تكفي ضربة' && sales >= look.need);
+            const lives = look.cash + sales - cost - bill >= 0;
+            if (says !== lives) throw new Error(`${year} ${size}، ناقص ${need}، مبيعات ${sales}: «${text}» والحقيقة ${lives ? 'يعيش' : 'يفلس'}`);
+          }
         }
       }
     }
     expect([...texts].sort()).toEqual(['null', 'لازم تبيع # ألف', 'ما يكفي إلا اللامع', 'ما تكفي ضربة'].sort());
   });
 
-  test('التحذير قبل كل لعبة يصدق بعدها: 600 جولة، بتوظيف وتدريب وتوسعة ومركز وناس تنرسل له عشوائي. والإرسال ما يغيّر التحذير', () => {
+  test('التحذير قبل كل لعبة يصدق بعدها: 600 جولة، بحجم وتوظيف وتدريب وتوسعة ومركز وناس تنرسل له عشوائي، لين يفلس. والإرسال ما يغيّر التحذير', () => {
     const seen: Record<string, number> = {};
     let broke = 0;
     let sent = 0;
@@ -186,39 +203,42 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
       const run = createRun(seed);
       const rng = { rngState: seed * 7 };
       for (;;) {
-        const look = outlook(run);
+        const size: GameSize = checkSize(run, 'big') === 'ok' && nextFloat(rng) < 0.4 ? 'big' : 'normal';
+        const look = outlook(run, {}, size);
         const text = needText(look);
         const genre = pick(rng, openOf(run));
         // نص اللاعبين شاطرين، والباقي يوزّعون عشوائي أو يوقفون في النص
-        chooseGenre(run, genre);
+        expect(chooseGenre(run, genre, size)).toBe('ok');
         const p = run.current!.project;
         if (seed % 2) playProject(p, smartPolicy, rng, () => 24, 24);
         else {
           playProject(p, seed % 4 ? randomPolicy : () => null, rng, () => 24, 24);
         }
-        const { average, sales } = p.review!;
-        const { months } = eraAt(run.month);
-        settle(run);
-        const alive = run.outcome !== 'bankrupt';
+        const { hit, sales } = p.review!;
+        const { months } = sizeOf(eraAt(run.month), size);
+        const { bank, ...s } = settle(run);
+        const alive = run.outcome === null && bank === 0;
         seen[look.risk] = (seen[look.risk] ?? 0) + 1;
         if (look.risk === 'none') expect(alive).toBe(true);
+        else if (look.risk === 'last') expect([run.outcome, run.chance]).toEqual([hit ? null : 'bankrupt', 'used']);
         else {
           // اللي يخلّص بدري يدفع أقل: التحذير على أسوأ شهر في المهلة، فاللي باع قده ما يفلس أبداً
           if (sales >= look.need) expect(alive).toBe(true);
-          else if (run.settlement!.months === months && look.need === Math.round(months * look.bill) - run.settlement!.income - look.cash) expect(alive).toBe(false);
+          else if (s.months === months && look.need === Math.round(months * look.bill) - s.income - look.cash + s.cost) expect(alive).toBe(false);
           else covered++;
-          if (text !== 'ما يكفي إلا اللامع') expect(text).toBe(`لازم تبيع ${look.need} ألف`);
-          void average;
+          if (text !== 'ما يكفي إلا اللامع' && text !== 'ما تكفي ضربة') expect(text).toBe(`لازم تبيع ${look.need} ألف`);
         }
         if (run.outcome) {
-          broke += alive ? 0 : 1;
+          broke++;
           break;
         }
+        if (yearAt(run.month) >= 2015) break;
+        if (seed % 3 === 0) run.cash = 3000; // ثلث الجولات يكبر فريقها ثم يفضى صندوقها: بدونها الناقص الكبير نادر
         if (nextFloat(rng) < 0.7) expand(run);
         for (const c of run.candidates.slice()) if (nextFloat(rng) < 0.7) hire(run, c.id, pick(rng, emptyDesks(run)));
         for (const m of run.team) if (nextFloat(rng) < 0.5) train(run, m.id);
         if (nextFloat(rng) < 0.5) buyCentre(run);
-        if (seed % 3 === 0) run.cash = 0; // «ما تكفي ضربة» نادرة: نصفّر الصندوق في ثلث الجولات عشان تنفحص
+        if (seed % 3 === 0) Object.assign(run, { cash: 0, chance: 'ready' }); // والبنك يرجع له كل مرة، عشان يوصل السنين الغالية
         const shop = outlook(run);
         if (nextFloat(rng) < 0.4 && sendToCentre(run, pick(rng, run.team).id) === 'ok') sent++;
         nextGame(run);
@@ -227,13 +247,13 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
     }
     expect(broke).toBeGreaterThan(50);
     expect([sent > 100, covered > 0]).toEqual([true, true]);
-    for (const risk of ['none', 'sell', 'risky', 'hit']) expect(seen[risk]).toBeGreaterThan(30);
+    for (const risk of ['none', 'sell', 'risky', 'hit', 'last']) expect(seen[risk]).toBeGreaterThan(30);
     expect(seen.wanted).toBeGreaterThan(0); // نادرة. و«ما تكفي ضربة» صارت أندر (لازم ولا اللامع يكفي)، وكل حالاتها في الاختبار اللي فوق
   });
 
-  test('أقل مبيعات يقولها صادقة: بها يعيش بالضبط، وبأقل منها بألف يفلس', () => {
+  test('أقل مبيعات يقولها صادقة: بها يعيش بالضبط، وبأقل منها بألف ينزل تحت الصفر ويتدخل البنك', () => {
     // أسوأ لعبة تبيع 20 بالضبط: رصيد يخلي الناقص 20 يعيش، و21 يفلس
-    for (const [need, outcome] of [[20, null], [21, 'bankrupt']] as const) {
+    for (const [need, chance] of [[20, 'ready'], [21, 'now']] as const) {
       const run = shopIn(1988, PAY - need);
       run.wanted = 'racing';
       nextGame(run);
@@ -241,24 +261,30 @@ describe('وش لازم اللعبة الجاية تسوي عشان ما يفل�
       chooseGenre(run, plainCover(run));
       advance(run.current!.project, run.current!.project.totalTicks);
       settle(run);
-      expect(run.outcome).toBe(outcome);
+      expect([run.chance, run.cash, run.settlement!.bank]).toEqual([chance, 0, need - 20]);
     }
   });
 });
 
-describe('عنوان النهاية يتبع الضربات', () => {
-  test('كل عدد ضربات له عنوان، وما ينزل لما تزيد', () => {
-    const titles = range(0, 25).map(gradeOf);
-    expect(titles).toEqual([...Array(9).fill('survived'), ...Array(6).fill('success'), ...Array(11).fill('legend')]);
-    expect(GRADES.map((g) => g.hits)).toEqual([...GRADES.map((g) => g.hits)].sort((a, b) => b - a));
-    expect(GRADES[GRADES.length - 1].hits).toBe(0);
+describe('كلام الحساب والنهاية', () => {
+  const none = { unfinished: 0, offSkill: 0 };
+
+  test('سطر النتيجة: ربّحتك، أو خسّرتك ومعها السبب بالعدد', () => {
+    expect(verdictText({ net: 260, cause: null }, none)).toBe('ربّحتك 260 ألف مع اللي بيجيك');
+    expect(verdictText({ net: 12, cause: 'critics' }, none)).toBe('ربّحتك 12 ألف مع اللي بيجيك'); // ما ضربت وربّحت: ما نقول خسّرت
+    expect(verdictText({ net: -90, cause: 'late' }, { unfinished: 3, offSkill: 1 })).toBe('خسّرتك 90 ألف: ما لحقت 3 مهام');
+    expect(verdictText({ net: -90, cause: 'offSkill' }, { unfinished: 0, offSkill: 2 })).toBe('خسّرتك 90 ألف: مهمتين من غير أهلها');
+    expect(verdictText({ net: -90, cause: 'critics' }, none)).toBe('خسّرتك 90 ألف: النقاد ما اتفقوا عليها');
   });
 
-  test('الكلام على الشاشة: العنوان، واللي يوصّلك للي فوقه', () => {
-    expect([8, 9, 15, 24].map(gradeTitle)).toEqual(['استوديوك صمد!', 'استوديوك نجح!', 'استوديو أسطوري!', 'استوديو أسطوري!']);
-    expect([0, 8, 9, 14, 15, 24].map((h) => goalText(h, 24))).toEqual([
-      'بـ9 ينجح', 'بـ9 ينجح', 'بـ15 يصير أسطوري', 'بـ15 يصير أسطوري', 'بـ24 تصير كاملة', 'كل ألعابك ضربات!',
+  test('النهاية: الضربات والجهاز، والرقم', () => {
+    const shelf = (hits: number) => range(1, 5).map((i) => shelfGame('racing', i * 10, { hit: i <= hits }));
+    const device = { console: true, year: 2003, released: 220, average: 9, hit: true, sales: 900 } as const;
+    expect([0, 1, 2, 3].map((n) => endLine({ shelf: shelf(n), device: null, parts: n }))).toEqual([
+      'ولا ضربة، وباقي 4 قطع على جهازك', 'ضربة، وباقي 3 قطع على جهازك', 'ضربتين، وباقي قطعتين على جهازك', '3 ضربات، وباقي قطعة على جهازك',
     ]);
-    expect([nextGradeHits(0), nextGradeHits(9), nextGradeHits(15)]).toEqual([9, 15, null]);
+    expect(endLine({ shelf: shelf(3), device: null, parts: 4 })).toBe('3 ضربات، وجهازك ينتظر تصنعه');
+    expect(endLine({ shelf: shelf(3), device, parts: 4 })).toBe('4 ضربات، وصنعت جهازك'); // ضربة الجهاز معهم
+    expect([recordText(25, 0), recordText(25, 24), recordText(25, 25), recordText(8, 25)]).toEqual(['رقم جديد!', 'رقم جديد!', 'أحسن رقم لك 25 سنة', 'أحسن رقم لك 25 سنة']);
   });
 });

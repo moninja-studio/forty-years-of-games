@@ -72,7 +72,9 @@ export interface Project extends RngHolder {
   wanted: boolean;
   /** كم قطعة من جهازك مركّبة: كل وحدة تزيد المبيعات. */
   parts: number;
-  /** طول المهمة حسب العصر: ينضرب في مدة كل مهمة. */
+  /** ضرب المبيعات إذا ضربت، حسب حجم اللعبة. */
+  hitMult: number;
+  /** طول المهمة حسب السنة: ينضرب في مدة كل مهمة. */
   taskLength: number;
   employees: Employee[];
   tasks: Task[];
@@ -97,6 +99,8 @@ export interface ProjectSetup {
   salesMult?: number;
   wanted?: boolean;
   parts?: number;
+  /** ضرب الضربة (بدونه: العادية). */
+  hitMult?: number;
   /** طول المهمة (بدونه 1). */
   taskLength?: number;
   /** شحنات المحرك (بدونها صفر). */
@@ -132,7 +136,7 @@ function clampStars(stars: number): number {
   return max(STUDIO.STARS_MIN, min(STUDIO.STARS_MAX, round(stars)));
 }
 
-/** كم خطوة يحتاج هذا الموظف عشان يخلّص مهمة من هذا اللون. length = طول المهمة في هذا العصر. */
+/** كم خطوة يحتاج هذا الموظف عشان يخلّص مهمة من هذا اللون. length = طول المهمة في هذي السنة. */
 export function taskTicks(emp: Pick<Employee, 'skill' | 'stars'>, skill: Skill, length: number): number {
   const base = STUDIO.TASK_SECONDS_BY_STARS[clampStars(emp.stars) - 1];
   const mult = emp.skill === skill ? 1 : STUDIO.OFF_SKILL_TIME_MULT;
@@ -163,6 +167,7 @@ export function createProject(seed: number, setup: ProjectSetup = {}): Project {
     salesMult: setup.salesMult ?? 1,
     wanted: setup.wanted ?? false,
     parts: setup.parts ?? 0,
+    hitMult: setup.hitMult ?? STUDIO.HIT_SALES_MULT,
     taskLength: setup.taskLength ?? 1,
     employees: team.map((m, i) => ({
       id: i,
@@ -267,8 +272,8 @@ function clampScore(n: number): number {
 }
 
 /** مبيعات لعبة متوسط نقادها average، والجمهور ما طلبها. */
-export function salesFor(average: number, tasks: number, salesMult: number): number {
-  const bonus = average >= STUDIO.HIT_AVERAGE ? STUDIO.HIT_SALES_MULT : 1;
+export function salesFor(average: number, tasks: number, salesMult: number, hitMult: number = STUDIO.HIT_SALES_MULT): number {
+  const bonus = average >= STUDIO.HIT_AVERAGE ? hitMult : 1;
   return Math.round(average * tasks * STUDIO.SALES_PER_TASK * salesMult * bonus);
 }
 
@@ -289,7 +294,7 @@ function finish(p: Project): void {
   }
   const average = critics.reduce((a, b) => a + b, 0) / critics.length;
   const done = p.tasks.filter((t) => t.status === 'done');
-  const baseSales = salesFor(average, p.tasks.length, p.salesMult);
+  const baseSales = salesFor(average, p.tasks.length, p.salesMult, p.hitMult);
   p.review = {
     score,
     points,

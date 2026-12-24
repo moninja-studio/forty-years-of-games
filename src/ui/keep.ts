@@ -31,3 +31,30 @@ export function runStore(storage: () => Storage | null | undefined) {
     },
   };
 }
+
+export const BEST_KEY = 'studio-best';
+
+/** أحسن رقم: كم سنة صمد في أطول جولة. لحاله، فما يضيع إذا تغيّرت نسخة الجولة. */
+export function bestStore(storage: () => Storage | null | undefined) {
+  const load = (): number => {
+    try {
+      const years = Number(storage()?.getItem(BEST_KEY));
+      return Number.isInteger(years) && years > 0 ? years : 0;
+    } catch {
+      return 0;
+    }
+  };
+  return {
+    load,
+    /** جولة خلصت أو انتركت: يحفظ سنينها إذا هي الأحسن، ويرجّع الرقم اللي قبلها. */
+    beat(years: number): number {
+      const before = load();
+      try {
+        if (years > before) storage()?.setItem(BEST_KEY, String(years));
+      } catch {
+        // بدون تخزين: الرقم يضيع، واللعبة تمشي
+      }
+      return before;
+    },
+  };
+}

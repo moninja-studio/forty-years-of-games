@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { eraAt, eraSkills, isLastGame, outlook, seatsOf, yearAt, type Cover, type Genre, type Run } from '../engine/run';
+import { checkSize, costAt, eraAt, eraSkills, outlook, seatsOf, yearAt, type Cover, type GameSize, type Genre, type Run } from '../engine/run';
 import { AwayDesk, Desk, EmptyDesk, workDeskHeight } from './Desk';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover, gameForm } from './GameCover';
@@ -11,12 +11,14 @@ import { Pips } from './Pips';
 import { RiskTag } from './Risk';
 import { CoverBurst, Sheen, WANTED, WantedTag } from './Shine';
 import { Backdrop, CalendarPage } from './ShopParts';
+import { money } from './numbers';
 import { calendarBox, deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
-import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
+import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
 export interface Pick {
   genre: Genre;
+  size: GameSize;
   card: Rect;
   pips: Rect;
   layout: PipLayout;
@@ -50,9 +52,46 @@ const STRIP_GAP = 4;
 /** سطر «الجمهور يبي اللامع» في أول كم اختيار. */
 const TEACH_WANTED = 2;
 
+const SIZE_GAP = 6;
+const SIZE_NAME: Record<GameSize, string> = { normal: 'عادية', big: 'كبيرة' };
+
+/** حجم اللعبة: زرين وتكلفة كل واحد (تنخصم لو فشلت). شكل مؤقت لين الفنان: الخطة كيس ينسحب على الغلاف. */
+function SizeSwitch({ run, size, onSize }: { run: Run; size: GameSize; onSize(size: GameSize): void }) {
+  return (
+    <View style={styles.sizes}>
+      {(['normal', 'big'] as const).map((s) => {
+        const on = s === size;
+        const open = checkSize(run, s) === 'ok';
+        const cost = run.chance === 'now' ? (s === 'big' ? 'مقفلة' : 'بدون تكلفة') : money(costAt(yearAt(run.month), s));
+        return (
+          <Pressable
+            key={s}
+            testID={`size-${s}`}
+            accessibilityRole="button"
+            accessibilityLabel={`لعبة ${SIZE_NAME[s]}، تكلفتها ${cost} لو فشلت`}
+            aria-selected={on}
+            aria-disabled={!open}
+            disabled={!open}
+            onPress={() => {
+              feel.tap();
+              onSize(s);
+            }}
+            style={[styles.size, on && styles.sizeOn, !open && styles.sizeShut]}
+          >
+            <Text style={[styles.sizeText, on && styles.sizeTextOn]} numberOfLines={1}>
+              {SIZE_NAME[s]}: {cost}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
-function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
+function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick }: {
   cover: Cover;
+  size: GameSize;
   /** اللامع: الجمهور يبيه. */
   wanted: boolean;
   year: number;
@@ -72,7 +111,8 @@ function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
   const coverW = Math.max(COVER_MIN, Math.floor(Math.min(COVER_MAX, roomH / COVER_ASPECT)));
   const tall = height >= 128;
   const nameH = compact ? 0 : tall ? 36 : Math.min(28, height * 0.27);
-  const layout = pipLayout(cover.tasks, width - coverW - SIDE * 2 - 14, coverHeight(coverW) - nameH);
+  const tasks = size === 'big' ? [...cover.tasks, ...cover.extra] : cover.tasks;
+  const layout = pipLayout(tasks, width - coverW - SIDE * 2 - 14, coverHeight(coverW) - nameH);
 
   const body = (
     <View style={{ width, height, justifyContent: 'flex-end' }}>
@@ -89,7 +129,7 @@ function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
               {wanted && <WantedTag />}
             </View>
           )}
-          <Pips tasks={cover.tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
+          <Pips tasks={tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
         </View>
       </View>
       <View style={[styles.plank, { height: plankH }, { backgroundColor: fixture(hq) }]}>
@@ -117,12 +157,12 @@ function CoverRow({ cover, wanted, year, hq, width, height, pulse, onPick }: {
     card.current?.measureInWindow((x, y, w, h) => {
       pips.current?.measureInWindow((px, py, pw, ph) => {
         feel.choose();
-        onPick({ genre: cover.genre, card: { x, y, w, h }, pips: { x: px, y: py, w: pw, h: ph }, layout });
+        onPick({ genre: cover.genre, size, card: { x, y, w, h }, pips: { x: px, y: py, w: pw, h: ph }, layout });
       });
     });
   };
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={wanted ? `${coverLabel(cover)}. ${WANTED}` : coverLabel(cover)} onPress={press}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={wanted ? `${coverLabel(cover, size)}. ${WANTED}` : coverLabel(cover, size)} onPress={press}>
       {({ pressed }) => <View style={pressed && styles.pressed}>{body}</View>}
     </Pressable>
   );
@@ -152,13 +192,16 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   const deskH = workDeskHeight(deskW, compact);
   const first = run.shelf.length === 0;
   const year = yearAt(run.month);
-  const look = outlook(run);
+  const [size, setSize] = useState<GameSize>('normal');
+  /** قبل 1991 كل الألعاب عادية وبدون تكلفة. */
+  const sized = checkSize(run, 'big') !== 'early';
+  const look = outlook(run, {}, size);
   const tight = screenH < 600;
   const { top, w: calendarW, h: calendarH } = calendarBox(screenH);
   const headerH = tight ? 40 : 52;
   const desksTop = screenH - DESKS_BOTTOM - gridHeight(grid, deskH);
   const inner = W - 2 * pad;
-  const room = desksTop - peek - top - headerH - (tight ? 10 : 34);
+  const room = desksTop - peek - top - headerH - (sized ? MIN_TOUCH + SIZE_GAP : 0) - (tight ? 10 : 34);
   const locked = run.covers.filter((c) => c.locked).length;
   // قفلين (من 2001): إذا ما فيه مكان لخمسة أرفف، المقفلين شريطين والمفتوحة تكبر
   const strips = locked > 1 && room / run.covers.length < STRIP_BELOW;
@@ -201,14 +244,14 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
             <CalendarPage month={run.month} width={calendarW} height={calendarH} />
           </View>
           <View style={styles.titles}>
-            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : isLastGame(run) ? 'اختر آخر لعبة' : 'اختر اللعبة الجاية'}</Text>
+            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : run.chance === 'now' ? 'اختر لعبتك الأخيرة' : 'اختر اللعبة الجاية'}</Text>
             {note ? (
               <Text testID="save-note" style={[styles.sub, styles.note, tight && styles.noteSmall]} numberOfLines={1} adjustsFontSizeToFit>
                 {note}
               </Text>
             ) : look.risk === 'none' ? (
               <Text style={styles.sub} numberOfLines={1}>
-                {run.shelf.length < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : 'المربعات مهامها، وفريقك تحت'}
+                {run.shelf.length < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : sized ? 'التكلفة تروح لو فشلت، وترجع لو ضربت' : 'المربعات مهامها، وفريقك تحت'}
               </Text>
             ) : (
               // الخطر يمشي معك من الدكّان: تختار وأنت تدري وش لازم تبيع
@@ -219,11 +262,13 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
           </View>
         </View>
 
+        {sized && <SizeSwitch run={run} size={size} onSize={setSize} />}
+
         <Animated.View style={[styles.middle, { paddingBottom: peek, transform: [{ translateY: rise }] }]}>
           {run.covers.map((c) => strips && c.locked ? (
             <LockedStrip key={c.genre} cover={c} width={inner} />
           ) : (
-            <CoverRow key={c.genre} cover={c} wanted={c.genre === run.wanted} year={year} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
+            <CoverRow key={c.genre} cover={c} size={size} wanted={c.genre === run.wanted} year={year} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
           ))}
         </Animated.View>
 
@@ -291,6 +336,12 @@ const styles = StyleSheet.create({
   },
   lockText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink },
   desks: { flexDirection: 'row', justifyContent: 'center' },
+  sizes: { flexDirection: 'row', gap: 8, height: MIN_TOUCH, marginTop: SIZE_GAP },
+  size: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.card },
+  sizeOn: { backgroundColor: COLORS.ink },
+  sizeShut: { opacity: 0.4 },
+  sizeText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.ink },
+  sizeTextOn: { color: COLORS.card },
   strip: { height: STRIP_H, marginVertical: STRIP_GAP / 2, justifyContent: 'center', paddingHorizontal: SIDE, borderRadius: 6, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.inkSoft, backgroundColor: SHOP.tile },
   stripText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
 });

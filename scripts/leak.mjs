@@ -71,6 +71,7 @@ const boost = (soon = false) =>
         const r = h.memoizedState;
         if (!r || typeof r !== 'object' || !('rngState' in r && 'covers' in r)) continue;
         r.cash = 3000;
+        if (r.phase === 'making' && r.month >= 276) r.chance = 'now'; // الجولة ما تنتهي إلا بالإفلاس: من 2008 أول لعبة ما تضرب تقفلها
         const p = r.current?.project;
         if (near) p.tick = p.totalTicks - 30;
         return;
@@ -132,7 +133,7 @@ for (let r = 1; r <= rounds; r++) {
     await wait('next');
     await sleep(700);
     await tap(id('next'));
-    if ((await wait('shop', 'finished', 'bankrupt')) !== 'shop') break;
+    if ((await wait('shop', 'bankrupt')) !== 'shop') break;
     await sleep(2000);
     await boost();
     if (await has('expand')) {

@@ -10,7 +10,7 @@ export const plainCover = (run: Run): Genre => openOf(run).find((g) => g !== run
 
 /** لعبة على الرف، بدون ما تنلعب. */
 export const shelfGame = (genre: Genre, released: number, more: Partial<ShelfGame> = {}): ShelfGame => ({
-  genre, name: `${genre} ${released}`, year: yearAt(Math.max(0, released - 1)), released, average: 7, hit: false, sales: 140, ...more,
+  genre, name: `${genre} ${released}`, year: yearAt(Math.max(0, released - 1)), released, average: 7, hit: false, sales: 140, size: 'normal', ...more,
 });
 
 /** يخلّص المشروع الحالي بدون ولا سحبة (أسوأ لعبة ممكنة، وبمهلتها كاملة) ويحاسب. */

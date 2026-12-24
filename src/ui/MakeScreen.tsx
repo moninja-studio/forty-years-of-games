@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { isFree, type Skill, type Task } from '../engine/project';
-import { yearAt, type Run, type Seat } from '../engine/run';
+import { productsOf, yearAt, type Run, type Seat } from '../engine/run';
 import type { Pick as Picked } from './ChooseScreen';
 import { AwayDesk, Desk, deskPadTop, EmptyDesk, heldSize, workDeskHeight } from './Desk';
 import { DragHint, type Point } from './DragHint';
@@ -47,13 +47,13 @@ interface Pour {
 interface Props {
   runner: ProjectRunner;
   /** المقر، والتاريخ والرصيد والرف اللي تمشي مع الوقت. ما تتغير لين تنحسب الشغلة. */
-  run: Pick<Run, 'hq' | 'month' | 'cash' | 'shelf'>;
+  run: Pick<Run, 'hq' | 'month' | 'cash' | 'shelf' | 'device'>;
   /** المكاتب بترتيبها. employeeId = null: صاحبه غايب (دورة أو مركز)، وnull: مكتب ما له صاحب. */
   seats: readonly (Seat | null)[];
   /** ارتفاع الشاشة الفعلي (بدون هوامش النوتش). */
   screenH: number;
-  /** الغلاف اللي انلمس ومكانه على الشاشة. */
-  pick: Picked;
+  /** الغلاف اللي انلمس ومكانه على الشاشة. null = جهازك: ما له غلاف، والمهام على الطاولة من أول لحظة. */
+  pick: Picked | null;
   /** ترتيب وصول المهام للصندوق (يتعبى هنا، والتقييم يقراه). */
   order: number[];
   /** أول لعبة: تظهر اليد المتحركة لين أول سحبة صحيحة. */
@@ -80,7 +80,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
   const version = useRunnerVersion(runner);
   const p = runner.project;
   /** ثابتة من أول الشغلة: بعد الحساب الجولة تمشي، وهذي الشاشة تبقى تحت التقييم. */
-  const [{ hq, month, cash, shelf }] = useState(() => ({ hq: run.hq, month: run.month, cash: run.cash, shelf: run.shelf.slice() }));
+  const [{ hq, month, cash, shelf, products }] = useState(() => ({ hq: run.hq, month: run.month, cash: run.cash, shelf: run.shelf.slice(), products: productsOf(run).slice() }));
   const year = yearAt(month);
   const { width, height } = useWindowDimensions();
   const stage = stageLayout(width, height);
@@ -223,7 +223,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
   }, [runner]);
 
   useEffect(() => {
-    if (pourStarted.current || pouredRef.current || p.tasks.some((t) => !tileRects.current[t.id])) return;
+    if (!pick || pourStarted.current || pouredRef.current || p.tasks.some((t) => !tileRects.current[t.id])) return;
     pourStarted.current = true;
     topRef.current?.measureInWindow((x, y, w, h) => {
       const o = rootPos.current;
@@ -251,12 +251,12 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutRev]);
   useEffect(() => {
-    const t = setTimeout(begin, POUR_TIMEOUT);
+    const t = setTimeout(begin, pick ? POUR_TIMEOUT : MOTION.pour);
     return () => {
       clearTimeout(t);
       runner.stop();
     };
-  }, [begin, runner]);
+  }, [begin, pick, runner]);
 
   // ----- السحب -----
   const pan = useRef(new Animated.ValueXY()).current;
@@ -465,7 +465,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
       <View style={[styles.column, { width: W, paddingHorizontal: pad }]}>
         <Animated.View ref={topRef} style={[styles.top, { opacity: enter }]}>
           <TimeFrame runner={runner} size={ringSize} opacity={boxOpacity}>
-            <Box genre={pick.genre} form={gameForm(year)} size={boxSize} done={shownDone} total={p.tasks.length} onSlotView={onSlotView} bump={landed.size} />
+            <Box genre={pick?.genre ?? null} form={gameForm(year)} size={boxSize} done={shownDone} total={p.tasks.length} onSlotView={onSlotView} bump={landed.size} />
           </TimeFrame>
           {/* إحداثيات يسار/يمين ثابتة: المحرك يسار الحلقة */}
           <View style={[styles.sides, { paddingBottom: MAKE.ringPad + sidesUp }]}>
@@ -501,7 +501,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
                     taskId={t.id}
                     skill={t.skill}
                     size={tile}
-                    hidden={!poured || drag?.taskId === t.id}
+                    hidden={(!poured && pick !== null) || drag?.taskId === t.id}
                     dim={over}
                     onGrab={onGrab}
                     onMove={onMove}
@@ -543,7 +543,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
             </View>
           ))}
         </View>
-        <WorkColumn runner={runner} start={month} cash={cash} shelf={shelf} layout={column} pad={pad} lesson={lesson} />
+        <WorkColumn runner={runner} start={month} cash={cash} shelf={shelf} products={products} layout={column} pad={pad} lesson={lesson} />
       </View>
 
       {/* طبقة التراكب: إحداثيات يسار/فوق ثابتة بغض النظر عن اتجاه الواجهة */}
@@ -551,7 +551,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
         {flights.map((f) => (
           <FlyingTask key={f.taskId} flight={f} held={heldSize(circle)} />
         ))}
-        {pour && <PouringCover pour={pour} pick={pick} year={year} />}
+        {pour && pick && <PouringCover pour={pour} pick={pick} year={year} />}
         {hand && <DragHint key={hint ? 'desk' : 'engine'} from={hand.from} to={hand.to} w={tile * 0.8} h={tile * 0.8} ghost={<TaskSquare skill={hand.skill} size={tile * 0.8} />} />}
         {drag && (
           <Animated.View

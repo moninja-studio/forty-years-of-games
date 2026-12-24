@@ -1,26 +1,21 @@
 /** نصوص تتغير حسب الشخص: المذكر والمؤنث والجمع. */
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
 import { HQS } from '../src/data/balance';
-import { awayHint, billText, earlyHq, engineNews, hitsLabel, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
+import { awayHint, billText, earlyHq, engineNews, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
 import { money } from '../src/ui/numbers';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
-    for (const n of FEMALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, true, 'تغيب اللعبة الجاية، وترجع بنجمة']);
-    for (const n of MALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, false, 'يغيب اللعبة الجاية، ويرجع بنجمة']);
+    for (const n of FEMALE_NAMES) expect([n, isFemale(n), awayHint([n])]).toEqual([n, true, 'تغيب اللعبة الجاية، وترجع بنجمة']);
+    for (const n of MALE_NAMES) expect([n, isFemale(n), awayHint([n])]).toEqual([n, false, 'يغيب اللعبة الجاية، ويرجع بنجمة']);
   });
 
-  test('قبل آخر لعبة يقول إنه يغيب عنها، بدل ما يوعد بنجمة ما تلحق تفيد', () => {
-    expect(trainHint(false)).toBe('يغيب لعبة، ويرجع بنجمة وراتب أعلى');
-    expect(trainHint(true)).toBe('يغيب عن آخر لعبة');
+  test('قبل ما يروح: وش يصير له وراتبه', () => {
+    expect(trainHint()).toBe('يغيب لعبة، ويرجع بنجمة وراتب أعلى');
   });
 
   test('اثنين مع بعض: جمع', () => {
-    expect(awayHint(['نورة', 'خالد'], false)).toBe('يغيبون لعبة، ويرجعون بنجمة');
-  });
-
-  test('اللي راح قبل آخر لعبة: ما نوعده بنجمة، نفس اللي قلناه قبل ما يروح', () => {
-    expect([['خالد'], ['نورة'], ['نورة', 'خالد']].map((names) => awayHint(names, true))).toEqual(['يغيب عن آخر لعبة', 'تغيب عن آخر لعبة', 'يغيبون عن آخر لعبة']);
+    expect(awayHint(['نورة', 'خالد'])).toBe('يغيبون لعبة، ويرجعون بنجمة');
   });
 });
 
@@ -48,7 +43,7 @@ describe('نصوص 3أ من الوثيقة بالحرف', () => {
 
 describe('نصوص 3ب من الوثيقة بالحرف', () => {
   test('خانة الحساب بشهور الشغلة، والإيجار إذا فيه', () => {
-    expect([billText({ rent: 0, months: 11 }), billText({ rent: 28, months: 14 }), billText({ rent: 0, months: 3 })]).toEqual(['رواتب 11 شهر', 'رواتب وإيجار 14 شهر', 'رواتب 3 شهور']);
+    expect([billText({ rent: 0, months: 11, cost: 0 }), billText({ rent: 28, months: 14, cost: 0 }), billText({ rent: 0, months: 3, cost: 0 }), billText({ rent: 28, months: 14, cost: 380 })]).toEqual(['رواتب 11 شهر', 'رواتب وإيجار 14 شهر', 'رواتب 3 شهور', 'المصاريف والتكلفة']);
   });
 
   test('خبر المحرك', () => {
@@ -74,9 +69,5 @@ describe('عدد الضربات: ضربة، ضربتين، ضربات', () => {
   test('الكلمة جنب الرقم الكبير', () => {
     expect([0, 1, 2, 3, 7, 8].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربتين', 'ضربات', 'ضربات', 'ضربات']);
     expect([10, 11, 25].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربة']); // الجولة حول 25 لعبة
-  });
-
-  test('الجملة كاملة لقارئ الشاشة', () => {
-    expect([0, 1, 2, 3, 8].map((n) => hitsLabel(n, 8))).toEqual(['ولا ضربة من 8', 'ضربة من 8', 'ضربتين من 8', '3 ضربات من 8', '8 ضربات من 8']);
   });
 });

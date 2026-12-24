@@ -1,17 +1,19 @@
 /** الجولة: اختيار النوع، والحساب، والتدريب، والرف، والنهاية، وبوتات اختيار النوع (المرحلة 2أ). الشركة في company.test.ts. */
-import { CLOCK, ERAS, RUN, STUDIO } from '../src/data/balance';
+import { ERAS, RUN, STUDIO } from '../src/data/balance';
 import { GAME_NAMES } from '../src/data/gameNames';
-import { bestGenre, fullManager, HUMAN_HAND, playRun, randomGenre, runHitRate, timelyResearch, type GenrePolicy } from '../src/engine/bots';
+import { balancedSize, bestGenre, fullManager, HUMAN_HAND, playRun, randomGenre, runHitRate, timelyResearch, type GenrePolicy, type SizePolicy } from '../src/engine/bots';
 import { pick } from '../src/engine/rng';
 import { advance, assign, feedEngine, SKILLS, step, type Project } from '../src/engine/project';
 import {
-  buyCentre, buyPart, checkTrain, chooseGenre, createRun, eraAt, expand, hire, hitsOf, incomeOf, isLastGame, mixCounts, monthAt, nextGame, presentTeam, salariesOf, seatsOf, sendToCentre, settle, train, yearAt,
-  type Genre, type Run,
+  buyCentre, buyPart, checkTrain, chooseGenre, costAt, createRun, eraAt, expand, hire, hitsOf, incomeOf, mixCounts, monthAt, nextGame, presentTeam, salariesOf, seatsOf, sendToCentre, settle, startConsole, train, yearAt,
+  type GameSize, type Genre, type Run,
 } from '../src/engine/run';
 import { afterGames, idle, openOf, play, range, shelfGame, shopWhen } from './play';
 
 const SEEDS = range(1, 200);
 const [PIXEL, , DEPTH] = ERAS;
+/** الجولة ما لها آخر: اللي يعطي نفسه فلوس كل مرة يوقف بعد 10 سنين من آخر عصر. */
+const enough = (run: Run) => run.outcome !== null || yearAt(run.month) >= DEPTH.from + 10;
 
 describe('بداية الجولة', () => {
   test('1985، والرصيد 100، ونفس فريق المرحلة 1، وكل الأنواع مفتوحة', () => {
@@ -29,28 +31,39 @@ describe('بداية الجولة', () => {
 });
 
 describe('المعيار 2: نفس البذرة ونفس الاختيارات والحركات = نفس الجولة بالحرف', () => {
-  test('إعادة الجولة كاملة من سجل الاختيارات والسحبات والتوسعة والتوظيف والتدريب والمركز واللي فيه وقطع الجهاز', () => {
+  test('إعادة الجولة كاملة من سجل الاختيارات والأحجام والسحبات والتوسعة والتوظيف والتدريب والمركز واللي فيه وقطع الجهاز وصنعه، لين الإفلاس بعد الفرصة الأخيرة', () => {
     let hired = 0;
     let floors = 0;
     let sent = 0;
     let bought = 0;
+    let bigs = 0;
+    let devices = 0;
     for (const seed of [1, 7, 42, 99, 1234]) {
       /** كل لعبة: مشروعها بسجله، واللي صار في الدكّان بعدها. */
       const jobs: Project[] = [];
       const shops: { hq: number; hired: [name: string, desk: number][]; trained: number[]; centre: boolean; parts: number; researcher: number | null }[] = [];
-      const choices: Genre[] = [];
+      /** اختيار كل لعبة بترتيبها، وnull مكان مشروع الجهاز. */
+      const choices: ([Genre, GameSize] | null)[] = [];
       const spy: GenrePolicy = (run, rng, hand) => {
         const g = randomGenre(run, rng, hand);
-        choices.push(g);
         return g;
+      };
+      const spySize: SizePolicy = (run, cover, rng, hand) => {
+        const size = balancedSize(run, cover, rng, hand);
+        choices.push([cover.genre, size]);
+        return size;
       };
       const manage = fullManager();
       const played = playRun(seed, spy, {
+        size: spySize,
         research: (run) => {
           timelyResearch(run);
           shops.at(-1)!.researcher = run.researcher;
         },
-        onSettle: (run) => jobs.push(run.current!.project),
+        onSettle: (run) => {
+          jobs.push(run.current!.project);
+          if (run.current!.genre === null) choices.push(null);
+        },
         manager: (run, rng) => {
           const before = run.team.length;
           const owned = run.centre;
@@ -69,7 +82,14 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
 
       const again = createRun(seed);
       jobs.forEach((project, i) => {
-        expect(chooseGenre(again, choices[i])).toBe('ok');
+        const choice = choices[i];
+        if (choice) {
+          expect(chooseGenre(again, ...choice)).toBe('ok');
+          bigs += Number(choice[1] === 'big');
+        } else {
+          expect(again.current!.genre).toBeNull();
+          devices++;
+        }
         const p = again.current!.project;
         let k = 0;
         while (!p.over) {
@@ -97,9 +117,10 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
           expect(sendToCentre(again, shop.researcher)).toBe('ok');
           sent++;
         }
-        nextGame(again);
+        if (choices[i + 1]) nextGame(again);
+        else expect(startConsole(again)).toBe(true);
       });
-      expect(again.outcome).toBe('finished');
+      expect([again.outcome, again.chance]).toEqual(['bankrupt', 'used']);
       expect(JSON.stringify(again)).toBe(JSON.stringify(played));
       floors += again.hq === 2 ? 1 : 0;
     }
@@ -108,6 +129,8 @@ describe('المعيار 2: نفس البذرة ونفس الاختيارات و
     expect(floors).toBeGreaterThan(0);
     expect(sent).toBe(5 * 6); // المحرك يكمل بست غيبات في كل جولة
     expect(bought).toBeGreaterThan(5);
+    expect(bigs).toBeGreaterThan(20);
+    expect(devices).toBeGreaterThan(0);
   });
 
   test('بذرة ثانية تطلع جولة ثانية', () => {
@@ -144,7 +167,7 @@ describe('الأغلفة: الخلطة والقفل', () => {
         if (new Set(run.covers.map((c) => recipe(c.tasks))).size < run.covers.length) same++;
         run.cash = 9000; // ما نبي إفلاس: نبي نشوف الأغلفة في كل العصور، ومنها أربعة أنواع في 1991 وخمسة في 2001
         idle(run);
-        if (run.outcome) break;
+        if (enough(run)) break;
         nextGame(run);
       }
     }
@@ -199,7 +222,7 @@ describe('الأغلفة: الخلطة والقفل', () => {
         }
         run.cash = 9000;
         idle(run, pick(rng, openOf(run)));
-        if (run.outcome) break;
+        if (enough(run)) break;
         nextGame(run);
       }
     }
@@ -215,7 +238,7 @@ describe('الأغلفة: الخلطة والقفل', () => {
 });
 
 describe('الحساب', () => {
-  test('الرصيد = اللي قبله + دخل ألعابه القديمة + المبيعات − رواتب شهورها، وينتقل للشغلة الجاية', () => {
+  test('الرصيد = اللي قبله + دخل ألعابه القديمة + المبيعات − رواتب شهورها − التكلفة إذا ما ضربت، وينتقل للشغلة الجاية', () => {
     const run = createRun(5);
     for (;;) {
       const from = run.month;
@@ -227,16 +250,17 @@ describe('الحساب', () => {
       const s = run.settlement!;
       const stars = run.team.reduce((n, m) => n + m.stars, 0);
       const income = incomeOf(shelf, from, run.month);
-      expect(s).toMatchObject({ researcher: null, months: run.month - from, income, cashBefore: cashBefore + income, salaries: Math.round(s.months * RUN.SALARY_PER_STAR * stars), rent: 0, lamps: 0 });
+      expect(s).toMatchObject({ researcher: null, months: run.month - from, income, cashBefore: cashBefore + income, salaries: Math.round(s.months * RUN.SALARY_PER_STAR * stars), rent: 0, lamps: 0, bank: 0 });
+      expect(s.cost).toBe(run.shelf.at(-1)!.hit ? 0 : costAt(yearAt(from), 'normal'));
       expect(s.sales).toBe(run.shelf.at(-1)!.sales);
-      expect(run.cash).toBe(cashBefore + income + s.sales - s.salaries);
+      expect(run.cash).toBe(cashBefore + income + s.sales - s.salaries - s.cost);
       expect(s.cashAfter).toBe(run.cash);
-      if (run.outcome) break;
+      if (enough(run)) break;
       const cash = run.cash;
       nextGame(run);
       expect(run.cash).toBe(cash);
     }
-    expect(run.outcome).toBe('finished');
+    expect(run.outcome).toBeNull();
   });
 
   test('ما ينحسب المشروع قبل ما يخلص، ولا مرتين', () => {
@@ -259,15 +283,15 @@ describe('الربط: اللي ينتقل واللي يبدأ من جديد', ()
       for (let i = 0; ; i++) {
         const began = run.month;
         expect([run.shelf.length, run.jobs]).toEqual([i, i]);
-        run.cash += 1000;
+        run.cash += 9000;
         play(run);
-        const { genre, name, project } = run.current!;
+        const { genre, name, size, project } = run.current!;
         const review = project.review!;
-        expect(run.shelf[i]).toEqual({ genre, name, year: yearAt(began), released: run.month, average: review.average, hit: review.hit, sales: review.sales });
+        expect(run.shelf[i]).toEqual({ genre, name, year: yearAt(began), released: run.month, average: review.average, hit: review.hit, sales: review.sales, size });
         // نفس الأشخاص على نفس المكاتب، والمشروع نفسه يشتغل بهم
         expect(run.team.map((m) => [m.id, m.name, m.skill])).toEqual(people);
         expect(project.employees.map((e) => [e.name, e.skill])).toEqual(people.map((x) => x.slice(1)));
-        if (run.outcome) break;
+        if (enough(run)) break;
         const kept = JSON.stringify([run.month, run.cash, run.team, run.shelf]);
         nextGame(run);
         expect(JSON.stringify([run.month, run.cash, run.team, run.shelf])).toBe(kept);
@@ -367,7 +391,7 @@ describe('التدريب', () => {
 describe('الأسماء والرف', () => {
   test('الاسم كلمتين من قائمتين نوعه، وما يتكرر في الجولة', () => {
     for (const s of SEEDS) {
-      const run = playRun(s, randomGenre);
+      const run = playRun(s, randomGenre, { manager: fullManager(), until: 2025 });
       expect(new Set(run.shelf.map((g) => g.name)).size).toBe(run.shelf.length);
       for (const g of run.shelf) {
         const { first, second } = GAME_NAMES[g.genre];
@@ -386,52 +410,43 @@ describe('الأسماء والرف', () => {
   });
 });
 
-describe('النهاية', () => {
-  test('آخر لعبة هي اللي ما تلحق تخلص قبل 2008 لو أخذت مهلتها، وبعدها ما فيه شي', () => {
-    for (const seed of SEEDS.slice(0, 40)) {
-      let last = false;
-      const run = playRun(seed, (r, rng) => {
-        expect(last).toBe(false);
-        last = isLastGame(r);
-        expect(last).toBe(r.month + eraAt(r.month).months >= monthAt(CLOCK.END_YEAR));
-        return randomGenre(r, rng, HUMAN_HAND);
-      }, { manager: (r) => void (r.cash = 5000) });
-      expect(last).toBe(true);
-      expect([run.outcome, run.phase]).toEqual(['finished', 'over']);
-      expect(run.shelf[0].year).toBe(1985);
-      expect(run.shelf.at(-1)!.year).toBeGreaterThanOrEqual(2006);
+describe('النهاية: إلين يفلس', () => {
+  test('2008 ما هي نهاية: اللي عنده فلوس يكمّل، والشركة تفتح كل مرة', () => {
+    for (const seed of SEEDS.slice(0, 10)) {
+      const run = playRun(seed, randomGenre, { until: 2050, manager: (r) => void (r.cash = 1e6) });
+      expect([run.outcome, run.phase, run.chance]).toEqual([null, 'shop', 'ready']);
+      expect(yearAt(run.month)).toBeGreaterThanOrEqual(2050);
       expect(hitsOf(run)).toBe(run.shelf.filter((g) => g.average >= STUDIO.HIT_AVERAGE).length);
-      expect(nextGame(run)).toBe(false);
-      expect(train(run, 0)).toBe('invalid');
-      expect(expand(run)).toBe('invalid');
-      expect(sendToCentre(run, 0)).toBe('invalid');
-      expect(run.candidates).toEqual([]);
     }
   });
 
-  test('اللي ما يشتغل يفلس: الرصيد تحت الصفر بعد الرواتب يوقف الجولة', () => {
+  test('اللي ما يشتغل: أول مرة تحت الصفر البنك يرجّعه لصفر، والثانية يفلس', () => {
     const run = createRun(4);
     const pay = Math.round(PIXEL.months * salariesOf(run));
     idle(run); // أسوأ لعبة تبيع 20
     expect([run.cash, run.month, run.outcome]).toEqual([100 + 20 - pay, PIXEL.months, null]);
-    const cash = run.cash;
     nextGame(run);
     run.cash = pay - 23; // دخل اللعبة القديمة: 10٪ من 20 على 12 شهر، ينزل منها 1 في 11 شهر
     idle(run);
-    expect(run.settlement!.income).toBe(1);
-    expect(cash).toBeGreaterThan(0);
-    expect(run.cash).toBe(-2);
-    expect([run.outcome, run.phase]).toEqual(['bankrupt', 'over']);
-    expect(run.shelf).toHaveLength(2);
+    expect(run.settlement).toMatchObject({ income: 1, bank: 2, cashAfter: 0 });
+    expect([run.cash, run.chance, run.phase, run.outcome]).toEqual([0, 'now', 'shop', null]);
+    nextGame(run);
+    idle(run);
+    expect(run.cash).toBeLessThan(0);
+    expect([run.outcome, run.phase, run.chance]).toEqual(['bankrupt', 'over', 'used']);
+    expect(run.shelf).toHaveLength(3);
+    expect(run.candidates).toEqual([]);
     expect(nextGame(run)).toBe(false);
+    expect(train(run, 0)).toBe('invalid');
+    expect(expand(run)).toBe('invalid');
+    expect(sendToCentre(run, 0)).toBe('invalid');
   });
 
-  test('الصفر بالضبط ما هو إفلاس', () => {
+  test('الصفر بالضبط ما هو إفلاس، ولا يصرف الفرصة', () => {
     const run = createRun(4);
     run.cash = Math.round(PIXEL.months * salariesOf(run)) - 20;
     idle(run);
-    expect(run.cash).toBe(0);
-    expect(run.outcome).toBeNull();
+    expect([run.cash, run.outcome, run.chance]).toEqual([0, null, 'ready']);
   });
 });
 

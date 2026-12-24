@@ -162,7 +162,7 @@ test('بذور ثابتة: نفس اللعب يطلع نفس الأغلفة وا
       run.cash = 9000;
       settle(run);
       eat(JSON.stringify(run.shelf.at(-1)));
-      if (run.outcome) break;
+      if (run.outcome || run.month >= 276) break;
       expand(run);
       eat(JSON.stringify(run.candidates));
       for (const c of run.candidates.slice()) {
@@ -175,6 +175,7 @@ test('بذور ثابتة: نفس اللعب يطلع نفس الأغلفة وا
   }
   // البصمة القديمة (234982944) كانت على 12 لعبة بسنينها. مع الساعة تغيّر عدد الألعاب ومجرى الأغلفة، فانحسبت من جديد في 3ب.
   // تتغير بس إذا تغيّرت العشوائية أو الأنواع أو الأسماء أو المهلات بقصد
-  expect(hash).toBe(646784560); // من لما صار عصر الموسيقى من 1991
+  // 646784560 لين خطوة 3: العادية 10 مهام في كل العصور، ومعها extra للكبيرة، وsize على الرف، والضربة × 2
+  expect(hash).toBe(1344404985);
   expect(ERAS).toHaveLength(3);
 });

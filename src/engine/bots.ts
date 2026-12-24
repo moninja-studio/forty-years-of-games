@@ -8,8 +8,8 @@ import {
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
-  billOf, buyCentre, buyPart, checkPart, checkSend, checkTrain, chooseGenre, createRun, emptyDesks, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, nextPart, presentTeam,
-  salariesOf, salaryOf, sendToCentre, settle, train, yearAt, type Genre, type Member, type Run,
+  billOf, buyCentre, buyPart, checkPart, checkSend, checkSize, checkTrain, chooseGenre, createRun, emptyDesks, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, nextPart, presentTeam,
+  salariesOf, salaryOf, sendToCentre, settle, startConsole, train, yearAt, type Cover, type GameSize, type Genre, type Member, type Run,
 } from './run';
 
 /** سحبة: مهمة لموظف، أو مهمة للمحرك. */
@@ -182,8 +182,8 @@ function openCovers(run: Run): Genre[] {
 export const randomGenre: GenrePolicy = (run, rng) => pick(rng, openCovers(run));
 
 /** يجرب غلاف على مشروع لحاله (الجولة ما تتغير)، ويرجّع درجته. */
-function tryGenre(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed): number {
-  const project = gameProject(run, run.covers.find((c) => c.genre === genre)!, 1);
+function tryGenre(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed, size: GameSize = 'normal'): number {
+  const project = gameProject(run, run.covers.find((c) => c.genre === genre)!, 1, size);
   playByHand(project, { rngState: rng.rngState }, hand);
   return project.review!.score;
 }
@@ -209,6 +209,24 @@ export const wantedGenre: GenrePolicy = (run) => run.wanted!;
 /** يوازن: اللامع إذا درجته في التجربة ضربة، وإلا الأنسب. */
 export const balancedGenre: GenrePolicy = (run, rng, hand) => (tryGenre(run, run.wanted!, rng, hand) >= STUDIO.HIT_AVERAGE ? run.wanted! : bestGenre(run, rng, hand));
 
+/** يناسب فريقه بالعين: كل ألوان هذي المهام لها أحد حاضر، وأكثر لون فيها له اثنين. */
+function fitsByEye(run: Run, tasks: readonly Skill[]): boolean {
+  const heads = (skill: Skill) => presentTeam(run).filter((m) => m.skill === skill).length;
+  const counts = SKILLS.map((s) => tasks.filter((t) => t === s).length);
+  const most = Math.max(...counts);
+  return SKILLS.every((s, i) => !counts[i] || (heads(s) > 0 && (counts[i] < most || heads(s) > 1)));
+}
+
+/** يختار حجم اللعبة بعد ما اختار غلافها. */
+export type SizePolicy = (run: Run, cover: Cover, rng: RngHolder, hand: HandSpeed) => GameSize;
+export const alwaysNormal: SizePolicy = () => 'normal';
+/** دايم كبيرة، إذا الكيس معه. */
+export const alwaysBig: SizePolicy = (run) => (checkSize(run, 'big') === 'ok' ? 'big' : 'normal');
+/** مثل المدير: كبيرة إذا الغلاف (بمربعاته الزيادة) يناسب فريقه بالعين. */
+export const eyeSize: SizePolicy = (run, { tasks, extra }) => (checkSize(run, 'big') === 'ok' && fitsByEye(run, [...tasks, ...extra]) ? 'big' : 'normal');
+/** يوازن: كبيرة إذا درجتها في التجربة ضربة. */
+export const balancedSize: SizePolicy = (run, { genre }, rng, hand) => (checkSize(run, 'big') === 'ok' && tryGenre(run, genre, rng, hand, 'big') >= STUDIO.HIT_AVERAGE ? 'big' : 'normal');
+
 /**
  * بالعين: ما يجرّب شي، يطالع مربعات الغلاف ووجوه فريقه. اللامع إذا كل ألوانه لها أحد حاضر وأكثر لون فيه له اثنين،
  * وإلا الغلاف اللي ألوانه أقرب لألوان الفريق (التعادل: بالقرعة).
@@ -219,10 +237,7 @@ export const eyeGenre: GenrePolicy = (run, rng) => {
   const open = run.covers.filter((c) => !c.locked);
   const count = (tasks: readonly Skill[], skill: Skill) => tasks.filter((t) => t === skill).length;
   const wanted = open.find((c) => c.genre === run.wanted);
-  if (wanted) {
-    const most = Math.max(...SKILLS.map((s) => count(wanted.tasks, s)));
-    if (SKILLS.every((s) => !count(wanted.tasks, s) || (heads(s) > 0 && (count(wanted.tasks, s) < most || heads(s) > 1)))) return wanted.genre;
-  }
+  if (wanted && fitsByEye(run, wanted.tasks)) return wanted.genre;
   /** كم تبعد نسب ألوان الغلاف عن نسب ألوان الفريق. */
   const far = (tasks: readonly Skill[]) => SKILLS.reduce((sum, s) => sum + Math.abs(count(tasks, s) / tasks.length - heads(s) / team.length), 0);
   const nearest = Math.min(...open.map((c) => far(c.tasks)));
@@ -230,19 +245,19 @@ export const eyeGenre: GenrePolicy = (run, rng) => {
 };
 
 /** يوزّع مهام المشروع بالبوت الذكي بسرعة اليد. */
-function playByHand(project: Project, rng: RngHolder, hand: HandSpeed): void {
+export function playByHand(project: Project, rng: RngHolder, hand: HandSpeed): void {
   const [min, max] = hand.map(secondsToTicks);
   playProject(project, studioPolicy, rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
 }
 
 /** يختار النوع ويصنعه. */
-export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND): void {
-  if (chooseGenre(run, genre) !== 'ok') throw new Error(`النوع ${genre} ما ينختار`);
+export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND, size: GameSize = 'normal'): void {
+  if (chooseGenre(run, genre, size) !== 'ok') throw new Error(`النوع ${genre} ما ينختار`);
   playByHand(run.current!.project, rng, hand);
 }
 
-/** مصاريف لعبة كاملة بهذي المصاريف في الشهر، لو بدت الحين. */
-export const gameBill = (run: Run, bill = billOf(run)): number => eraAt(run.month).months * bill;
+/** مصاريف أطول لعبة (الكبيرة إذا فتحت) بهذي المصاريف في الشهر، لو بدت الحين. */
+export const gameBill = (run: Run, bill = billOf(run)): number => (eraAt(run.month).big ?? eraAt(run.month)).months * bill;
 
 export interface ManagerStyle {
   /** ما يوظف إلا هذا التخصص (بوت «يوظف تخصص واحد بس»). */
@@ -362,36 +377,45 @@ export const fillManager = ({ skip = [], saver = false }: FillStyle = {}): Manag
   if (run.hq === 2 || (run.hq === 1 && !saver && !emptyDesks(run).length)) goodManager()(run, rng);
 };
 
+/** «ما أفلس» بعد هذي السنة: القياس يوقف هنا، والجولة تنحسب ما أفلست. */
+export const GIVE_UP = 2060;
+
 export interface RunOptions {
   manager?: Manager;
+  /** حجم كل لعبة (بدونه: عادية). */
+  size?: SizePolicy;
   /** مين يرسل للمركز (بدونه: ما يرسل أحد). */
   research?: Researcher;
   /** سرعة اليد، ثابتة أو تتغير مع الجولة. */
   hand?: HandSpeed | ((run: Run) => HandSpeed);
-  /** يوقف قبل اللعبة اللي تبدأ في هذي السنة أو بعدها (بدونه: الجولة كاملة). */
+  /** يوقف قبل الشغلة اللي تبدأ في هذي السنة أو بعدها (بدونه: إلين يفلس، أو GIVE_UP). */
   until?: number;
   /** يشوف الجولة بعد كل حساب، قبل ما يتصرف في الدكّان. */
   onSettle?(run: Run): void;
 }
 
-/** جولة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان، وresearch يرسل للمركز. */
-export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, research, hand = HUMAN_HAND, until = Infinity, onSettle }: RunOptions = {}): Run {
+/** جولة: يختار بـ genrePolicy وsize، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان، وresearch يرسل للمركز. وجهازه يصنعه أول ما يكمّل قطعه. */
+export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, size = alwaysNormal, research, hand = HUMAN_HAND, until = GIVE_UP, onSettle }: RunOptions = {}): Run {
   const run = createRun(seed);
   const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
   const speed = () => (typeof hand === 'function' ? hand(run) : hand);
   for (;;) {
-    makeByHand(run, genrePolicy(run, rng, speed()), rng, speed());
+    if (run.phase === 'making') playByHand(run.current!.project, rng, speed());
+    else {
+      const genre = genrePolicy(run, rng, speed());
+      makeByHand(run, genre, rng, speed(), size(run, run.covers.find((c) => c.genre === genre)!, rng, speed()));
+    }
     settle(run);
     onSettle?.(run);
     if (run.outcome || yearAt(run.month) >= until) return run;
     manager?.(run, rng);
     research?.(run);
-    nextGame(run);
+    if (!startConsole(run)) nextGame(run);
   }
 }
 
 /** نسبة الضربات من كل الألعاب على كل البذور. from وto = سنين بداية اللعبة، شاملة. */
-export function runHitRate(runs: readonly Run[], from: number = CLOCK.START_YEAR, to: number = CLOCK.END_YEAR): number {
+export function runHitRate(runs: readonly Run[], from: number = CLOCK.START_YEAR, to: number = Infinity): number {
   const games = runs.flatMap((r) => r.shelf.filter((g) => g.year >= from && g.year <= to));
   return games.filter((g) => g.hit).length / games.length;
 }

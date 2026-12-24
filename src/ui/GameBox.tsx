@@ -18,8 +18,8 @@ interface BoxProps {
   done: readonly (Task | undefined)[];
   total: number;
   size: number;
-  /** أيقونة النوع على رأس الشريط. */
-  genre: Genre;
+  /** أيقونة النوع على رأس الشريط. null = جهازك. */
+  genre: Genre | null;
   /** شكل اللعبة في عصرها. */
   form: GameForm;
   /** يسجّل خانة الشريط عشان المهمة الطايرة تعرف وين تنزل. */
@@ -182,7 +182,7 @@ function BoxBase({ done, total, size, genre, form, onSlotView, bump = 0 }: BoxPr
         </View>
       )}
       <View style={[styles.head, { height: top }]}>
-        <GenreIcon genre={genre} size={top * 0.86} color={floppy ? COLORS.ink : COLORS.card} hole={floppy ? COLORS.track : COLORS.ink} />
+        {genre && <GenreIcon genre={genre} size={top * 0.86} color={floppy ? COLORS.ink : COLORS.card} hole={floppy ? COLORS.track : COLORS.ink} />}
       </View>
       <View style={[styles.label, { width: labelW, height: labelH, padding: gap, gap, borderRadius: size * 0.04 }]}>{rowViews}</View>
     </Animated.View>

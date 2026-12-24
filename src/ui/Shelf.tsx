@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { ERAS, type Era } from '../data/balance';
+import { CONSOLE, ERAS, type Era } from '../data/balance';
 import { eraAt, eraSkills, yearAt, type ShelfGame } from '../engine/run';
-import { ConsoleSlot, ConsoleTag, type ConsoleSlotView } from './Console';
+import { ConsoleArt, ConsoleSlot, ConsoleTag, type ConsoleSlotView } from './Console';
 import { feel } from './feel';
 import { COVER_ASPECT, coverHeight, gameLabel, GameCover, gameForm, type GameForm } from './GameCover';
 import { coverSpec } from './coverSpec';
@@ -27,7 +27,7 @@ const MIN_COVER = 24;
 /** تحت هذا (رصيف 320) الختم يغطي رسمة الغلاف كلها، فالضربة تنعرف من درجتها الحبر بس. */
 const STAMP_MIN = 48;
 
-/** كم خانة على الرف. في الدكّان: آخر 3 ألعاب، والرابعة (أقصى اليسار) جهازك. وفي النهاية أحسن 4. والباقي كعوب، بالكثير كذا في الصف. */
+/** كم خانة على الرف. في الدكّان: آخر 3 ألعاب، والرابعة (أقصى اليسار) جهازك. وفي النهاية أحسن 4 (bestGames). والباقي كعوب، بالكثير كذا في الصف. */
 const COVERS = 4;
 const SHOP_COVERS = COVERS - 1;
 const SPINES = 12;
@@ -100,18 +100,13 @@ export function shelfLayout(width: number, maxHeight: number, games: readonly Sh
   return build(width, maxHeight, all.slice(-SHOP_COVERS), all.slice(0, -SHOP_COVERS), 1, era ? { era, from } : null);
 }
 
-/** رف النهاية: أحسن 4 ألعاب أغلفة، والباقي كله كعوب في صفوف. */
-export function finalLayout(width: number, maxHeight: number, games: readonly ShelfGame[]): ShelfLayout {
-  const best = games
-    .map((_, i) => i)
-    .sort((a, b) => games[b].average - games[a].average || games[b].sales - games[a].sales)
-    .slice(0, COVERS)
-    .sort((a, b) => a - b);
-  const rest = games.map((_, i) => i).filter((i) => !best.includes(i));
-  return build(width, maxHeight, best, rest, Math.ceil(rest.length / SPINES), null);
-}
+/** أحسن 4 ألعاب بترتيب نزولها: اللي على الرصيف بعد الإفلاس. */
+export const bestGames = (games: readonly ShelfGame[]): ShelfGame[] => {
+  const best = games.slice().sort((a, b) => b.average - a.average || b.sales - a.sales).slice(0, COVERS);
+  return games.filter((g) => best.includes(g));
+};
 
-/** الرصيف بعد الإفلاس: كل الألعاب، وما فيه أماكن فاضية. */
+/** الرصيف بعد الإفلاس: ما فيه أماكن فاضية. */
 export const sidewalkLayout = (width: number, maxHeight: number, count: number) => fitCovers(width, maxHeight, Math.max(count, 2), [8, 6, 4, 2]);
 
 /** ختم «ضربة!» على زاوية الغلاف: نفس مكانه في التقييم وعلى الرف. ما يغطي الرسمة ولا الاسم ولا الخانات. */
@@ -366,11 +361,11 @@ export function Shelf({ games, width, layout, hq, flyFrom, cheer, console: mine 
   );
 }
 
-/** بعد الإفلاس: نفس الألعاب مصفوفة على الرصيف قدّام الدكّان المقفول، مايلة، بدون رف. */
-export function Sidewalk({ games, width, layout, flyFrom }: { games: readonly ShelfGame[]; width: number; layout: { cols: number; cover: number }; flyFrom?: Rect | null }) {
+/** بعد الإفلاس: ألعابك (وجهازك) على الرصيف قدّام الدكّان المقفول، مايلة، بدون رف. */
+export function Sidewalk({ games, device, width, layout, flyFrom }: { games: readonly ShelfGame[]; device: boolean; width: number; layout: { cols: number; cover: number }; flyFrom?: Rect | null }) {
   const { cols, cover } = layout;
   const { tag, land, last } = useLanding(games.length, !!flyFrom);
-  const rows = Math.ceil(games.length / cols);
+  const rows = Math.ceil((games.length + Number(device)) / cols);
   const gap = walkGap(width, cols, cover);
   return (
     <View testID="shelf" style={{ width, gap: 6 }}>
@@ -389,6 +384,7 @@ export function Sidewalk({ games, width, layout, flyFrom }: { games: readonly Sh
               </View>
             );
           })}
+          {device && r === rows - 1 && <ConsoleArt parts={CONSOLE.PARTS.length} size={cover} />}
         </View>
       ))}
     </View>

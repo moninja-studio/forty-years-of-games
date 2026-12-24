@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { CONSOLE, type ConsolePart } from '../data/balance';
 import { Confetti } from './Confetti';
@@ -181,10 +181,12 @@ export interface ConsoleSlotView {
   /** لحظة الاكتمال (ConsoleHero): 'asleep' = القطعة الأخيرة تركب وهو نايم، و'out' = طلع من الرف. */
   moment?: 'asleep' | 'out' | null;
   onView?(view: HostInstance | null): void;
+  /** معه الأربع: لمسته تختار «اصنع جهازك». */
+  onPress?(): void;
 }
 
 /** مكان الجهاز على الرف: الخانة كلها هدف الكيس. */
-export function ConsoleSlot({ view: { parts, label, target, over, hello, from, moment, onView }, cover }: { view: ConsoleSlotView; cover: number }) {
+export function ConsoleSlot({ view: { parts, label, target, over, hello, from, moment, onView, onPress }, cover }: { view: ConsoleSlotView; cover: number }) {
   const pop = useRef(new Animated.Value(1)).current;
   const out = moment === 'out';
   const [seen] = useState(() => ({ parts, out }));
@@ -202,7 +204,8 @@ export function ConsoleSlot({ view: { parts, label, target, over, hello, from, m
   }, [out, parts, pop, seen]);
   return (
     <View ref={onView} collapsable={false} testID="console" accessibilityLabel={`جهازك: ${parts} من ${CONSOLE.PARTS.length}. ${label}`} style={[styles.slot, target && styles.slotTarget, target && over && styles.slotOver]}>
-      <Animated.View style={{ transformOrigin: 'bottom', opacity: out ? 0 : 1, transform: [{ scale: pop }] }}>
+      {onPress && <Pressable testID="console-pick" accessibilityRole="button" accessibilityLabel="اصنع جهازك" onPress={onPress} style={styles.slotPress} />}
+      <Animated.View style={{ pointerEvents: 'none', transformOrigin: 'bottom', opacity: out ? 0 : 1, transform: [{ scale: pop }] }}>
         <Beat on={!!(target || hello)}>
           <ConsoleArt parts={parts} size={cover} from={from} wake={moment ? 'asleep' : undefined} />
         </Beat>
@@ -323,6 +326,7 @@ export function ConsoleTag({ label, payable, small }: { label: string; payable?:
 
 const styles = StyleSheet.create({
   slot: { alignSelf: 'stretch', height: '100%', alignItems: 'center', justifyContent: 'flex-end', borderRadius: 8 },
+  slotPress: { ...StyleSheet.absoluteFill },
   slotTarget: { backgroundColor: COLORS.glow },
   slotOver: { borderWidth: LINE, borderColor: COLORS.ink },
   hero: { position: 'absolute', width: 0, height: 0, pointerEvents: 'none' },

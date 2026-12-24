@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Animated, Easing, I18nManager, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { CONSOLE, RESEARCH, RUN } from '../data/balance';
 import {
-  billOf, buyCentre, buyPart, centreOpen, checkCentre, checkExpand, checkPart, checkSend, checkTrain, emptyDesks, engineOf, eraAt, expand, hire, hqOf, isLastGame, lampsToBring, lastDeskWarning, nextHq, nextPart, outlook, presentTeam,
+  billOf, buyCentre, buyPart, canMakeConsole, centreOpen, checkCentre, checkExpand, checkPart, checkSend, checkTrain, emptyDesks, engineOf, eraAt, expand, hire, growthAt, hqOf, lampsToBring, lastDeskWarning, nextHq, nextPart, outlook, presentTeam,
   recall, salaryOf, sendToCentre, skillGap, train, whereIs, yearAt,
   type Candidate, type Member, type Run, type SendResult, type TrainResult,
 } from '../engine/run';
@@ -47,6 +47,8 @@ interface Props {
   onChange(): void;
   /** desksTop = وين حافة المكاتب الحين، ومنه تنزل لمكانها في الاختيار. */
   onNext(desksTop: number | null): void;
+  /** «اصنع جهازك»: للطاولة على طول. */
+  onMakeConsole(): void;
 }
 
 /** ليش ما انقبل في الدورة أو المركز. */
@@ -78,6 +80,8 @@ const HERO_MAX = 156;
 const NEWS_MS = 3400;
 /** هدف الجولة ينقال مرة وحدة، والغلاف يطير معه: ياخذ وقته لين ينقرا. */
 const GOAL_MS = 6000;
+/** خبر البنك: أهم سطر في الجولة. */
+const LAST_MS = 6000;
 /** مكان مسك الكيس ينزل عن الصندوق كذا: 36 + 12 = 48 على أصغر شاشة. ما تحته شي ينلمس. */
 const GRAB_BELOW = 12;
 /** أقل عرض للوحة يوسع عنوانها الكبير وجنبه المقعد. */
@@ -188,7 +192,7 @@ function CashGrab({ onGrab, onMove, onDrop }: { onGrab(view: HostInstance | null
 }
 
 /** الدكّان (أو المحل) بين شغلتين: التاريخ والرصيد والمصاريف، والرف، ولوحة الدورة والمركز، والباب، والمكاتب بموظفينك. */
-export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showBagHint, onBagHint, showSendHint, onSendHint, onChange, onNext }: Props) {
+export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showBagHint, onBagHint, showSendHint, onSendHint, onChange, onNext, onMakeConsole }: Props) {
   const { width, height } = useWindowDimensions();
   const { W, pad } = stageLayout(width, height);
   const L = shopLayout(W, screenH, pad, hqOf(run).desks, deskHeight, BIG_BUTTON_H);
@@ -202,7 +206,10 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     redraw();
   };
   const graduates = run.settlement?.graduates ?? [];
-  const lastGame = isLastGame(run);
+  /** البنك أنقذه: لعبة وحدة، تضرب أو يفلس. */
+  const lastGame = run.chance === 'now';
+  /** لمس جهازه الكامل على الرف: الزر الأخضر صار «اصنع جهازك». لمسة ثانية ترجّعه. */
+  const [makingConsole, setMakingConsole] = useState(false);
   /** اللي جاب لمبات من المركز بآخر لعبة. إذا انرسل من جديد وانفتحت الجولة بعدها، ما تنعاد رجعته. */
   const [back] = useState(() => {
     const id = run.settlement?.researcher ?? null;
@@ -267,7 +274,9 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   /** كلام قصير على اللوحة: ليش ما انقبل، أو وش صار بعد التوسعة. */
   const [notice, setNotice] = useState<{ text: string; more?: string; ms: number; engine?: number } | null>(() =>
     // أول زيارة للتوظيف، والثانية تعرّفه بهدفه
-    run.jobs === 2 && run.parts === 0 ? { text: CONSOLE_GOAL, ms: GOAL_MS } : null,
+    run.chance === 'now' ? { text: 'أفلست! البنك يعطيك لعبة أخيرة', more: 'تضرب فتنجو، ما تضرب تفلس', ms: LAST_MS }
+    : run.settlement && growthAt(yearAt(run.month)) > growthAt(yearAt(run.month - run.settlement.months)) ? { text: 'الألعاب كبرت', more: 'مهام أطول وتكلفة أعلى', ms: GOAL_MS }
+    : run.jobs === 2 && run.parts === 0 ? { text: CONSOLE_GOAL, ms: GOAL_MS } : null,
   );
   const [spent, setSpent] = useState<{ id: number; amount: number } | null>(null);
 
@@ -691,13 +700,13 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   const warn = hiring && lastDeskWarning(run, hiring);
   /** الحساب بعد اللعبة الجاية، على اللي بيدك لو أفلته (توظيف أو دورة). الخطر يبان قبل القرار مو بعده. */
   const bagging = lift?.kind === 'bag';
-  /** المركز معروض للبيع (من 1987)، أو عندك والجاية مو آخر لعبة (أو لمباتك لسه تطير). */
+  /** المركز معروض للبيع (من 1987)، أو عندك. */
   const offered = centre === 'ok' || centre === 'poor';
   /** فوق نص من الاثنين (حتى لو ما يقبله، عشان راسه ما يغطي السبب)، أو فوق لوحة الدورة: يدخلها، والرسمة اللي تحت الإصبع تختفي. نفس الكيس على اللوحة. */
   const inside = lifted !== null && notice === null && (choice ? over !== null : over === 'board' && canTrain);
   const canBag = bagging && !!goods?.payable;
   const buying = bagging ? goods : null;
-  const research = offered || (run.centre && (!lastGame || pending > 0));
+  const research = offered || run.centre;
   const researcher = run.researcher === null ? null : run.team[run.researcher];
   const engine = engineOf({ ...run, lamps: run.lamps - pending });
   /** اشتراه وما أرسل أحد لسه: «اسحب موظف» ينبض. */
@@ -736,7 +745,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     if (buying?.part) return canBag ? PART_GIVES : shortText(buying.price - run.cash); // اسم القطعة في العنوان فوقه
     if (bagging) return canBag ? 'معه محرك يخلّص عنك مهمة' : `ناقصك ${RESEARCH.PRICE - run.cash} ألف`;
     if (gap) return gapText(gap);
-    return trainees.length && !lift ? awayHint(trainees.map((m) => m.name), lastGame) : trainHint(lastGame);
+    return trainees.length && !lift ? awayHint(trainees.map((m) => m.name)) : trainHint();
   };
 
   // ----- أول توظيف: يد تسحب مرشّح لمكتب فاضي. التخصص الناقص أول -----
@@ -876,7 +885,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             flyFrom={flyFrom}
             console={{
               parts: run.parts,
-              label: consoleLabel(run),
+              label: canMakeConsole(run) ? (makingConsole ? 'اضغط الأخضر' : 'المسه واصنعه') : consoleLabel(run),
               payable: !!goods?.part && goods.payable,
               target: canBag && !!goods?.part,
               over: over === 'console',
@@ -886,6 +895,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               onView: (view) => {
                 consoleRef.current = view;
               },
+              onPress: canMakeConsole(run) && !hero ? () => setMakingConsole((on) => !on) : undefined,
             }}
           />
           {eraBefore !== eraNow && !opening && <EraBanner from={eraBefore} era={eraNow} year={yearAt(run.month)} width={inner} room={shelf.height} leave={hero !== null} onLand={shakeAll} />}
@@ -896,7 +906,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           <Animated.View
             ref={boardRef}
             testID="training"
-            accessibilityLabel={`لوحة التدريب: اسحب موظف هنا. السعر ${RUN.TRAIN_COST} ألف. ${trainHint(lastGame)}`}
+            accessibilityLabel={`لوحة التدريب: اسحب موظف هنا. السعر ${RUN.TRAIN_COST} ألف. ${trainHint()}`}
             style={[
               styles.board,
               L.tight && styles.boardTight,
@@ -969,8 +979,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, cramped && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, hero && styles.boardHero, (buying?.part || lifted || (hiring && W < 390)) && !L.tight && styles.boardPart, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
                 {boardTitle()}
               </Text>
-              {/* وأنت شايل موظف للدورة، الخطر ياخذ مكان الشرح. إلا «يغيب عن آخر لعبة»: هذا يبقى */}
-              {(notice === null || !!newsMore) && !(ready && look.risk !== 'none' && !(canTrain && lastGame)) && !(warn && look.risk !== 'none') && (
+              {/* وأنت شايل موظف للدورة، الخطر ياخذ مكان الشرح */}
+              {(notice === null || !!newsMore) && !(ready && look.risk !== 'none') && !(warn && look.risk !== 'none') && (
                 <Text style={[styles.boardHint, cramped && styles.boardHintSmall]}>
                   {boardHint()}
                 </Text>
@@ -1088,12 +1098,12 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         <View key={run.hq} style={[styles.next, bigger && styles.nextRow]}>
           <BigButton
             testID="next-project"
-            label={lastGame ? 'آخر لعبة' : 'لعبة جديدة'}
-            onPress={next}
+            label={makingConsole ? 'اصنع جهازك' : lastGame ? 'لعبتك الأخيرة' : 'لعبة جديدة'}
+            onPress={makingConsole ? onMakeConsole : next}
             width={bigger ? inner - BUTTON_GAP - expandW : undefined}
-            look={look}
-            icon={run.wanted && <WantedIcon genre={run.wanted} />}
-            more={run.wanted ? `الجمهور يبي ${GENRE_NAME[run.wanted]}` : undefined}
+            look={makingConsole ? undefined : look}
+            icon={!makingConsole && run.wanted && <WantedIcon genre={run.wanted} />}
+            more={!makingConsole && run.wanted ? `الجمهور يبي ${GENRE_NAME[run.wanted]}` : undefined}
             hold={opening ? OPENING_HOLD_MS : undefined}
           />
           {bigger && afterExpand && (

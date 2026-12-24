@@ -3,7 +3,7 @@ import { ENGINES, HQS, RESEARCH, STUDIO } from '../src/data/balance';
 import { alwaysResearch, fullManager, lateResearch, playRun, randomGenre, timelyResearch } from '../src/engine/bots';
 import { advance, assign, createProject, feedEngine, taskTicks, type ProjectSetup, type Skill } from '../src/engine/project';
 import {
-  billOf, buyCentre, centreOpen, checkCentre, checkSend, checkTrain, chooseGenre, createRun, END_MONTH, engineOf, expand, hire, isLastGame, LAMPS_MAX, lampsToBring, monthAt, nextGame, outlook, presentTeam,
+  billOf, buyCentre, centreOpen, checkCentre, checkSend, checkTrain, chooseGenre, createRun, engineOf, expand, hire, LAMPS_MAX, lampsToBring, monthAt, nextGame, outlook, presentTeam,
   recall, salariesOf, seatsOf, sendToCentre, settle, skillGap, train, yearAt, type Run,
 } from '../src/engine/run';
 import { broughtText, gapText, lampsText, researchVerb, SEND_INVITE } from '../src/ui/words';
@@ -147,13 +147,11 @@ describe('الموظف في المركز', () => {
     const alone = owner();
     train(alone, 0);
     train(alone, 1);
-    const last = { ...owner(), month: END_MONTH - 16 };
-    expect(isLastGame(last)).toBe(true);
-    const notYet = { ...owner(), month: END_MONTH - 17 };
-    expect(checkSend(notYet, 0)).toBe('ok');
+    // ما فيه «آخر لعبة»: ينقبل في أي سنة
+    expect(checkSend({ ...owner(), month: monthAt(2040) }, 0)).toBe('ok');
     const choosing = owner();
     nextGame(choosing);
-    for (const [run, id, why, open] of [[none, 0, 'none', false], [taken, 1, 'taken', false], [taken, 0, 'taken', false], [away, 1, 'away', true], [alone, 2, 'last', true], [last, 0, 'late', false], [choosing, 0, 'invalid', false], [owner(), 9, 'invalid', true]] as const) {
+    for (const [run, id, why, open] of [[none, 0, 'none', false], [taken, 1, 'taken', false], [taken, 0, 'taken', false], [away, 1, 'away', true], [alone, 2, 'last', true], [choosing, 0, 'invalid', false], [owner(), 9, 'invalid', true]] as const) {
       const frozen = JSON.stringify(run);
       expect([checkSend(run, id), sendToCentre(run, id), centreOpen(run)]).toEqual([why, why, open]);
       expect(JSON.stringify(run)).toBe(frozen);
@@ -296,7 +294,7 @@ test('البوت: «يلعب كامل» يرسل أقل واحد نجوم له �
         expect(here.length).toBeGreaterThanOrEqual(3);
       },
     });
-    const late = playRun(seed, randomGenre, { manager: fullManager(), research: (run) => {
+    const late = playRun(seed, randomGenre, { until: 2008, manager: fullManager(), research: (run) => {
       lateResearch(run);
       if (run.researcher !== null) expect(yearAt(run.month)).toBeGreaterThanOrEqual(2004);
     } });

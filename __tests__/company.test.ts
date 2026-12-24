@@ -279,8 +279,8 @@ describe('التوظيف', () => {
 });
 
 describe('عصر 1991', () => {
-  test('من 1991: 14 مهمة، و14 شهر (28 ث)، وصوت في كل الأنواع، والإيقاع يدخل', () => {
-    expect([MUSIC.from, MUSIC.taskCount, MUSIC.months]).toEqual([1991, 14, 14]);
+  test('من 1991: العادية 10 مهام و11 شهر، والكبيرة 14 و14 شهر (28 ث)، وصوت في كل الأنواع، والإيقاع يدخل', () => {
+    expect([MUSIC.from, MUSIC.taskCount, MUSIC.months, MUSIC.big]).toEqual([1991, 10, 11, { taskCount: 14, months: 14 }]);
     expect(eraSkills(PIXEL)).toEqual(['code', 'art']);
     expect(eraSkills(MUSIC)).toEqual(['code', 'art', 'sound']);
     expect(MUSIC.genres.map((g) => g.genre)).toEqual(['racing', 'adventure', 'puzzle', 'rhythm']);
@@ -308,7 +308,7 @@ describe('عصر 1991', () => {
       for (const cover of run.covers) {
         const base = mixCounts(MUSIC.genres.find((g) => g.genre === cover.genre)!.mix, MUSIC.taskCount);
         const diff = eraSkills(MUSIC).map((s) => cover.tasks.filter((t) => t === s).length - base.get(s)!);
-        expect(cover.tasks).toHaveLength(14);
+        expect(cover.tasks).toHaveLength(10);
         expect(diff.slice().sort()).toEqual([-1, 0, 1]);
         const moved = eraSkills(MUSIC).filter((_, i) => diff[i] !== 0);
         expect(moved.some((s) => main[cover.genre].includes(s))).toBe(true);
@@ -321,9 +321,9 @@ describe('عصر 1991', () => {
 });
 
 describe('عصر 2001', () => {
-  test('من 2001: 15 مهمة، و16 شهر (32 ث)، ومهمة أطول بمرة ونص، وقفل على نوعين، وقصة في كل الأنواع، والأدوار تدخل', () => {
-    expect(DEPTH).toMatchObject({ from: 2001, taskCount: 15, months: 16, taskLength: 1.5, salesMult: 1.75, locks: 2 });
-    expect([PIXEL, MUSIC].map((e) => [e.taskLength, e.locks])).toEqual([[1, 1], [1, 1]]);
+  test('من 2001: العادية 10 مهام و11 شهر مثل قبل، والكبيرة 15 و16 شهر (32 ث)، وقفل على نوعين، وقصة في كل الأنواع، والأدوار تدخل', () => {
+    expect(DEPTH).toMatchObject({ from: 2001, taskCount: 10, months: 11, big: { taskCount: 15, months: 16 }, salesMult: 1.75, locks: 2 });
+    expect([PIXEL, MUSIC].map((e) => [e.big, e.locks])).toEqual([[null, 1], [{ taskCount: 14, months: 14 }, 1]]);
     expect(eraSkills(DEPTH)).toEqual(['code', 'art', 'sound', 'story']);
     expect(DEPTH.genres.map((g) => g.genre)).toEqual(['racing', 'adventure', 'puzzle', 'rhythm', 'rpg']);
     const main: Partial<Record<string, Skill>> = { racing: 'code', adventure: 'art', rhythm: 'sound', rpg: 'story' };

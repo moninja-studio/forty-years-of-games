@@ -2,8 +2,8 @@
 import { CONSOLE, ENGINES, type ConsolePart } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
-import type { Skill } from '../engine/project';
-import { gradeOf, nextGradeHits, nextPart, yearAt, type LastDeskWarning, type Outlook, type Run, type Settlement } from '../engine/run';
+import type { Review, Skill } from '../engine/project';
+import { hitsOf, nextPart, yearAt, type LastDeskWarning, type Outlook, type Run, type Settlement, type Verdict } from '../engine/run';
 import { money, signed } from './numbers';
 
 export function isFemale(name: string): boolean {
@@ -11,11 +11,10 @@ export function isFemale(name: string): boolean {
 }
 
 /**
- * سطر لوحة الدورة قبل ما تسحب أحد. lastGame = ما باقي إلا لعبة وحدة: اللي يروح الحين يغيب عنها،
- * ونجمته ما تلحق تفيد في هذي الجولة. نقولها بدل ما يدفع 60 ويكتشفها. ومثلها الراتب: كل نجمة تزيده لين آخر الجولة.
+ * سطر لوحة الدورة قبل ما تسحب أحد. والراتب معه: كل نجمة تزيده لين آخر الجولة.
  */
-export function trainHint(lastGame: boolean): string {
-  return lastGame ? 'يغيب عن آخر لعبة' : 'يغيب لعبة، ويرجع بنجمة وراتب أعلى';
+export function trainHint(): string {
+  return 'يغيب لعبة، ويرجع بنجمة وراتب أعلى';
 }
 
 /** وأنت شايل مرشّح: وش يزيد عليك كل شهر لو وظّفته. */
@@ -45,12 +44,10 @@ export function placeHint(name: string): string {
   return `${isFemale(name) ? 'حطّها' : 'حطّه'} على مكتب فاضي`;
 }
 
-/** سطر لوحة الدورة عن اللي راحوا لها. قبل آخر لعبة ما نوعد بنجمة: ما تلحق تفيد (مثل trainHint). */
-export function awayHint(names: readonly string[], lastGame: boolean): string {
-  const verb = names.length > 1 ? 'يغيبون' : isFemale(names[0]) ? 'تغيب' : 'يغيب';
-  if (lastGame) return `${verb} عن آخر لعبة`;
+/** سطر لوحة الدورة عن اللي راحوا لها. */
+export function awayHint(names: readonly string[]): string {
   if (names.length > 1) return 'يغيبون لعبة، ويرجعون بنجمة';
-  return `${verb} اللعبة الجاية، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
+  return `${isFemale(names[0]) ? 'تغيب' : 'يغيب'} اللعبة الجاية، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
 }
 
 /**
@@ -59,6 +56,7 @@ export function awayHint(names: readonly string[], lastGame: boolean): string {
  */
 export function needText({ risk, need }: Outlook): string | null {
   if (risk === 'none') return null;
+  if (risk === 'last') return 'تضرب أو تفلس';
   if (risk === 'short') return 'ما تكفي ضربة';
   // ما نقول «لازم ضربة»: لعبة لامعة بدون ضربة ممكن تكفي
   return risk === 'wanted' ? 'ما يكفي إلا اللامع' : `لازم تبيع ${need} ألف`;
@@ -73,8 +71,8 @@ export const dateText = (month: number): string => `${monthName(month)} ${yearAt
 /** شهر، شهرين، 3 إلى 10 شهور، ومن 11 ترجع مفرد. */
 export const monthsText = (n: number): string => (n === 1 ? 'شهر' : n === 2 ? 'شهرين' : `${n} ${n <= 10 ? 'شهور' : 'شهر'}`);
 
-/** «رواتب 11 شهر»، «رواتب وإيجار 14 شهر»: خانة الحساب، على شهور الشغلة. */
-export const billText = ({ rent, months }: Pick<Settlement, 'rent' | 'months'>): string => `${rent > 0 ? 'رواتب وإيجار' : 'رواتب'} ${monthsText(months)}`;
+/** «رواتب 11 شهر»، «رواتب وإيجار 14 شهر»: خانة الحساب، على شهور الشغلة. والفاشلة معها تكلفتها. */
+export const billText = ({ rent, months, cost }: Pick<Settlement, 'rent' | 'months' | 'cost'>): string => cost > 0 ? 'المصاريف والتكلفة' : `${rent > 0 ? 'رواتب وإيجار' : 'رواتب'} ${monthsText(months)}`;
 
 // ----- الموظف في المركز -----
 
@@ -110,7 +108,8 @@ const PARTS = CONSOLE.PARTS.length;
 export const CONSOLE_GOAL = `اجمع ${PARTS} قطع، واصنع جهازك`;
 
 /** تحت الجهاز على الرف: «0 من 4» قبل المركز، وبعده سعر القطعة الجاية أو متى تفتح. */
-export function consoleLabel(run: Pick<Run, 'centre' | 'parts' | 'month'>): string {
+export function consoleLabel(run: Pick<Run, 'centre' | 'parts' | 'month' | 'device'>): string {
+  if (run.device) return `نزل في ${yearAt(run.device.released)}`;
   const part = nextPart(run);
   if (!run.centre) return `${run.parts} من ${PARTS}`;
   if (!part) return 'جهازك جاهز';
@@ -131,34 +130,40 @@ export const partFor = (part: ConsolePart): string => PART_NAME[part.id].to;
 /** بعد الشراء. parts = كم صار عنده. */
 export const partDone = (parts: number): string => (parts >= PARTS ? 'جهازك جاهز!' : `ركّبت ${PART_NAME[CONSOLE.PARTS[parts - 1].id].name}! ${parts} من ${PARTS}`);
 
-/** لافتة النهاية: وين وصل، ووش صار بجهازه. الجهاز هو الهدف، فالنهاية لازم تجاوب عنه. */
-export function endLine({ month, parts }: Pick<Run, 'month' | 'parts'>): string {
-  const left = PARTS - parts;
-  const mine = left <= 0 ? 'وصنعت جهازك' : `وباقي ${left === 1 ? 'قطعة' : left === 2 ? 'قطعتين' : `${left} قطع`} على جهازك`;
-  return `وصلت ${yearAt(month)}، ${mine}`;
-}
-
 /** الضربة وعددها: ضربة، ضربتين، 3 إلى 10 ضربات، ومن 11 ترجع مفرد («12 ضربة»). الرقم نفسه مكتوب كبير جنبها. */
 export function hitsWord(hits: number): string {
   return hits === 1 || hits > 10 ? 'ضربة' : hits === 2 ? 'ضربتين' : 'ضربات';
 }
 
-/** نفسها جملة كاملة لقارئ الشاشة: «ضربتين من 8». */
-export function hitsLabel(hits: number, games: number): string {
+// ----- نتيجة اللعبة، والنهاية -----
+
+/** مهمة، مهمتين، 3 إلى 10 مهام، ومن 11 مفرد. */
+export const tasksText = (n: number): string => (n === 1 ? 'مهمة' : n === 2 ? 'مهمتين' : `${n} ${n <= 10 ? 'مهام' : 'مهمة'}`);
+/** سنة، سنتين، 3 إلى 10 سنين، ومن 11 مفرد. */
+export const yearsText = (n: number): string => (n === 1 ? 'سنة' : n === 2 ? 'سنتين' : `${n} ${yearsWord(n)}`);
+/** الكلمة لحالها جنب الرقم الكبير. */
+export const yearsWord = (n: number): string => (n >= 3 && n <= 10 ? 'سنين' : 'سنة');
+
+/** مكان سطر النوع بعد الحساب: وش سوّت اللعبة لك، وليش خسّرتك. */
+export function verdictText({ net, cause }: Verdict, { unfinished, offSkill }: Pick<Review, 'unfinished' | 'offSkill'>): string {
+  if (net >= 0) return `ربّحتك ${money(net)} مع اللي بيجيك`;
+  const lost = `خسّرتك ${money(-net)}`;
+  if (cause === 'late') return `${lost}: ما لحقت ${tasksText(unfinished)}`;
+  if (cause === 'offSkill') return `${lost}: ${tasksText(offSkill)} من غير أهلها`;
+  return `${lost}: النقاد ما اتفقوا عليها`;
+}
+
+/** تحت السنين في الإفلاس: «19 ضربة، وصنعت جهازك» أو «باقي قطعتين على جهازك». */
+export function endLine(run: Pick<Run, 'shelf' | 'device' | 'parts'>): string {
+  const hits = hitsOf(run);
   const count = hits === 0 ? 'ولا ضربة' : hits <= 2 ? hitsWord(hits) : `${hits} ${hitsWord(hits)}`;
-  return `${count} من ${games}`;
+  const left = PARTS - run.parts;
+  const mine = run.device ? 'وصنعت جهازك' : left <= 0 ? 'وجهازك ينتظر تصنعه' : `وباقي ${left === 1 ? 'قطعة' : left === 2 ? 'قطعتين' : `${left} قطع`} على جهازك`;
+  return `${count}، ${mine}`;
 }
 
-const GRADE_TITLE = { legend: 'استوديو أسطوري!', success: 'استوديوك نجح!', survived: 'استوديوك صمد!' } as const;
+/** رقمك: record = أحسن سنين قبل هذي الجولة. */
+export const recordText = (years: number, record: number): string => (years > record ? 'رقم جديد!' : `أحسن رقم لك ${yearsText(record)}`);
 
-/** عنوان نهاية اللي كمّل الجولة. */
-export function gradeTitle(hits: number): string {
-  return GRADE_TITLE[gradeOf(hits)];
-}
-
-/** تحت الضربات: وش يوصّلك للعنوان اللي فوق. */
-export function goalText(hits: number, games: number): string {
-  const next = nextGradeHits(hits);
-  if (next !== null) return gradeOf(next) === 'legend' ? `بـ${next} يصير أسطوري` : `بـ${next} ينجح`;
-  return hits >= games ? 'كل ألعابك ضربات!' : `بـ${games} تصير كاملة`;
-}
+/** تحت أحسن 4 على الرصيف: «و25 لعبة». */
+export const restText = (n: number): string => `و${n === 1 ? 'لعبة' : n === 2 ? 'لعبتين' : `${n} ${n <= 10 ? 'ألعاب' : 'لعبة'}`}`;

@@ -214,7 +214,7 @@ describe('القاعدة 3: الدرجة حسب المتقن والعادي وا
       const avg = r.critics.reduce((a, b) => a + b, 0) / r.critics.length;
       expect(r.average).toBeCloseTo(avg, 10);
       expect(r.hit).toBe(avg >= 8);
-      expect(r.sales).toBe(Math.round(avg * 10 * 2 * 1 * (avg >= 8 ? 1.25 : 1)));
+      expect(r.sales).toBe(Math.round(avg * 10 * 2 * 1 * (avg >= 8 ? 2 : 1)));
     }
   });
 });
@@ -303,7 +303,7 @@ describe('المعيار 4: البوتات على 200 بذرة، تأخير 0.7 
   });
 });
 
-test('الضربة تنحس في الفلوس: 8 يبيع 200 و7.7 يبيع 153، والمكافأة ما تلمس اللي ما ضربت', () => {
-  expect([8, 23 / 3, 6, 1].map((avg) => salesFor(avg, 10, 1))).toEqual([200, 153, 120, 20]);
-  expect([8, 23 / 3].map((avg) => salesFor(avg, 14, 1.2))).toEqual([336, 258]);
+test('الضربة تنحس في الفلوس: 8 يبيع 320 و7.7 يبيع 153، والمكافأة ما تلمس اللي ما ضربت. والكبيرة ضربها 2.5', () => {
+  expect([8, 23 / 3, 6, 1].map((avg) => salesFor(avg, 10, 1))).toEqual([320, 153, 120, 20]);
+  expect([8, 23 / 3].map((avg) => salesFor(avg, 14, 1.2, 2.5))).toEqual([672, 258]);
 });

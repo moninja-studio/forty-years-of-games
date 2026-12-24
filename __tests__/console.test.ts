@@ -2,8 +2,8 @@
 import { CONSOLE, RESEARCH, STUDIO, TAIL } from '../src/data/balance';
 import { balancedGenre, fullManager, playRun, spendAllManager, timelyResearch } from '../src/engine/bots';
 import { consoleSales, salesFor, wantedSales } from '../src/engine/project';
-import { billOf, buyCentre, buyPart, checkPart, chooseGenre, createRun, END_MONTH, eraAt, incomeOf, monthAt, nextGame, nextPart, outlook, yearAt, type Run } from '../src/engine/run';
-import { bonusText, CONSOLE_GOAL, consoleLabel, endLine, PART_GIVES, partDone, partFor, partTitle, shortText } from '../src/ui/words';
+import { billOf, buyCentre, buyPart, checkPart, chooseGenre, createRun, eraAt, incomeOf, monthAt, nextGame, nextPart, outlook, yearAt, type Run } from '../src/engine/run';
+import { bonusText, CONSOLE_GOAL, consoleLabel, PART_GIVES, partDone, partFor, partTitle, shortText } from '../src/ui/words';
 import { fromYear, plainCover, play, range, shopWhen } from './play';
 
 /** في الدكّان من سنة معيّنة ومعه المركز وكذا قطعة. */
@@ -101,8 +101,9 @@ describe('ألعابك تبيع أكثر', () => {
     let easier = 0;
     for (const cash of range(0, 60).map((k) => -10 * k)) {
       const [none, all] = runs.map((run) => outlook(run, { cash }));
-      expect(all.need).toBe(none.need);
       if (none.score === null || all.score === null) continue;
+      // لازم ضربة؟ الرقم هو أقل مبيعات ضربة، وهي أكبر مع القطع. وتحتها الرقم هو الناقص نفسه
+      if (none.score < STUDIO.HIT_AVERAGE) expect(all.need).toBe(none.need);
       expect(all.score).toBeLessThanOrEqual(none.score);
       easier += Number(all.score < none.score);
       for (const [{ score, need }, parts] of [[none, 0], [all, 4]] as const) {
@@ -146,7 +147,7 @@ describe('البوت', () => {
 
 describe('نصوص الوثيقة بالحرف', () => {
   test('تحت الجهاز على الرف', () => {
-    const label = (centre: boolean, parts: number, year: number) => consoleLabel({ centre, parts, month: monthAt(year) });
+    const label = (centre: boolean, parts: number, year: number) => consoleLabel({ centre, parts, month: monthAt(year), device: null });
     expect([label(false, 0, 1985), label(true, 0, 1988), label(true, 1, 1990), label(true, 2, 1995), label(true, 3, 2000), label(true, 3, 2001), label(true, 4, 2002)]).toEqual([
       '0 من 4', '250 ألف', '500 ألف', '1 مليون', 'في 2001', '2.5 مليون', 'جهازك جاهز',
     ]);
@@ -164,15 +165,4 @@ describe('نصوص الوثيقة بالحرف', () => {
     expect([1, 2, 4].map((n) => bonusText(n).replace(/[‎‏]/g, ''))).toEqual(['+3٪ جهازك', '+6٪ جهازك', '+12٪ جهازك']);
     expect(consoleSales(200, 2)).toBe(212);
   });
-});
-
-test('لافتة النهاية تجاوب عن الهدف: صنعت جهازك، أو كم باقي', () => {
-  const at = (parts: number) => endLine({ month: END_MONTH, parts });
-  expect([4, 3, 2, 1, 0].map(at)).toEqual([
-    'وصلت 2008، وصنعت جهازك',
-    'وصلت 2008، وباقي قطعة على جهازك',
-    'وصلت 2008، وباقي قطعتين على جهازك',
-    'وصلت 2008، وباقي 3 قطع على جهازك',
-    'وصلت 2008، وباقي 4 قطع على جهازك',
-  ]);
 });

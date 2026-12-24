@@ -101,7 +101,7 @@ export function EraBanner({ from, era, year, width, room, leave, onLand }: { fro
   if (gone) return null;
   const low = room < BANNER_MIN;
   const h = low ? SHORT_H : Math.round(Math.min(room, 262));
-  const bigger = era.taskLength > from.taskLength;
+  const bigger = false; // الألعاب تكبر كل 3 سنين مو مع العصر (GROWTH)، وخبرها على لوحة الدكّان
   const w = low ? width - 8 : Math.round(Math.min(width - 12, h * (bigger ? 1.35 : 1.2)));
   const plate = Math.round(h * (low ? 0.12 : 0.14));
   /** القرص الطالع فوق العلبة. */

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { monthsOf } from '../engine/project';
-import { incomeOf, sellingGames, type ShelfGame } from '../engine/run';
+import { incomeOf, sellingGames, type Product, type ShelfGame } from '../engine/run';
 import { coverHeight, GameCover } from './GameCover';
 import { feel } from './feel';
 import { firstTime } from './fresh';
@@ -22,12 +22,14 @@ const LINE_MS = 7000;
 /** ثلاث سطور بإطارها، آخرها عند آخر الحلقة: هناك الدائرة أبعد. */
 const LINE_H = 59;
 
-export function WorkColumn({ runner, start, cash, shelf, layout, pad, lesson }: {
+export function WorkColumn({ runner, start, cash, shelf, products, layout, pad, lesson }: {
   runner: ProjectRunner;
   /** شهر بداية الشغلة، والرصيد وقتها. */
   start: number;
   cash: number;
   shelf: readonly ShelfGame[];
+  /** الرف ومعه جهازك: كلهم يبيعون. */
+  products: readonly Product[];
   layout: ReturnType<typeof workColumn>;
   pad: number;
   /** أول لعبة تبيع: «ألعابك تبيع وأنت تشتغل». */
@@ -37,7 +39,7 @@ export function WorkColumn({ runner, start, cash, shelf, layout, pad, lesson }: 
   const month = start + monthsOf(runner.project);
   const { calendar, cash: box, covers } = layout;
   const selling = covers ? sellingGames(shelf, month).slice(0, SHOWN) : [];
-  const earned = incomeOf(shelf, start, month);
+  const earned = incomeOf(products, start, month);
   const shown = useCountTo(cash + earned, MOTION.income);
   const [value, unit] = moneyParts(shown);
 

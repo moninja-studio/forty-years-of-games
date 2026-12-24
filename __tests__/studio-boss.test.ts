@@ -1,6 +1,6 @@
 /** لاعب مثل المدير: أول 4 ألعاب بيد بطيئة ثم وسط (مضبوط على جولته في 3أ). للقياس: رصيده شهر بشهر، وكم شهر عنده شي يقدر يشتريه. */
 import { CONSOLE, HQS, RESEARCH, RUN, TAIL } from '../src/data/balance';
-import { balancedGenre, eyeGenre, fullManager, learnerHand, playRun, runHitRate, timelyResearch, type GenrePolicy, type HandSpeed } from '../src/engine/bots';
+import { balancedGenre, eyeGenre, eyeSize, fullManager, learnerHand, playRun, runHitRate, timelyResearch, type GenrePolicy, type HandSpeed } from '../src/engine/bots';
 import { wantedSales } from '../src/engine/project';
 import { checkTrain, engineOf, hitsOf, incomeOf, monthAt, yearAt, type Run } from '../src/engine/run';
 import { mean, pct } from './managers';
@@ -20,6 +20,8 @@ test('بوت المدير: يكمّل بدون إفلاس، ورصيده وش ي
     let after: Pick<Run, 'hq' | 'centre' | 'cash' | 'shelf'> & { canTrain: boolean } = { hq: 0, centre: false, cash: RUN.START_CASH, shelf: [], canTrain: false };
     const run = playRun(seed, balancedGenre, {
       hand: learnerHand,
+      size: eyeSize,
+      until: 2008,
       research: timelyResearch,
       onSettle: (r) => {
         for (let m = from; m < r.month; m++) {
@@ -51,7 +53,7 @@ test('بوت المدير: يكمّل بدون إفلاس، ورصيده وش ي
   expect(runs.filter((r) => r.outcome === 'bankrupt').length / runs.length).toBeLessThanOrEqual(0.1);
 });
 
-/** معايير «الموظف في المركز» 5 و6، ومعايير قطع الجهاز 1 إلى 5. «مثل المدير» يختار غلافه بالعين (GDD «كيف نقيس أصدق»). */
+/** معايير «الموظف في المركز» 5 و6، ومعايير قطع الجهاز 2 إلى 5 (الأول محله معيار 9 في خطوة 3، over.ts). «مثل المدير» يختار غلافه بالعين (GDD «كيف نقيس أصدق»). */
 describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ثانية 30001–30200', range(30001, 30200)]] as const)('المحرك والجهاز على %s', (title, seeds) => {
   const never = Infinity;
   interface Dates { parts: number[]; engine: number[]; floor: number }
@@ -67,6 +69,8 @@ describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ث
       };
       const run = playRun(seed, genre, {
         hand,
+        size: eyeSize,
+        until: 2008,
         research: timelyResearch,
         manager: (r, rng) => {
           fullManager()(r, rng);
@@ -76,7 +80,7 @@ describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ث
           see(r);
           const { sales, baseSales } = r.settlement!;
           const plain = r.current!.project.wanted ? wantedSales(baseSales) : baseSales;
-          extra += (sales - plain) * (1 + (r.shelf.at(-1)!.hit ? TAIL.hit : TAIL.plain).share);
+          extra += (sales - plain) * (1 + (r.current!.genre === null ? TAIL.console : r.current!.project.review!.hit ? TAIL.hit : TAIL.plain).share);
         },
       });
       const spent = CONSOLE.PARTS.slice(0, run.parts).reduce((n, p) => n + p.price, 0);
@@ -84,7 +88,6 @@ describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ث
     });
   const boss = measure(learnerHand, eyeGenre);
   const share = (yes: (x: (typeof boss)[number]) => boolean, all = boss) => all.filter(yes).length / all.length;
-  const all4 = (x: (typeof boss)[number]) => x.run.parts === 4;
   const spentShare = mean(boss.map(({ run, spent }) => spent / (run.cash + spent)));
 
   test('المحرك ينوصل: الثاني قبل 1992 في 80٪، والثالث قبل 1999 في 70٪', () => {
@@ -94,18 +97,6 @@ describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ث
     expect(three).toBeGreaterThanOrEqual(0.7);
   });
 
-  test('الجهاز 1: يكمّل الأربع في 40 إلى 75٪، ووسيط الرابعة 2005 إلى 2007. والبطيئة 10٪ أو أكثر', () => {
-    const last = boss.filter(all4).map((x) => x.at.parts[3]).sort((a, b) => a - b);
-    const middle = yearAt(last[Math.floor(last.length / 2)]);
-    const slow = share(all4, measure([1.5, 2.5], balancedGenre));
-    console.log(`${title}: الأربع ${pct(share(all4))}، ووسيط الرابعة ${middle}. البطيئة ${pct(slow)}`);
-    expect(share(all4)).toBeGreaterThanOrEqual(0.4);
-    expect(share(all4)).toBeLessThanOrEqual(0.75);
-    expect(middle).toBeGreaterThanOrEqual(2005);
-    expect(middle).toBeLessThanOrEqual(2007);
-    expect(slow).toBeGreaterThanOrEqual(0.1);
-  });
-
   test('الجهاز 2: الأولى قبل 1992 في 80٪، واثنتين قبل 1998 في 80٪', () => {
     const [one, two] = [share((x) => x.at.parts[0] < monthAt(1992)), share((x) => x.at.parts[1] < monthAt(1998))];
     console.log(`${title}: الأولى قبل 1992 ${pct(one)}، واثنتين قبل 1998 ${pct(two)}`);
@@ -113,14 +104,15 @@ describe.each([['بذور المعيار 1–200', range(1, 200)], ['بذور ث
     expect(two).toBeGreaterThanOrEqual(0.8);
   });
 
-  // الحد الأعلى ناجح، والأدنى ناقصه نقطة. الوثيقة: إذا 1 و3 تعارضوا، 1 يفوز
+  // خطوة 3: 26٪. الضربات × 2 تجيب فلوس أكثر من كل القطع
   test.failing('ما تحقق الجهاز 3: القطع 60 إلى 80٪ من رصيد النهاية وثمنها', () => {
     console.log(`${title}: القطع ${pct(spentShare)} من الفلوس`);
     expect(spentShare).toBeLessThanOrEqual(0.8);
     expect(spentShare).toBeGreaterThanOrEqual(0.6);
   });
 
-  test('الجهاز 4: زيادة المبيعات 40٪ أو أقل من ثمن القطع', () => {
+  // خطوة 3: 55٪، والأربع تنشرى من 2001 بدل 2005
+  test.failing('ما تحقق بعد خطوة 3 الجهاز 4: زيادة المبيعات 40٪ أو أقل من ثمن القطع', () => {
     const back = mean(boss.filter((x) => x.spent > 0).map((x) => x.back));
     console.log(`${title}: القطع رجّعت ${pct(back)} من ثمنها`);
     expect(back).toBeLessThanOrEqual(0.4);

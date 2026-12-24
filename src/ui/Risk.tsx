@@ -41,7 +41,7 @@ export function Tape({ width, height }: { width: number; height: number }) {
 }
 
 /** الخطر القوي: احتمال الإفلاس صار حقيقي (الأرقام في RUN.RISKY_SCORE). */
-export const isGrave = ({ risk }: Outlook) => risk === 'risky' || risk === 'hit' || risk === 'wanted' || risk === 'short';
+export const isGrave = ({ risk }: Outlook) => risk === 'last' || risk === 'risky' || risk === 'hit' || risk === 'wanted' || risk === 'short';
 
 export const RISK_H = 21;
 
