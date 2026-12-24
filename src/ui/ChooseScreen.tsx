@@ -377,8 +377,8 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
             const i = moved ? rectAt(rects.current.map((r) => r.rect), x, y, 4) : null;
             setOver(null);
             if (i !== null) return place(rects.current[i].genre);
-            // لمسة على الكيس: وهو في مكانه ينتظر غلاف، وهو على لعبة يرجع
-            setHand(!moved && !loaded && hand !== 'tap' ? 'tap' : null);
+            // لمسة على الكيس: وهو في مكانه ينتظر غلاف، وهو على لعبة يرجع. والسحبة المقطوعة (hand = drag) مو لمسة: يرجع
+            setHand(!moved && !loaded && hand === null ? 'tap' : null);
             if (loaded) feel.bagBack();
             setLoaded(null);
           }}

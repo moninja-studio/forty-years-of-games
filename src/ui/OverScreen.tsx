@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   hitsLabelLow: { fontSize: 20, lineHeight: 25 },
   hitsFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 9 },
   goal: { position: 'absolute', top: -14, left: 14, borderWidth: 2, borderColor: COLORS.card, paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden', fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.card, backgroundColor: COLORS.ink },
-  goalLow: { top: -18 },
+  goalLow: { top: -23 },
   goalNew: { borderColor: COLORS.ink, color: COLORS.ink, backgroundColor: COLORS.glow },
   cash: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 20, color: COLORS.inkSoft },
   cashLow: { fontSize: 11.5, lineHeight: 19 },

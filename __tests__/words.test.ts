@@ -1,7 +1,7 @@
 /** نصوص تتغير حسب الشخص: المذكر والمؤنث والجمع. */
 import { FEMALE_NAMES, MALE_NAMES } from '../src/data/names';
 import { HQS } from '../src/data/balance';
-import { awayHint, billText, earlyHq, engineNews, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, trainHint } from '../src/ui/words';
+import { awayHint, billText, earlyHq, engineNews, hitsWord, isFemale, lastDeskText, placeHint, needText, salaryHint, shortSaid, trainHint } from '../src/ui/words';
 import { money, moneyUp } from '../src/ui/numbers';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
@@ -67,9 +67,20 @@ describe('نصوص 3ب من الوثيقة بالحرف', () => {
   });
 });
 
+test('«لازم تبيع» من المليون بالمليون، ومقرّب لفوق: اللي يبيع المكتوب يعدّي', () => {
+  const say = (need: number) => needText({ risk: 'sell', need, cash: 0, bill: 1, score: 5 });
+  expect([999, 1000, 1203, 14213].map(say)).toEqual(['لازم تبيع 999 ألف', 'لازم تبيع 1 مليون', 'لازم تبيع 1.21 مليون', 'لازم تبيع 14.22 مليون']);
+});
+
 describe('عدد الضربات: ضربة، ضربتين، ضربات', () => {
   test('الكلمة جنب الرقم الكبير', () => {
     expect([0, 1, 2, 3, 7, 8].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربتين', 'ضربات', 'ضربات', 'ضربات']);
     expect([10, 11, 25].map(hitsWord)).toEqual(['ضربات', 'ضربة', 'ضربة']); // الجولة حول 25 لعبة
   });
+});
+
+test('أكثر من واحد راجع في صف: كلامهم بدون الفعل، وإلا ركب على بعضه', () => {
+  expect(shortSaid('رجعت بنجمة', false)).toBe('رجعت بنجمة');
+  expect(shortSaid('رجعت بنجمة', true)).toBe('بنجمة');
+  expect(shortSaid('جاب 4 لمبات', true)).toBe('4 لمبات');
 });

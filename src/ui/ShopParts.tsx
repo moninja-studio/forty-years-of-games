@@ -246,7 +246,9 @@ const CASH_ROOM = { tight: 76, wide: 78 };
 /** الصندوق: شاشة حبر وعليها الرصيد. نفسه في الدكّان والحساب. preview = كم يصير لو أفلتت اللي بيدك (دورة). */
 export function CashBox({ value, height, testID, delta, preview }: { value: number; height: number; testID: string; delta?: { id: number; amount: number } | null; preview?: number }) {
   const shown = useCountTo(preview ?? value, MOTION.spend);
-  const tight = height < 40;
+  // على 360 لافتة المصاريف وهي تحذّر عريضة، وكانت تطلع من الشاشة: الرصيد يصير سطرين مثل الشاشة القصيرة
+  const { width } = useWindowDimensions();
+  const tight = height < 40 || width < 375;
   const float = useRef(new Animated.Value(1)).current;
   const id = delta?.id;
   useEffect(() => {

@@ -27,7 +27,7 @@ import { TaskSquare } from './TaskTile';
 import { money } from './numbers';
 import { COLORS, FONTS, GENRE_NAME, HQ_NAME, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
 import { useFingerDrag } from './useFingerDrag';
-import { awayHint, broughtText, CONSOLE_GOAL, consoleLabel, earlyHq, engineNews, gapText, isFemale, lastDeskText, PART_GIVES, partDone, partFor, partTitle, placeHint, salaryHint, shortText, trainHint } from './words';
+import { awayHint, broughtText, CONSOLE_GOAL, consoleLabel, earlyHq, engineNews, gapText, isFemale, lastDeskText, PART_GIVES, partDone, partFor, partTitle, placeHint, salaryHint, shortSaid, shortText, trainHint } from './words';
 
 interface Props {
   run: Run;
@@ -1083,7 +1083,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                         circle={L.circle}
                         empty={(lift?.kind === 'member' && lift.person.id === m.id) || away.includes(m.id)}
                         bubble={!bubbles.includes(m.id) || lift ? null : desk === row[0].desk ? 'first' : desk === row[row.length - 1].desk ? 'last' : 'middle'}
-                        said={m.id === back?.id ? broughtText(m.name, back.lamps) : isFemale(m.name) ? 'رجعت بنجمة' : 'رجع بنجمة'}
+                        said={shortSaid(m.id === back?.id ? broughtText(m.name, back.lamps) : isFemale(m.name) ? 'رجعت بنجمة' : 'رجع بنجمة', row.filter((d) => d.item && bubbles.includes(d.item.id)).length > 1)}
                         graduate={graduates.includes(m.id)}
                         anims={animsOf(m.id)}
                         drag={drag}

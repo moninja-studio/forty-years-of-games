@@ -388,6 +388,29 @@ describe('التخزين', () => {
     expect(runStore(() => box).load()).toBe('broken');
   });
 
+  test('أفلس برقم جديد وأعاد التحميل: يبقى «رقم جديد!» مو «نفس رقمك بالضبط»', () => {
+    const box = memory();
+    bestStore(() => box).beat(22);
+    const last = bestStore(() => box);
+    expect(last.before()).toBe(0);
+    last.beat(27);
+    expect(bestStore(() => box).before()).toBe(22);
+    // نفس الرقم مرة ثانية: هنا فعلاً نفسه
+    bestStore(() => box).beat(27);
+    expect(bestStore(() => box).before()).toBe(27);
+    // محفوظ بدون «اللي قبله»: الأحسن
+    const old = memory();
+    old.setItem(BEST_KEY, '30');
+    expect(bestStore(() => old).before()).toBe(30);
+  });
+
+  test('التخزين ما يشتغل: الرقم يبقى بين جولات نفس الجلسة، فجولة أقصر ما تطلع «رقم جديد!»', () => {
+    for (const none of [() => undefined, boom, () => ({ getItem: () => null, setItem: () => {} })]) {
+      const best = bestStore(none);
+      expect([best.beat(27), best.beat(12), best.load(), best.before()]).toEqual([0, 27, 27, 27]);
+    }
+  });
+
   test('أحسن رقم: ما ينزل، ويرجّع اللي قبله، وبدون تخزين صفر', () => {
     const box = memory();
     const best = bestStore(() => box);

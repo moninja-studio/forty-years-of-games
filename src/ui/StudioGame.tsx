@@ -67,7 +67,7 @@ export function StudioGame() {
   const trouble = useRef<'none' | 'new' | 'told'>('none');
   const [making, setMaking] = useState<Making | null>(null);
   /** أحسن رقم قبل هذي الجولة: «رقم جديد!» يقارن به. */
-  const [record, setRecord] = useState(() => best.load());
+  const [record, setRecord] = useState(() => (opened.screen === 'over' ? best.before() : best.load()));
   const [flyFrom, setFlyFrom] = useState<Rect | null>(null);
   /** حافة المكاتب في الدكّان: منها تنزل لمكانها في الاختيار. */
   const [desksFrom, setDesksFrom] = useState<number | null>(null);

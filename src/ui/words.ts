@@ -59,7 +59,7 @@ export function needText({ risk, need }: Outlook): string | null {
   if (risk === 'last') return 'تضرب أو تفلس';
   if (risk === 'short') return 'ما تكفي ضربة';
   // ما نقول «لازم ضربة»: لعبة لامعة بدون ضربة ممكن تكفي
-  return risk === 'wanted' ? 'ما يكفي إلا اللامع' : `لازم تبيع ${need} ألف`;
+  return risk === 'wanted' ? 'ما يكفي إلا اللامع' : `لازم تبيع ${moneyUp(need)}`;
 }
 
 /** أسماء الشهور على التقويم. */
@@ -177,3 +177,8 @@ export const chaseText = (years: number, record: number): string => (years > rec
 
 /** تحت أحسن 4 على الرصيف: «و25 لعبة». */
 export const restText = (n: number): string => `و${n === 1 ? 'لعبة' : n === 2 ? 'لعبتين' : `${n} ${n <= 10 ? 'ألعاب' : 'لعبة'}`}`;
+
+/** كلام الراجعين فوق مكاتبهم. اثنين أو أكثر في صف واحد: بدون الفعل («بنجمة»، «4 لمبات»)، وإلا غطى واحد الثاني. */
+export function shortSaid(said: string, crowded: boolean): string {
+  return crowded ? said.slice(said.indexOf(' ') + 1) : said;
+}
