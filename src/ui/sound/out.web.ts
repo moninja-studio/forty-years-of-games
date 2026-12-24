@@ -4,6 +4,7 @@
  * - الملفات data: داخل الحزمة وتنفك هنا بدون fetch: الصفحة المعزولة تمنعه.
  * - محدد (limiter) على المخرج: كم صوت عالي مع بعض ما يشوّهون.
  */
+import { bytesOf, uriOf } from './bytes';
 import { SOUND_FILES } from './files';
 import type { Out, Voice } from './mix';
 import { LOOPS, LOOP_PAD, type Track } from './table';
@@ -20,16 +21,6 @@ const DECODE_RATE = 44100;
 /** لو المتصفح ما صحّى الصوت خلال هذا بعد اللمسة، ما نكدّس أصوات تنفجر مع بعض لما يصحى. */
 const RESUME_GRACE_MS = 1000;
 const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'] as const;
-
-const uriOf = (asset: unknown): string => (typeof asset === 'string' ? asset : (asset as { uri: string }).uri);
-
-async function bytesOf(uri: string): Promise<ArrayBuffer> {
-  if (!uri.startsWith('data:')) return (await fetch(uri)).arrayBuffer(); // خادم التطوير
-  const raw = atob(uri.slice(uri.indexOf(',') + 1));
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes.buffer;
-}
 
 const SILENT: Out = { supported: false, play: () => null, music() {}, musicLevel() {}, duck() {}, awake() {} };
 
