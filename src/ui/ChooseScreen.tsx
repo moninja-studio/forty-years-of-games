@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import type { Skill } from '../engine/project';
-import { checkSize, costAt, eraAt, eraSkills, outlook, seatsOf, yearAt, type Cover, type GameSize, type Genre, type Run } from '../engine/run';
+import { checkSize, costAt, eraAt, eraOfYear, eraSkills, outlook, seatsOf, yearAt, type Cover, type GameSize, type Genre, type Run } from '../engine/run';
 import { AwayDesk, Desk, EmptyDesk, workDeskHeight } from './Desk';
+import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
+import { rectAt } from './finger';
+import { Night } from './Night';
 import { COVER_ASPECT, coverHeight, coverLabel, GameCover, gameForm } from './GameCover';
 import { ShopTop } from './icons';
-import { pipLayout, type PipLayout } from './pipLayout';
+import { bigPipLayout, pipLayout, type PipLayout } from './pipLayout';
 import { Pips } from './Pips';
-import { RiskTag } from './Risk';
+import { Bag } from './Research';
+import { AlertIcon, RiskTag } from './Risk';
 import { CoverBurst, Sheen, WANTED, WantedTag } from './Shine';
 import { Backdrop, CalendarPage } from './ShopParts';
+import { BIG, SizeBag } from './SizeBag';
 import { money } from './numbers';
 import { calendarBox, deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
-import { AWNING_H, COLORS, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
+import { COLORS, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
+import { shortText } from './words';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
 export interface Pick {
@@ -52,46 +58,38 @@ const STRIP_GAP = 4;
 /** سطر «الجمهور يبي اللامع» في أول كم اختيار. */
 const TEACH_WANTED = 2;
 
-const SIZE_GAP = 6;
-const SIZE_NAME: Record<GameSize, string> = { normal: 'عادية', big: 'كبيرة' };
+/** كيس «كبيرة» جنب العنوان: مقاسه، وبعده عن زر الكتم. */
+const BAG = { tight: MIN_TOUCH, wide: 54, gap: 4 };
+/** سطر الحال تحت العنوان لحاله إذا الشاشة ضيقة: الكيس جنب العنوان ما يترك له مكان. */
+const STATUS_H = 24;
+const STATUS_BELOW = 380;
+/** اليد الشفافة تعلّم السحب في أول كم لعبة بعد ما ينفتح الكيس. */
+const BAG_LESSONS = 2;
+const HINT_AFTER = 1400;
 
-/** حجم اللعبة: زرين وتكلفة كل واحد (تنخصم لو فشلت). شكل مؤقت لين الفنان: الخطة كيس ينسحب على الغلاف. */
-function SizeSwitch({ run, size, onSize }: { run: Run; size: GameSize; onSize(size: GameSize): void }) {
+/** بطاقة سعر على حافة الرف: وش يروح لو فشلت الكبيرة. */
+function LossTag({ cost, left }: { cost: number; left: number }) {
   return (
-    <View style={styles.sizes}>
-      {(['normal', 'big'] as const).map((s) => {
-        const on = s === size;
-        const open = checkSize(run, s) === 'ok';
-        const cost = run.chance === 'now' ? (s === 'big' ? 'مقفلة' : 'بدون تكلفة') : money(costAt(yearAt(run.month), s));
-        return (
-          <Pressable
-            key={s}
-            testID={`size-${s}`}
-            accessibilityRole="button"
-            accessibilityLabel={`لعبة ${SIZE_NAME[s]}، تكلفتها ${cost} لو فشلت`}
-            aria-selected={on}
-            aria-disabled={!open}
-            disabled={!open}
-            onPress={() => {
-              feel.tap();
-              onSize(s);
-            }}
-            style={[styles.size, on && styles.sizeOn, !open && styles.sizeShut]}
-          >
-            <Text style={[styles.sizeText, on && styles.sizeTextOn]} numberOfLines={1}>
-              {SIZE_NAME[s]}: {cost}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View testID="big-loss" style={[styles.loss, { left, bottom: left ? -14 : -5 }]}>
+      <AlertIcon size={14} color={COLORS.card} mark={COLORS.ink} />
+      <Text style={styles.lossText} numberOfLines={1}>
+        لو فشلت {money(-cost)}
+      </Text>
     </View>
   );
 }
 
 /** رف عرض واحد: غلاف النوع، وقدّامه مهامه مرصوصة. كله ينلمس. المقفل باهت وعليه لافتة. */
-function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick }: {
+function CoverRow({ cover, bag, cost, last, inviting, wanted, year, hq, width, height, pulse, boxRef, onPick, onPlace }: {
   cover: Cover;
-  size: GameSize;
+  /** مقاس الكيس إذا هو على هذا الرف (أو فوقه وقت السحب): اللعبة كبيرة. */
+  bag: number | null;
+  /** تكلفة الكبيرة. */
+  cost: number;
+  /** ليل الفرصة الأخيرة: الاسم فاتح. */
+  last: boolean;
+  /** الكيس بيد اللاعب: الرف ينتظره. */
+  inviting: boolean;
   /** اللامع: الجمهور يبيه. */
   wanted: boolean;
   year: number;
@@ -100,7 +98,10 @@ function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick 
   width: number;
   height: number;
   pulse: Record<Skill, Animated.Value>;
+  boxRef(view: HostInstance | null): void;
   onPick(pick: Pick): void;
+  /** لمس الرف والكيس ينتظر: ينحط عليه بدل ما تبدأ. */
+  onPlace: (() => void) | null;
 }) {
   const card = useRef<HostInstance>(null);
   const pips = useRef<HostInstance>(null);
@@ -111,11 +112,20 @@ function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick 
   const coverW = Math.max(COVER_MIN, Math.floor(Math.min(COVER_MAX, roomH / COVER_ASPECT)));
   const tall = height >= 128;
   const nameH = compact ? 0 : tall ? 36 : Math.min(28, height * 0.27);
-  const tasks = size === 'big' ? [...cover.tasks, ...cover.extra] : cover.tasks;
-  const layout = pipLayout(tasks, width - coverW - SIDE * 2 - 14, coverHeight(coverW) - nameH);
+  const big = bag !== null;
+  const size: GameSize = big ? 'big' : 'normal';
+  const tasks = big ? [...cover.tasks, ...cover.extra] : cover.tasks;
+  /** المربعات الزيادة تطيح مع الكيس. */
+  const drop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    drop.setValue(0);
+    if (big) Animated.spring(drop, { toValue: 1, speed: 12, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [big, drop]);
+  const layout = (big ? bigPipLayout : pipLayout)(tasks, width - coverW - SIDE * 2 - 14 - (bag ?? 0), coverHeight(coverW) - nameH);
 
   const body = (
-    <View style={{ width, height, justifyContent: 'flex-end' }}>
+    <View ref={boxRef} style={{ width, height, justifyContent: 'flex-end' }}>
+      {inviting && !cover.locked && <View style={[styles.slot, big && styles.slotOn]} />}
       <View style={[styles.row, { opacity: cover.locked ? 0.35 : 1 }]}>
         <View ref={card}>
           {wanted && <CoverBurst width={coverW} height={coverHeight(coverW)} />}
@@ -125,17 +135,20 @@ function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick 
         <View style={styles.beside}>
           {!compact && (
             <View style={styles.nameLine}>
-              <Text style={[styles.genre, { fontSize: tall ? 26 : nameH * 0.76, lineHeight: nameH }]}>{GENRE_NAME[cover.genre]}</Text>
+              <Text style={[styles.genre, { fontSize: tall ? 26 : nameH * 0.76, lineHeight: nameH }, last && styles.onNight]}>{GENRE_NAME[cover.genre]}</Text>
+              {big && <Text style={styles.big}>{BIG}</Text>}
               {wanted && <WantedTag />}
             </View>
           )}
-          <Pips tasks={tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} />
+          <Pips tasks={tasks} layout={layout} pulse={cover.locked ? undefined : pulse} boxRef={pips} added={big ? { from: cover.tasks.length, t: drop } : undefined} />
         </View>
       </View>
       <View style={[styles.plank, { height: plankH }, { backgroundColor: fixture(hq) }]}>
         {compact && <Text style={styles.plankText}>{GENRE_NAME[cover.genre]}</Text>}
-        {compact && wanted && <WantedTag />}
+        {compact && big && <Text style={styles.big}>{BIG}</Text>}
+        {compact && wanted && !big && <WantedTag />}
       </View>
+      {big && <LossTag cost={cost} left={compact ? 0 : bag + SIDE} />}
       {cover.locked && (
         <View style={styles.lockWrap}>
           <View style={styles.lock}>
@@ -154,6 +167,7 @@ function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick 
     );
   }
   const press = () => {
+    if (onPlace) return onPlace();
     card.current?.measureInWindow((x, y, w, h) => {
       pips.current?.measureInWindow((px, py, pw, ph) => {
         feel.choose();
@@ -162,7 +176,7 @@ function CoverRow({ cover, size, wanted, year, hq, width, height, pulse, onPick 
     });
   };
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={wanted ? `${coverLabel(cover, size)}. ${WANTED}` : coverLabel(cover, size)} onPress={press}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={wanted ? `${coverLabel(cover, size)}. ${WANTED}` : coverLabel(cover, size)} onPress={press} style={big && styles.front}>
       {({ pressed }) => <View style={pressed && styles.pressed}>{body}</View>}
     </Pressable>
   );
@@ -192,20 +206,76 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   const deskH = workDeskHeight(deskW, compact);
   const first = run.shelf.length === 0;
   const year = yearAt(run.month);
-  const [size, setSize] = useState<GameSize>('normal');
-  /** قبل 1991 كل الألعاب عادية وبدون تكلفة. */
-  const sized = checkSize(run, 'big') !== 'early';
-  const look = outlook(run, {}, size);
+  /** قبل 1991 كل الألعاب عادية وبدون تكلفة، والفرصة الأخيرة عادية. */
+  const fits = checkSize(run, 'big');
+  const sized = fits === 'ok' || fits === 'poor';
+  const cost = costAt(year, 'big');
+  /** الغلاف اللي عليه الكيس. */
+  const [loaded, setLoaded] = useState<Genre | null>(null);
+  /** الكيس بيد اللاعب: انسحب، أو انلمس وينتظر غلاف. over = الغلاف اللي تحت الإصبع. */
+  const [hand, setHand] = useState<'drag' | 'tap' | null>(null);
+  const [over, setOver] = useState<Genre | null>(null);
+  const [poor, setPoor] = useState(false);
+  const big = hand === 'drag' ? over : loaded;
+  /** لعبته الأخيرة: ليل، والكلام على الجدار فاتح. */
+  const last = run.chance === 'now';
+  const look = outlook(run, {}, big ? 'big' : 'normal');
   const tight = screenH < 600;
   const { top, w: calendarW, h: calendarH } = calendarBox(screenH);
   const headerH = tight ? 40 : 52;
   const desksTop = screenH - DESKS_BOTTOM - gridHeight(grid, deskH);
   const inner = W - 2 * pad;
-  const room = desksTop - peek - top - headerH - (sized ? MIN_TOUCH + SIZE_GAP : 0) - (tight ? 10 : 34);
+  const below = sized && W < STATUS_BELOW;
+  const bag = tight ? BAG.tight : BAG.wide;
+  const room = desksTop - peek - top - headerH - (below ? STATUS_H : 0) - (tight ? 10 : 34);
   const locked = run.covers.filter((c) => c.locked).length;
   // قفلين (من 2001): إذا ما فيه مكان لخمسة أرفف، المقفلين شريطين والمفتوحة تكبر
   const strips = locked > 1 && room / run.covers.length < STRIP_BELOW;
   const rowH = Math.floor(Math.min(strips ? (room - locked * (STRIP_H + STRIP_GAP)) / (run.covers.length - locked) : room / run.covers.length, coverHeight(COVER_MAX) + PLANK_H + HEADROOM));
+
+  // ----- الكيس: مكانه جنب العنوان، أو واقف على رف اللعبة -----
+  const root = useRef<HostInstance>(null);
+  const rows = useRef<Partial<Record<Genre, HostInstance | null>>>({});
+  const rects = useRef<{ genre: Genre; rect: Rect }[]>([]);
+  const [spot, setSpot] = useState<Point | null>(null);
+  const [hint, setHint] = useState<Point | null>(null);
+  const home = { x: (width - W) / 2 + pad + MIN_TOUCH + BAG.gap, y: top + (headerH - bag) / 2 - 4 };
+  const measureRow = (genre: Genre, then: (row: Rect) => void) =>
+    root.current?.measureInWindow((x0, y0) => rows.current[genre]?.measureInWindow((x, y, w, h) => then({ x: x - x0, y: y - y0, w, h })));
+  useEffect(() => {
+    if (!loaded) return setSpot(null);
+    // واقف على الخشبة، في طرف الرف البعيد عن الغلاف
+    measureRow(loaded, (row) => setSpot({ x: row.x + SIDE - 4, y: row.y + row.h - (rowH < COMPACT_ROW ? COMPACT_PLANK_H : PLANK_H) - bag + 2 }));
+  }, [loaded, rowH, width, height, bag]);
+  const place = (genre: Genre) => {
+    feel.bagOn();
+    setHand(null);
+    setLoaded(genre);
+  };
+  const teachBag = fits === 'ok' && !hand && !loaded && run.shelf.filter((g) => eraOfYear(g.year).big).length < BAG_LESSONS && run.shelf.every((g) => g.size !== 'big');
+  const target = run.covers.find((c) => !c.locked)!.genre;
+  useEffect(() => {
+    if (!teachBag) return setHint(null);
+    const t = setTimeout(() => measureRow(target, (row) => setHint({ x: row.x + row.w / 2, y: row.y + row.h / 2 })), HINT_AFTER);
+    return () => clearTimeout(t);
+  }, [teachBag, target, rowH, width]);
+
+  const title = first ? 'اختر أول لعبة' : last ? 'اختر لعبتك الأخيرة' : hand ? 'حطه على لعبة' : loaded ? 'المسها وابدأ' : 'اختر اللعبة الجاية';
+  const line = poor ? shortText(cost - run.cash) : run.shelf.length < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : big ? 'لو ضربت يرجع الكيس' : sized ? `لو فشلت ${money(-costAt(year, 'normal'))}` : 'المربعات مهامها، وفريقك تحت';
+  const status = note && !poor ? (
+    <Text testID="save-note" style={[styles.sub, styles.note, tight && styles.noteSmall, last && styles.onNight]} numberOfLines={1} adjustsFontSizeToFit>
+      {note}
+    </Text>
+  ) : look.risk === 'none' || poor ? (
+    <Text testID="choose-line" style={[styles.sub, poor && styles.note]} numberOfLines={1}>
+      {line}
+    </Text>
+  ) : (
+    // الخطر يمشي معك من الدكّان: تختار وأنت تدري وش لازم تبيع
+    <View style={styles.risk}>
+      <RiskTag look={look} testID="choose-risk" />
+    </View>
+  );
 
   // ----- اللون ينبض على الأغلفة وعند موظفينه بنفس اللحظة. أول لعبة: يتكرر لين تختار -----
   const pulse = useRef<Record<Skill, Animated.Value>>({ code: new Animated.Value(1), art: new Animated.Value(1), sound: new Animated.Value(1), story: new Animated.Value(1) }).current;
@@ -235,40 +305,35 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   const rise = slide.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
 
   return (
-    <View style={styles.root} testID="choose">
+    <View ref={root} style={styles.root} testID="choose">
       <Backdrop hq={run.hq} year={year} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      {last && <Night />}
       <ShopTop hq={run.hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: top }]}>
         <View style={[styles.header, { height: headerH }]}>
           <View style={styles.date}>
             <CalendarPage month={run.month} width={calendarW} height={calendarH} />
           </View>
-          <View style={styles.titles}>
-            <Text style={[styles.ask, tight && styles.askSmall]}>{first ? 'اختر أول لعبة' : run.chance === 'now' ? 'اختر لعبتك الأخيرة' : 'اختر اللعبة الجاية'}</Text>
-            {note ? (
-              <Text testID="save-note" style={[styles.sub, styles.note, tight && styles.noteSmall]} numberOfLines={1} adjustsFontSizeToFit>
-                {note}
-              </Text>
-            ) : look.risk === 'none' ? (
-              <Text style={styles.sub} numberOfLines={1}>
-                {run.shelf.length < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : sized ? 'التكلفة تروح لو فشلت، وترجع لو ضربت' : 'المربعات مهامها، وفريقك تحت'}
-              </Text>
-            ) : (
-              // الخطر يمشي معك من الدكّان: تختار وأنت تدري وش لازم تبيع
-              <View style={styles.risk}>
-                <RiskTag look={look} testID="choose-risk" />
-              </View>
-            )}
+          <View style={[styles.titles, sized && { paddingLeft: MIN_TOUCH + 2 * BAG.gap + bag }]}>
+            <Text style={[styles.ask, sized && styles.askBeside, tight && styles.askSmall, last && styles.onNight]} numberOfLines={1}>
+              {title}
+            </Text>
+            {!below && status}
           </View>
         </View>
-
-        {sized && <SizeSwitch run={run} size={size} onSize={setSize} />}
+        {below && <View style={styles.below}>{status}</View>}
 
         <Animated.View style={[styles.middle, { paddingBottom: peek, transform: [{ translateY: rise }] }]}>
           {run.covers.map((c) => strips && c.locked ? (
             <LockedStrip key={c.genre} cover={c} width={inner} />
           ) : (
-            <CoverRow key={c.genre} cover={c} size={size} wanted={c.genre === run.wanted} year={year} hq={run.hq} width={inner} height={rowH} pulse={pulse} onPick={onPick} />
+            <CoverRow key={c.genre} cover={c} bag={big === c.genre ? bag : null} cost={cost} last={last} inviting={hand !== null} wanted={c.genre === run.wanted} year={year} hq={run.hq} width={inner} height={rowH} pulse={pulse}
+              boxRef={(v) => {
+                rows.current[c.genre] = v;
+              }}
+              onPick={onPick}
+              onPlace={hand === 'tap' ? () => place(c.genre) : null}
+            />
           ))}
         </Animated.View>
 
@@ -288,6 +353,38 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
           ))}
         </Animated.View>
       </View>
+      {hint && <DragHint from={{ x: home.x + bag / 2, y: home.y + bag / 2 }} to={hint} w={bag} h={bag} ghost={<Bag price={cost} size={bag} />} />}
+      {sized && (
+        <SizeBag
+          price={cost}
+          size={bag}
+          home={home}
+          spot={spot}
+          short={fits === 'poor'}
+          armed={hand === 'tap'}
+          onGrab={() => {
+            if (fits === 'poor') return setPoor(true);
+            feel.pick();
+            rects.current = [];
+            for (const c of run.covers) if (!c.locked) rows.current[c.genre]?.measureInWindow((x, y, w, h) => rects.current.push({ genre: c.genre, rect: { x, y, w, h } }));
+          }}
+          onMove={(x, y) => {
+            setHand('drag');
+            const i = rectAt(rects.current.map((r) => r.rect), x, y, 4);
+            setOver(i === null ? null : rects.current[i].genre);
+          }}
+          onDrop={(x, y, moved) => {
+            const i = moved ? rectAt(rects.current.map((r) => r.rect), x, y, 4) : null;
+            setOver(null);
+            if (i !== null) return place(rects.current[i].genre);
+            // لمسة على الكيس: وهو في مكانه ينتظر غلاف، وهو على لعبة يرجع
+            setHand(!moved && !loaded && hand !== 'tap' ? 'tap' : null);
+            if (loaded) feel.bagBack();
+            setLoaded(null);
+          }}
+          onHome={() => setLoaded(null)}
+        />
+      )}
     </View>
   );
 }
@@ -336,12 +433,27 @@ const styles = StyleSheet.create({
   },
   lockText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.ink },
   desks: { flexDirection: 'row', justifyContent: 'center' },
-  sizes: { flexDirection: 'row', gap: 8, height: MIN_TOUCH, marginTop: SIZE_GAP },
-  size: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: LINE, borderColor: COLORS.ink, backgroundColor: COLORS.card },
-  sizeOn: { backgroundColor: COLORS.ink },
-  sizeShut: { opacity: 0.4 },
-  sizeText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.ink },
-  sizeTextOn: { color: COLORS.card },
+  onNight: { color: COLORS.card },
+  below: { height: STATUS_H, justifyContent: 'center' },
+  askBeside: { fontSize: 22, lineHeight: 28 },
+  front: { zIndex: 1 },
+  // الرف ينتظر الكيس: خانة متقطعة، وتمتلي لما يصير فوقها
+  slot: { ...StyleSheet.absoluteFill, top: 2, borderRadius: 10, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.inkSoft },
+  slotOn: { borderStyle: 'solid', borderColor: COLORS.ink, backgroundColor: SHOP.tileDark },
+  big: { paddingHorizontal: 7, borderRadius: 7, overflow: 'hidden', backgroundColor: COLORS.ink, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.card },
+  loss: {
+    position: 'absolute',
+    height: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: COLORS.card,
+    backgroundColor: COLORS.ink,
+  },
+  lossText: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 22, color: COLORS.card },
   strip: { height: STRIP_H, marginVertical: STRIP_GAP / 2, justifyContent: 'center', paddingHorizontal: SIDE, borderRadius: 6, borderWidth: 2, borderStyle: 'dashed', borderColor: COLORS.inkSoft, backgroundColor: SHOP.tile },
   stripText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
 });

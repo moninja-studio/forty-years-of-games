@@ -3,7 +3,7 @@ import { CONSOLE, ENGINES, type ConsolePart } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
 import type { Review, Skill } from '../engine/project';
-import { hitsOf, nextPart, yearAt, type LastDeskWarning, type Outlook, type Run, type Settlement, type Verdict } from '../engine/run';
+import { hitsOf, nextPart, yearAt, type LastDeskWarning, type MissCause, type Outlook, type Run, type Settlement, type Verdict } from '../engine/run';
 import { money, moneyUp, signed } from './numbers';
 
 export function isFemale(name: string): boolean {
@@ -143,13 +143,21 @@ export const yearsText = (n: number): string => (n === 1 ? 'سنة' : n === 2 ? 
 /** الكلمة لحالها جنب الرقم الكبير. */
 export const yearsWord = (n: number): string => (n >= 3 && n <= 10 ? 'سنين' : 'سنة');
 
-/** مكان سطر النوع بعد الحساب: وش سوّت اللعبة لك، وليش خسّرتك. */
-export function verdictText({ net, cause }: Verdict, { unfinished, offSkill }: Pick<Review, 'unfinished' | 'offSkill'>): string {
-  if (net >= 0) return `ربّحتك ${money(net)} مع اللي بيجيك`;
-  const lost = `خسّرتك ${money(-net)}`;
-  if (cause === 'late') return `${lost}: ما لحقت ${tasksText(unfinished)}`;
-  if (cause === 'offSkill') return `${lost}: ${tasksText(offSkill)} من غير أهلها`;
-  return `${lost}: النقاد ما اتفقوا عليها`;
+/** ليش خسّرتك: تحت المبلغ على اللوحة، وقبله رسمته. */
+export function causeText(cause: MissCause, { unfinished, offSkill }: Pick<Review, 'unfinished' | 'offSkill'>): string {
+  if (cause === 'late') return `ما لحقت ${tasksText(unfinished)}`;
+  return cause === 'offSkill' ? `${tasksText(offSkill)} من غير أهلها` : 'النقاد ما اتفقوا عليها';
+}
+/** الربح محسوب معه دخلها في الشهور الجاية. */
+const LATER_TEXT = 'مع اللي بيجيك';
+
+/** السطر اللي تحت المبلغ. ضربة وخسّرتك (مصاريفها أكبر من بيعها) ما لها سبب من الطاولة. */
+export const plateText = ({ net, cause }: Verdict, review: Pick<Review, 'unfinished' | 'offSkill'>): string => (net < 0 && cause ? causeText(cause, review) : LATER_TEXT);
+
+/** اللوحة كلها بجملة وحدة، لقارئ الشاشة. */
+export function verdictText(verdict: Verdict, review: Pick<Review, 'unfinished' | 'offSkill'>): string {
+  const { net, cause } = verdict;
+  return `${net < 0 ? 'خسّرتك' : 'ربّحتك'} ${money(Math.abs(net))}${net < 0 && cause ? ':' : ''} ${plateText(verdict, review)}`;
 }
 
 /** تحت السنين في الإفلاس: «19 ضربة، وصنعت جهازك» أو «باقي قطعتين على جهازك». */
@@ -163,6 +171,9 @@ export function endLine(run: Pick<Run, 'shelf' | 'device' | 'parts'>): string {
 
 /** رقمك: record = أحسن سنين قبل هذي الجولة. */
 export const recordText = (years: number, record: number): string => (years > record ? 'رقم جديد!' : `أحسن رقم لك ${yearsText(record)}`);
+
+/** على لوحة الإفلاس: كم كان باقي على رقمه. هذا اللي يخليه يبدأ جولة ثانية. */
+export const chaseText = (years: number, record: number): string => (years > record ? 'رقم جديد!' : years === record ? 'نفس رقمك بالضبط' : `باقي ${yearsText(record - years)} على رقمك`);
 
 /** تحت أحسن 4 على الرصيف: «و25 لعبة». */
 export const restText = (n: number): string => `و${n === 1 ? 'لعبة' : n === 2 ? 'لعبتين' : `${n} ${n <= 10 ? 'ألعاب' : 'لعبة'}`}`;

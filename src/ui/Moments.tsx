@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import type { Era } from '../data/balance';
 import { eraSkills } from '../engine/run';
 import { Confetti } from './Confetti';
@@ -11,6 +12,8 @@ import { feel } from './feel';
 import { DISC_SPINE, DiscCase, FloppyBody } from './GameBox';
 import { gameForm } from './GameCover';
 import { GenreIcon } from './icons';
+import { Tape } from './Risk';
+import { HitStamp } from './Shelf';
 import { TaskSquare } from './TaskTile';
 import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, HQ_NAME, fixture, hardShadow } from './theme';
 
@@ -91,15 +94,16 @@ const SHORT_UP = 12;
 
 /**
  * العصر الجديد ينزل على شكل لعبته (فلوبي، أو علبة قرص): على ملصقها السنة واسم العصر، والجديد فيه (التخصص والنوع والمهام الأطول).
+ * short = جهازك تحتها يبي يبان (قطعته الجديدة، أو جاهز ينصنع): اللافتة القصيرة حتى على الرف الطويل.
  * room = ارتفاع الرف: ما تزيد عنه. وإذا كان أقصر من BANNER_MIN: السنة على اليمين، واسم العصر والجديد جنبها.
  */
-export function EraBanner({ from, era, year, width, room, leave, onLand }: { from: Era; era: Era; year: number; width: number; room: number; leave: boolean; onLand(): void }) {
+export function EraBanner({ from, era, year, width, room, short, leave, onLand }: { from: Era; era: Era; year: number; width: number; room: number; short: boolean; leave: boolean; onLand(): void }) {
   const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, leave, () => {
     feel.era(era.id);
     onLand();
   });
   if (gone) return null;
-  const low = room < BANNER_MIN;
+  const low = short || room < BANNER_MIN;
   const h = low ? SHORT_H : Math.round(Math.min(room, 262));
   const bigger = false; // الألعاب تكبر كل 3 سنين مو مع العصر (GROWTH)، وخبرها على لوحة الدكّان
   const w = low ? width - 8 : Math.round(Math.min(width - 12, h * (bigger ? 1.35 : 1.2)));
@@ -170,6 +174,49 @@ export function EraBanner({ from, era, year, width, room, leave, onLand }: { fro
             </>
           )}
         </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+/** «آخر فرصة»: تنزل مع الليل، وعليها الطريقين مرسومين: ختم ضربة ونور، أو شبّاك نازل. */
+export function LastSign({ width, room, leave, onLand }: { width: number; room: number; leave: boolean; onLand(): void }) {
+  const { t, gone } = useDrop(420, MOTION.lastStay, leave, () => {
+    feel.lastChance();
+    onLand();
+  });
+  if (gone) return null;
+  const h = Math.min(room - 6, 172);
+  const w = Math.min(width - 14, 330);
+  const art = Math.round(h * 0.3);
+  return (
+    <View testID="last-sign" accessibilityLabel="آخر فرصة: تضرب فتنجو، ما تضرب تفلس" style={[styles.over, { width, height: room }]}>
+      <Animated.View
+        style={[
+          styles.last,
+          { width: w, height: h, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [-room - 190, 0] }) }, { rotate: t.interpolate({ inputRange: [0, 1], outputRange: ['8deg', '-2deg'] }) }] },
+        ]}
+      >
+        <Tape width={w} height={11} />
+        <Text style={[styles.lastTitle, { fontSize: h * 0.25, lineHeight: h * 0.33 }]}>آخر فرصة</Text>
+        <View style={styles.lastWays}>
+          <View style={styles.lastWay}>
+            <View style={{ height: art, justifyContent: 'center' }}>
+              <HitStamp cover={art * 2.1} />
+            </View>
+            <Text style={styles.lastText}>تنجو</Text>
+          </View>
+          <Text style={styles.lastOr}>أو</Text>
+          <View style={styles.lastWay}>
+            <Svg width={art * 1.3} height={art} viewBox="0 0 52 40" pointerEvents="none">
+              <Path d="M4 4H48V38H4z" fill={COLORS.brand} stroke={COLORS.card} strokeWidth={3} strokeLinejoin="round" />
+              <Path d="M5 12H47M5 20H47M5 28H47" stroke={COLORS.ink} strokeWidth={2.6} />
+              <Path d="M20 34H32" stroke={COLORS.card} strokeWidth={3.4} strokeLinecap="round" />
+            </Svg>
+            <Text style={styles.lastText}>تفلس</Text>
+          </View>
+        </View>
+        <Tape width={w} height={11} />
       </Animated.View>
     </View>
   );
@@ -251,6 +298,12 @@ export function OpeningWalls({ t, children }: { t: Animated.Value; children: Rea
 }
 
 const styles = StyleSheet.create({
+  last: { alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, borderWidth: LINE, borderColor: COLORS.card, backgroundColor: COLORS.ink, overflow: 'hidden' },
+  lastTitle: { fontFamily: FONTS.display, color: COLORS.card },
+  lastWays: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
+  lastWay: { alignItems: 'center', minWidth: 78 },
+  lastOr: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.track },
+  lastText: { fontFamily: FONTS.text, fontSize: 17, lineHeight: 25, color: COLORS.card },
   over: { position: 'absolute', top: 0, left: 0, zIndex: 3, alignItems: 'center', pointerEvents: 'none', direction: 'rtl' },
   floppyShade: { position: 'absolute', left: 6, right: -2, top: 16, bottom: -8, borderRadius: 14, backgroundColor: SHOP.shade },
   label: { flex: 1, marginHorizontal: 12, marginBottom: 12, alignItems: 'center', justifyContent: 'space-evenly', borderRadius: 7, backgroundColor: COLORS.card, overflow: 'hidden' },

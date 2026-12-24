@@ -8,7 +8,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { yearAt, type Outlook } from '../engine/run';
 import { feel } from './feel';
 import { gameForm } from './GameCover';
-import { moneyParts, useCountTo } from './numbers';
+import { fitMoney, moneyParts, useCountTo } from './numbers';
 import { AlertIcon, CheckIcon, isGrave, Tape } from './Risk';
 import { dateText, monthName } from './words';
 import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
@@ -240,6 +240,9 @@ export function BillTag({ look, preview, height }: { look: Outlook; preview: boo
   );
 }
 
+/** عرض الرقم ووحدته في الصندوق: أكبر من كذا يزاحم التقويم. */
+const CASH_ROOM = { tight: 76, wide: 78 };
+
 /** الصندوق: شاشة حبر وعليها الرصيد. نفسه في الدكّان والحساب. preview = كم يصير لو أفلتت اللي بيدك (دورة). */
 export function CashBox({ value, height, testID, delta, preview }: { value: number; height: number; testID: string; delta?: { id: number; amount: number } | null; preview?: number }) {
   const shown = useCountTo(preview ?? value, MOTION.spend);
@@ -255,7 +258,7 @@ export function CashBox({ value, height, testID, delta, preview }: { value: numb
     <View>
       <View style={[styles.cash, tight && styles.cashTight, { height }]}>
         <Text style={[styles.cashLabel, tight && styles.cashLabelTight]}>{preview === undefined ? 'الرصيد' : 'يصير'}</Text>
-        <Money testID={testID} value={shown} size={tight ? 18 : 26} color={COLORS.card} />
+        <Money testID={testID} value={shown} size={fitMoney([preview ?? value], tight ? CASH_ROOM.tight : CASH_ROOM.wide, tight ? 18 : 26)} color={COLORS.card} />
       </View>
       {delta && (
         <Animated.View

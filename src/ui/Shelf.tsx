@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { CONSOLE, ERAS, type Era } from '../data/balance';
+import { ERAS, type Era } from '../data/balance';
 import { eraAt, eraSkills, yearAt, type ShelfGame } from '../engine/run';
 import { ConsoleArt, ConsoleSlot, ConsoleTag, type ConsoleSlotView } from './Console';
 import { feel } from './feel';
@@ -362,10 +362,10 @@ export function Shelf({ games, width, layout, hq, flyFrom, cheer, console: mine 
 }
 
 /** بعد الإفلاس: ألعابك (وجهازك) على الرصيف قدّام الدكّان المقفول، مايلة، بدون رف. */
-export function Sidewalk({ games, device, width, layout, flyFrom }: { games: readonly ShelfGame[]; device: boolean; width: number; layout: { cols: number; cover: number }; flyFrom?: Rect | null }) {
+export function Sidewalk({ games, parts, width, layout, flyFrom }: { games: readonly ShelfGame[]; parts: number; width: number; layout: { cols: number; cover: number }; flyFrom?: Rect | null }) {
   const { cols, cover } = layout;
   const { tag, land, last } = useLanding(games.length, !!flyFrom);
-  const rows = Math.ceil((games.length + Number(device)) / cols);
+  const rows = Math.ceil((games.length + Number(parts > 0)) / cols);
   const gap = walkGap(width, cols, cover);
   return (
     <View testID="shelf" style={{ width, gap: 6 }}>
@@ -384,7 +384,7 @@ export function Sidewalk({ games, device, width, layout, flyFrom }: { games: rea
               </View>
             );
           })}
-          {device && r === rows - 1 && <ConsoleArt parts={CONSOLE.PARTS.length} size={cover} />}
+          {parts > 0 && r === rows - 1 && <ConsoleArt parts={parts} size={cover} />}
         </View>
       ))}
     </View>

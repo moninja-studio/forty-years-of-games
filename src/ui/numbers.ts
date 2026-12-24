@@ -48,6 +48,20 @@ export function moneyParts(n: number, plus = false): [string, string] {
 /** «412 ألف»، «1.03 مليون». */
 export const money = (n: number, plus = false): string => moneyParts(n, plus).join(' ');
 
+/**
+ * أكبر مقاس خط يدخّل كل هالمبالغ في room (رسمة Money في ShopParts): «‎−12.19 مليون» أطول من «412 ألف».
+ * ينحسب من آخر الأرقام مو من اللي يركض، عشان المقاس ما ينط وسط العد. النسب مقاسة من الخطين.
+ */
+export function fitMoney(values: readonly number[], room: number, most: number, plus = false): number {
+  const width = (n: number, size: number) => {
+    const [digits, unit] = moneyParts(n, plus);
+    return digits.replace(LRM, '').length * size * 0.47 + unit.length * Math.max(11, size * 0.58) * 0.5 + size * 0.22;
+  };
+  let size = most;
+  while (size > 12 && values.some((n) => width(n, size) > room)) size--;
+  return size;
+}
+
 /** لحد لازم يوصله، أو ناقصه: من المليون الرقم خانتين ويتقرّب لفوق، وإلا يجمعه كله وباقي ناقصه كم ألف. */
 export const moneyUp = (n: number): string => money(n < 1000 ? n : Math.ceil(n / 10) * 10);
 

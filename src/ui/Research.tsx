@@ -201,8 +201,8 @@ export function Bag({ price, size, lifted = false, short = false }: { price?: nu
           ) : (
             // «مليون» ما تدخل جنب الرقم على الكيس: تحته صغيرة
             <>
-              <Text style={[styles.bagText, { fontSize: size * 0.36, lineHeight: size * 0.38 }]}>{moneyParts(price)[0]}</Text>
-              <Text style={[styles.bagUnit, { fontSize: size * 0.19, lineHeight: size * 0.23 }]}>{moneyParts(price)[1]}</Text>
+              <Text style={[styles.bagText, { fontSize: size * (price < 10000 ? 0.36 : 0.29), lineHeight: size * 0.38 }]}>{moneyParts(price)[0]}</Text>
+              <Text style={[styles.bagUnit, { fontSize: size * 0.21, lineHeight: size * 0.23 }]}>{moneyParts(price)[1]}</Text>
             </>
           )}
         </View>

@@ -11,11 +11,14 @@ import { Box, TimeFrame } from './GameBox';
 import { GameCover, gameForm } from './GameCover';
 import { ShopTop } from './icons';
 import { EngineSpot, engineWidth } from './Research';
+import { Night } from './Night';
 import { Backdrop } from './ShopParts';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { deskGrid, deskParts, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, MAKE, ringFor, stageLayout, TASK_COLS, workColumn, type Rect } from './stage';
 import { TaskSquare, TaskTile } from './TaskTile';
 import { COLORS, LINE, MOTION, SHOP, SKILL_COLOR, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
+import { WaitHint } from './WaitHint';
+import { nextUp } from './waiting';
 import { WorkColumn } from './Working';
 
 interface Drag {
@@ -47,7 +50,7 @@ interface Pour {
 interface Props {
   runner: ProjectRunner;
   /** المقر، والتاريخ والرصيد والرف اللي تمشي مع الوقت. ما تتغير لين تنحسب الشغلة. */
-  run: Pick<Run, 'hq' | 'month' | 'cash' | 'shelf' | 'device'>;
+  run: Pick<Run, 'hq' | 'month' | 'cash' | 'shelf' | 'device' | 'chance'>;
   /** المكاتب بترتيبها. employeeId = null: صاحبه غايب (دورة أو مركز)، وnull: مكتب ما له صاحب. */
   seats: readonly (Seat | null)[];
   /** ارتفاع الشاشة الفعلي (بدون هوامش النوتش). */
@@ -80,7 +83,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
   const version = useRunnerVersion(runner);
   const p = runner.project;
   /** ثابتة من أول الشغلة: بعد الحساب الجولة تمشي، وهذي الشاشة تبقى تحت التقييم. */
-  const [{ hq, month, cash, shelf, products }] = useState(() => ({ hq: run.hq, month: run.month, cash: run.cash, shelf: run.shelf.slice(), products: productsOf(run).slice() }));
+  const [{ hq, month, cash, shelf, products, last }] = useState(() => ({ hq: run.hq, month: run.month, cash: run.cash, shelf: run.shelf.slice(), products: productsOf(run).slice(), last: run.chance === 'now' }));
   const year = yearAt(month);
   const { width, height } = useWindowDimensions();
   const stage = stageLayout(width, height);
@@ -458,12 +461,27 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
 
   const dragSkill = drag?.skill ?? null;
 
+  // ----- الكل مشغول: مين يفضى أول، ووش ينتظره -----
+  const next = poured && !drag && !hand ? nextUp(p) : null;
+  const local = (r: Rect | undefined) => r && { ...r, x: r.x - rootPos.current.x, y: r.y - rootPos.current.y };
+  const nextDesk = next && local(deskRects.current[next.employeeId]);
+  /** أقرب مهمة من لونه لمكتبه: النقط ما تمر فوق غيرها. */
+  const farFrom = (id: number) => {
+    const r = local(tileRects.current[id]);
+    return r && nextDesk ? Math.hypot(r.x + r.w / 2 - nextDesk.x - nextDesk.w / 2, r.y - nextDesk.y) : Infinity;
+  };
+  const nextTask = next && p.tasks.filter((t) => t.status === 'waiting' && t.skill === next.skill).reduce((a, b) => (farFrom(b.id) < farFrom(a.id) ? b : a)).id;
+  const nextTile = nextTask !== null && local(tileRects.current[nextTask]);
+
   return (
     <View ref={rootRef} style={styles.root} onLayout={measureRoot}>
       <Backdrop hq={hq} year={year} floor={Math.round(DESKS_BOTTOM + deskH * 0.55)} dado={Math.round(deskH * 0.45 + HEAD_PEEK + 26)} />
+      {last && <Night />}
       <ShopTop hq={hq} />
       <View style={[styles.column, { width: W, paddingHorizontal: pad }]}>
         <Animated.View ref={topRef} style={[styles.top, { opacity: enter }]}>
+          {/* الحلقة حبر، والليل غامق: وراها قرص فاتح عشان الوقت يبقى أوضح شي */}
+          {last && <View style={[styles.dial, { width: ringSize, height: ringSize, borderRadius: ringSize / 2 }]} />}
           <TimeFrame runner={runner} size={ringSize} opacity={boxOpacity}>
             <Box genre={pick?.genre ?? null} form={gameForm(year)} size={boxSize} done={shownDone} total={p.tasks.length} onSlotView={onSlotView} bump={landed.size} />
           </TimeFrame>
@@ -501,7 +519,7 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
                     taskId={t.id}
                     skill={t.skill}
                     size={tile}
-                    hidden={(!poured && pick !== null) || drag?.taskId === t.id}
+                    hidden={(!poured && pick !== null) || drag?.taskId === t.id || (!!nextTile && !!nextDesk && nextTask === t.id)}
                     dim={over}
                     onGrab={onGrab}
                     onMove={onMove}
@@ -548,6 +566,9 @@ export function MakeScreen({ runner, run, seats, screenH, pick, order, showHint,
 
       {/* طبقة التراكب: إحداثيات يسار/فوق ثابتة بغض النظر عن اتجاه الواجهة */}
       <View style={[StyleSheet.absoluteFill, styles.overlay]}>
+        {next && nextTile && nextDesk && (
+          <WaitHint key={next.employeeId} runner={runner} employeeId={next.employeeId} skill={next.skill} tile={nextTile} desk={nextDesk} />
+        )}
         {flights.map((f) => (
           <FlyingTask key={f.taskId} flight={f} held={heldSize(circle)} />
         ))}
@@ -643,6 +664,7 @@ function FlyingTask({ flight, held }: { flight: Flight; held: number }) {
 }
 
 const styles = StyleSheet.create({
+  dial: { position: 'absolute', alignSelf: 'center', top: MAKE.ringPad, backgroundColor: COLORS.bg },
   root: { flex: 1, alignItems: 'center', backgroundColor: COLORS.bg, overflow: 'hidden' },
   column: { flex: 1, paddingTop: MAKE.top, paddingBottom: DESKS_BOTTOM },
   top: { alignItems: 'center', justifyContent: 'center', paddingVertical: MAKE.ringPad },

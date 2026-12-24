@@ -4,7 +4,7 @@ import type { Outlook } from '../engine/run';
 import { feel } from './feel';
 import { freshGuard } from './fresh';
 import { LockIcon } from './icons';
-import { RISK_H, RiskTag } from './Risk';
+import { AlertIcon, RISK_H, RiskTag } from './Risk';
 import { COLORS, FONTS, LINE, SHOP, hardShadow } from './theme';
 import { needText } from './words';
 
@@ -49,6 +49,30 @@ export function BigButton({ label, onPress, testID, width, look, hold, icon, mor
             </Text>
           </View>
           {need && <Warning look={look} testID="risk" />}
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/** جهازه جاهز والأخضر له: اللعبة العادية زر أبيض صغير جنبه. look = لو فيه خطر، المثلث على زاويته. */
+export function GameButton({ icon, width, look, onPress }: { icon: ReactNode; width: number; look: Outlook; onPress(): void }) {
+  const press = useFresh(() => {
+    feel.tap();
+    onPress();
+  });
+  const need = needText(look);
+  return (
+    <Pressable testID="next-project" accessibilityRole="button" accessibilityLabel={['لعبة جديدة', need && `انتبه، ${need}`].filter(Boolean).join('. ')} onPress={press}>
+      {({ pressed }) => (
+        <View style={[styles.button, styles.fixed, styles.expand, { width }, pressed && styles.pressed]}>
+          <View style={styles.gameIcon}>{icon}</View>
+          <Text style={styles.gameText}>لعبة</Text>
+          {need && (
+            <View style={styles.gameRisk}>
+              <AlertIcon size={20} />
+            </View>
+          )}
         </View>
       )}
     </Pressable>
@@ -151,6 +175,9 @@ const styles = StyleSheet.create({
   textWarned: { lineHeight: 30 },
   expandWarned: { fontSize: 18, lineHeight: 22 },
   rentWarned: { fontSize: 12, lineHeight: 14 },
+  gameIcon: { height: 30, justifyContent: 'center', transform: [{ scale: 0.86 }] },
+  gameText: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 18, color: COLORS.ink },
+  gameRisk: { position: 'absolute', top: -8, left: -4 },
   pressed: { transform: [{ translateY: 3 }], boxShadow: hardShadow(1) },
   text: { fontFamily: FONTS.display, fontSize: 24, lineHeight: 36, color: COLORS.onBrand, paddingTop: 2 },
   textSmall: { fontSize: 21, lineHeight: 32 },

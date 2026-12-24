@@ -8,11 +8,12 @@ import { Confetti } from './Confetti';
 import { personLabel } from './Desk';
 import { feel } from './feel';
 import { ShopTop, Stars } from './icons';
+import { countNumber } from './numbers';
 import { Figure, figureHeight } from './People';
 import { bestGames, Sidewalk, sidewalkLayout } from './Shelf';
 import { stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { endLine, recordText, restText, yearsText, yearsWord } from './words';
+import { chaseText, endLine, recordText, restText, yearsText, yearsWord } from './words';
 
 interface Props {
   run: Run;
@@ -40,7 +41,7 @@ function layoutOf(W: number, H: number, pad: number, crew: number) {
     figure,
     crew: figureHeight(figure) + NAME_H,
     /** لوحة السنين. */
-    hits: tight ? 60 : small ? 84 : 112,
+    hits: tight ? 84 : small ? 112 : 142,
     bottom: tight ? 10 : 18,
     gap: tight ? 7 : 14,
   };
@@ -64,27 +65,59 @@ function Crew({ run, size }: { run: Run; size: number }) {
   );
 }
 
-/** كم سنة صمد: رقم كبير، وجنبه ضرباته وجهازه، ورقمه القياسي. */
-function Years({ run, record, height, width }: { run: Run; record: number; height: number; width: number }) {
-  const years = yearsOf(run);
-  const digit = Math.round(Math.min(height * 0.98, 150, width * 0.31));
-  const low = height < 80;
+/** مسار السنين تحت الرقم، وارتفاعه بعلمه. */
+const TRACK_H = 22;
+const BAR_H = 10;
+
+/** مسار من 1985: يتعبى لين وين وصل، والعلم عند رقمه القياسي. لو عدّاه العلم يطيح. */
+function Track({ years, record, shown, width }: { years: number; record: number; shown: number; width: number }) {
+  const max = Math.max(years, record);
+  const flag = record > 0 && record / max;
+  const beaten = shown > record;
   return (
-    <View testID="years" accessibilityLabel={`صمدت ${yearsText(years)}. ${endLine(run)}. ${recordText(years, record)}`} style={[styles.hits, low && styles.hitsLow, { height, width }]}>
-      <Text style={[styles.hitsLabel, low && styles.hitsLabelLow]}>صمدت</Text>
-      {/* الأرقام في خط العناوين تطلع فوق نص سطرها، فننزّلها لنص اللوحة */}
-      <Text style={[styles.hitsValue, { fontSize: digit, lineHeight: Math.round(digit * 1.1), marginTop: Math.round(digit * 0.17), minWidth: digit * 0.56 }]}>{years}</Text>
-      <View style={styles.hitsSide}>
-        <View style={styles.hitsFoot}>
-          <Text style={[styles.hitsLabel, low && styles.hitsLabelLow]}>{yearsWord(years)}</Text>
-          <Text testID="record" style={[styles.goal, low && styles.goalLow]}>
-            {recordText(years, record)}
+    <View style={[styles.track, { width }]}>
+      <View style={styles.bar}>
+        <View style={[styles.fill, { width: `${(shown / max) * 100}%` }]} />
+      </View>
+      {flag && (
+        <View testID="record-flag" style={[styles.flag, { right: Math.min(flag * width, width - 4) - 3, transform: [{ rotate: beaten ? '-62deg' : '0deg' }] }]}>
+          <Svg width={20} height={TRACK_H} viewBox="0 0 20 22" pointerEvents="none">
+            <Path d="M17 1V21" stroke={COLORS.ink} strokeWidth={3} strokeLinecap="round" />
+            <Path d="M16 2L3 6.5L16 11z" fill={COLORS.glow} stroke={COLORS.ink} strokeWidth={2} strokeLinejoin="round" />
+          </Svg>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** كم سنة صمد: رقم كبير ينعد سنة سنة، وجنبه ضرباته وجهازه، وتحته مساره لرقمه القياسي. */
+function Years({ run, record, shown, height, width }: { run: Run; record: number; shown: number; height: number; width: number }) {
+  const years = yearsOf(run);
+  const inner = height - TRACK_H - 6;
+  const low = inner < 80;
+  const digit = Math.round(Math.min(inner * (low ? 0.86 : 0.98), 150, width * 0.31));
+  const counted = shown === years;
+  return (
+    <View testID="years" accessibilityLabel={`صمدت ${yearsText(years)}. ${endLine(run)}. ${recordText(years, record)}`} style={[styles.panel, { height, width }]}>
+      <View style={[styles.hits, low && styles.hitsLow, { height: inner }]}>
+        <Text style={[styles.hitsLabel, low && styles.hitsLabelLow]}>صمدت</Text>
+        {/* الأرقام في خط العناوين تطلع فوق نص سطرها، فننزّلها لنص اللوحة. العرض محجوز لرقمين: ما ينط وهو ينعد */}
+        <Text style={[styles.hitsValue, { fontSize: digit, lineHeight: Math.round(digit * 1.1), marginTop: Math.round(digit * 0.17), minWidth: digit * (years > 9 ? 1.02 : 0.56) }]}>{shown}</Text>
+        <View style={styles.hitsSide}>
+          <View style={styles.hitsFoot}>
+            <Text style={[styles.hitsLabel, low && styles.hitsLabelLow]}>{yearsWord(years)}</Text>
+          </View>
+          <Text testID="end-line" style={[styles.cash, low && styles.cashLow]}>
+            {endLine(run)}
           </Text>
         </View>
-        <Text testID="end-line" style={[styles.cash, low && styles.cashLow]}>
-          {endLine(run)}
-        </Text>
       </View>
+      {/* ملصق على حافة اللوحة: أول شي يشوفه بعد الرقم */}
+      <Text testID="record" numberOfLines={1} style={[styles.goal, low && styles.goalLow, years > record && styles.goalNew, !counted && styles.hidden]}>
+        {chaseText(years, record)}
+      </Text>
+      <Track years={years} record={record} shown={shown} width={width - 28} />
     </View>
   );
 }
@@ -118,24 +151,43 @@ export function OverScreen({ run, screenH, flyFrom, record, onNewRun }: Props) {
   // الأغلفة تتراكب مع أسفل الشبّاك: مسنودة عليه
   const best = bestGames(run.shelf);
   const rest = run.shelf.length - best.length;
-  const layout = sidewalkLayout(L.inner - 20, screenH - AWNING_H - shutterH - below - (rest ? REST_H : 0), best.length + Number(!!run.device));
-  const newBest = yearsOf(run) > record;
+  const layout = sidewalkLayout(L.inner - 20, screenH - AWNING_H - shutterH - below - (rest ? REST_H : 0), best.length + Number(run.parts > 0));
+  const years = yearsOf(run);
+  const newBest = years > record;
+  /** السنين تنعد بعد ما ينزل الشبّاك، وبعدها يطلع الزر وينبض: مرة ثانية. */
+  const [shown, setShown] = useState(0);
+  const again = useRef(new Animated.Value(0)).current;
+  const beat = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (shown > 0) feel.tick();
+  }, [shown]);
   const paper = useRef(new Animated.Value(0)).current;
   const drop = useRef(new Animated.Value(0)).current;
   const sign = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const fall = Animated.timing(drop, { toValue: 1, duration: MOTION.shutter, easing: Easing.bounce, useNativeDriver: USE_NATIVE_DRIVER });
     feel.shutter();
+    let stop = () => {};
     fall.start(({ finished }) => {
       if (!finished) return;
       feel.shut();
       Animated.spring(sign, { toValue: 1, speed: 12, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
-      if (!newBest) return;
-      feel.win('success');
-      Animated.timing(paper, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
+      stop = countNumber(0, years, MOTION.yearsCount, setShown, () => {
+        Animated.spring(again, { toValue: 1, speed: 12, bounciness: 14, useNativeDriver: USE_NATIVE_DRIVER }).start();
+        const to = (toValue: number) => Animated.timing(beat, { toValue, duration: 420, easing: Easing.inOut(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER });
+        const loop = Animated.loop(Animated.sequence([to(1), to(0), Animated.delay(500)]));
+        loop.start();
+        stop = () => loop.stop();
+        if (!newBest) return;
+        feel.win('success');
+        Animated.timing(paper, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
+      });
     });
-    return () => fall.stop();
-  }, [drop, newBest, paper, sign]);
+    return () => {
+      fall.stop();
+      stop();
+    };
+  }, [again, beat, drop, newBest, paper, sign, years]);
 
   return (
     <View style={[styles.root, styles.night]} testID="bankrupt">
@@ -167,16 +219,17 @@ export function OverScreen({ run, screenH, flyFrom, record, onNewRun }: Props) {
           </Animated.View>
         </View>
         <View style={styles.hero}>
-          <Sidewalk games={best} device={run.device !== null} width={L.inner} layout={layout} flyFrom={best.at(-1) === run.shelf.at(-1) && run.current?.genre ? flyFrom : null} />
+          <Sidewalk games={best} parts={run.parts} width={L.inner} layout={layout} flyFrom={best.at(-1) === run.shelf.at(-1) && run.current?.genre ? flyFrom : null} />
           {rest > 0 && <Text testID="rest" style={styles.rest}>{restText(rest)}</Text>}
         </View>
         <Crew run={run} size={L.figure} />
         <View style={styles.center}>
-          <Years run={run} record={record} width={L.inner} height={hitsH} />
+          <Years run={run} record={record} shown={shown} width={L.inner} height={hitsH} />
         </View>
-        <View style={styles.center}>
+        {/* ينلمس من أول لحظة: اللي مستعجل ما ينتظر العد */}
+        <Animated.View style={[styles.center, { opacity: again.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1], extrapolate: 'clamp' }), transform: [{ scale: beat.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }] }]}>
           <BigButton testID="new-run" label="جولة جديدة" onPress={onNewRun} />
-        </View>
+        </Animated.View>
         {newBest && (
           <View style={[styles.burst, { top: AWNING_H + shutterH }]}>
             <Confetti t={paper} spread={2.4} fall={Math.round(screenH * 0.45)} />
@@ -202,12 +255,14 @@ const styles = StyleSheet.create({
   /** 7 على 320: لكل واحد 42 نقطة، وأطول اسم (عبدالعزيز) ياخذ شوي من جيرانه عشان يبقى كامل. */
   crewNameSmall: { fontSize: 11.5, maxWidth: 56, marginHorizontal: -7 },
 
-  hits: {
-    flexDirection: 'row',
+  hits: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 8 },
+  hidden: { opacity: 0 },
+  track: { height: TRACK_H, justifyContent: 'flex-end' },
+  bar: { height: BAR_H, borderRadius: BAR_H / 2, borderWidth: 2, borderColor: COLORS.ink, backgroundColor: COLORS.slot, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: COLORS.brand },
+  flag: { position: 'absolute', bottom: 2, transformOrigin: 'bottom right' },
+  panel: {
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    paddingHorizontal: 8,
     borderRadius: 14,
     borderWidth: LINE,
     borderColor: COLORS.ink,
@@ -215,15 +270,16 @@ const styles = StyleSheet.create({
     boxShadow: hardShadow(4),
   },
   /** أطول سطر «31 ضربة، وباقي قطعتين على جهازك» يبقى سطر واحد على 320 و360: ما فيه مكان لاثنين. */
-  hitsLow: { gap: 7, paddingHorizontal: 4 },
+  hitsLow: { gap: 7, paddingHorizontal: 4, paddingTop: 9 },
   // على الويب النص ينضغط قبل الخانة اللي جنبه: «12» كانت تنكسر على سطرين. الرقم ثابت، والهدف والرصيد هم اللي ينزلون تحت بعض
   hitsValue: { flexShrink: 0, fontFamily: FONTS.display, color: COLORS.brand, textAlign: 'center' },
   hitsSide: { flexShrink: 1, alignItems: 'flex-start', gap: 2 },
   hitsLabel: { fontFamily: FONTS.display, fontSize: 25, lineHeight: 30, color: COLORS.ink },
   hitsLabelLow: { fontSize: 20, lineHeight: 25 },
   hitsFoot: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 9 },
-  goal: { paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden', fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.card, backgroundColor: COLORS.ink },
-  goalLow: { fontSize: 13, lineHeight: 19 },
+  goal: { position: 'absolute', top: -14, left: 14, borderWidth: 2, borderColor: COLORS.card, paddingHorizontal: 8, borderRadius: 7, overflow: 'hidden', fontFamily: FONTS.text, fontSize: 15, lineHeight: 24, color: COLORS.card, backgroundColor: COLORS.ink },
+  goalLow: { top: -18 },
+  goalNew: { borderColor: COLORS.ink, color: COLORS.ink, backgroundColor: COLORS.glow },
   cash: { fontFamily: FONTS.text, fontSize: 15, lineHeight: 20, color: COLORS.inkSoft },
   cashLow: { fontSize: 11.5, lineHeight: 19 },
 

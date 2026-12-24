@@ -34,6 +34,8 @@ interface Making {
   engine: number;
   /** أول لعبة والقديمة تبيع. */
   lesson: boolean;
+  /** لعبته الأخيرة: يضرب أو يفلس. */
+  final: boolean;
 }
 
 type Screen = 'start' | 'choose' | 'make' | 'review' | 'shop' | 'over';
@@ -110,7 +112,7 @@ export function StudioGame() {
 
   const open = useCallback((r: Run, pick: Pick | null, seats: (Seat | null)[]) => {
     const { project } = r.current!;
-    setMaking({ runner: new ProjectRunner(project), seats, year: yearAt(r.month), pick, order: [], engine: project.charges, lesson: r.shelf.length === 1 });
+    setMaking({ runner: new ProjectRunner(project), seats, year: yearAt(r.month), pick, order: [], engine: project.charges, lesson: r.shelf.length === 1, final: r.chance === 'now' });
     setScreen('make');
   }, []);
 
@@ -244,6 +246,7 @@ export function StudioGame() {
             done={making.order.map((id) => making.runner.project.tasks[id])}
             settlement={run.settlement!}
             last={run.outcome !== null}
+            final={making.final}
             onNext={leaveReview}
           />
         </View>

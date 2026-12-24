@@ -6,15 +6,16 @@ import {
   recall, salaryOf, sendToCentre, skillGap, train, whereIs, yearAt,
   type Candidate, type Member, type Run, type SendResult, type TrainResult,
 } from '../engine/run';
-import { BIG_BUTTON_H, BigButton, ExpandButton } from './BigButton';
+import { BIG_BUTTON_H, BigButton, ExpandButton, GameButton } from './BigButton';
 import { AwayDesk, deskHeight, deskPadTop, EmptyDesk, personLabel, ShopDesk } from './Desk';
 import { CandidateDoor, type CandidateDrag } from './Door';
-import { ConsoleHero, PartIcon, type DropPoint, type HeroPath } from './Console';
+import { ConsoleArt, ConsoleHero, PartIcon, type DropPoint, type HeroPath } from './Console';
 import { DragHint, type Point } from './DragHint';
 import { feel } from './feel';
 import { rectAt } from './finger';
 import { ShopTop, Stars } from './icons';
-import { EraBanner, MoveInSign, OpeningWalls } from './Moments';
+import { EraBanner, LastSign, MoveInSign, OpeningWalls } from './Moments';
+import { Night } from './Night';
 import { Avatar, Figure, figureHeight } from './People';
 import { Bag, BagRise, CentreHalf, LampDisc, MachineArrives, MachineShade, ResearcherHalf, ResearchHalf, SendOrTrain } from './Research';
 import { isGrave, RiskTag } from './Risk';
@@ -65,6 +66,8 @@ const OPENING_HOLD_MS = 1200;
 const DROP_SLOP = 10;
 /** بين «لعبة جديدة» و«وسّع». */
 const BUTTON_GAP = 8;
+/** زر اللعبة العادية جنب «اصنع جهازك». */
+const GAME_W = 64;
 /** المتدرب يبدأ يرجع والغلاف لسه يطير: اللحظتين تتداخلون وما تطول. */
 const COME_BACK_DELAY = 420;
 const BUBBLE_MS = 3200;
@@ -208,8 +211,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   const graduates = run.settlement?.graduates ?? [];
   /** البنك أنقذه: لعبة وحدة، تضرب أو يفلس. */
   const lastGame = run.chance === 'now';
-  /** لمس جهازه الكامل على الرف: الزر الأخضر صار «اصنع جهازك». لمسة ثانية ترجّعه. */
-  const [makingConsole, setMakingConsole] = useState(false);
+  /** معه الأربع: الزر الأخضر يصنع جهازه، واللعبة العادية زر أبيض جنبه. */
+  const consoleReady = canMakeConsole(run);
   /** اللي جاب لمبات من المركز بآخر لعبة. إذا انرسل من جديد وانفتحت الجولة بعدها، ما تنعاد رجعته. */
   const [back] = useState(() => {
     const id = run.settlement?.researcher ?? null;
@@ -858,6 +861,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
           <Backdrop {...room} hq={run.hq} />
         </OpeningWalls>
       )}
+      {lastGame && <Night />}
       <ShopTop hq={run.hq} drop={opening?.sign} />
       <Animated.View style={[styles.column, { width: W, paddingHorizontal: pad, paddingTop: L.top, paddingBottom: L.bottom, transform: [{ translateX: quake }] }]}>
         <View style={styles.header}>
@@ -885,20 +889,21 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             flyFrom={flyFrom}
             console={{
               parts: run.parts,
-              label: canMakeConsole(run) ? (makingConsole ? 'اضغط الأخضر' : 'المسه واصنعه') : consoleLabel(run),
-              payable: !!goods?.part && goods.payable,
+              label: consoleReady ? 'اصنعه!' : consoleLabel(run),
+              payable: consoleReady || (!!goods?.part && goods.payable),
               target: canBag && !!goods?.part,
               over: over === 'console',
-              hello: notice?.text === CONSOLE_GOAL,
+              hello: consoleReady || notice?.text === CONSOLE_GOAL,
               from: partFrom.current,
               moment: hero && (hero.out ? 'out' : 'asleep'),
               onView: (view) => {
                 consoleRef.current = view;
               },
-              onPress: canMakeConsole(run) && !hero ? () => setMakingConsole((on) => !on) : undefined,
+              onPress: consoleReady && !hero ? onMakeConsole : undefined,
             }}
           />
-          {eraBefore !== eraNow && !opening && <EraBanner from={eraBefore} era={eraNow} year={yearAt(run.month)} width={inner} room={shelf.height} leave={hero !== null} onLand={shakeAll} />}
+          {lastGame && !opening && <LastSign width={inner} room={shelf.height} leave={hero !== null} onLand={shakeAll} />}
+          {eraBefore !== eraNow && !opening && !lastGame && <EraBanner from={eraBefore} era={eraNow} year={yearAt(run.month)} width={inner} room={shelf.height} short={consoleReady || !!goods?.part} leave={hero !== null} onLand={shakeAll} />}
           {opening && <MoveInSign hq={run.hq} before={opening.desks} after={desks.length} width={inner} room={shelf.height} leave={hero !== null} onLand={shakeAll} />}
         </View>
 
@@ -1095,17 +1100,30 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
         </View>
 
         {/* key: بعد التوسعة الزر الأخضر يعرض ويجي تحت الإصبع، فالضغطة المزدوجة على «وسّع» ما لازم تعدّي المحل */}
-        <View key={run.hq} style={[styles.next, bigger && styles.nextRow]}>
-          <BigButton
-            testID="next-project"
-            label={makingConsole ? 'اصنع جهازك' : lastGame ? 'لعبتك الأخيرة' : 'لعبة جديدة'}
-            onPress={makingConsole ? onMakeConsole : next}
-            width={bigger ? inner - BUTTON_GAP - expandW : undefined}
-            look={makingConsole ? undefined : look}
-            icon={!makingConsole && run.wanted && <WantedIcon genre={run.wanted} />}
-            more={!makingConsole && run.wanted ? `الجمهور يبي ${GENRE_NAME[run.wanted]}` : undefined}
-            hold={opening ? OPENING_HOLD_MS : undefined}
-          />
+        <View key={run.hq} style={[styles.next, (bigger || consoleReady) && styles.nextRow]}>
+          {consoleReady ? (
+            <>
+              <BigButton
+                testID="make-console"
+                label="اصنع جهازك"
+                onPress={onMakeConsole}
+                width={inner - BUTTON_GAP - GAME_W - (bigger ? BUTTON_GAP + expandW : 0)}
+                icon={!bigger && <ConsoleArt parts={run.parts} size={32} />}
+              />
+              <GameButton icon={run.wanted && <WantedIcon genre={run.wanted} />} width={GAME_W} look={look} onPress={next} />
+            </>
+          ) : (
+            <BigButton
+              testID="next-project"
+              label={lastGame ? 'لعبتك الأخيرة' : 'لعبة جديدة'}
+              onPress={next}
+              width={bigger ? inner - BUTTON_GAP - expandW : undefined}
+              look={look}
+              icon={run.wanted && <WantedIcon genre={run.wanted} />}
+              more={run.wanted ? `الجمهور يبي ${GENRE_NAME[run.wanted]}` : undefined}
+              hold={opening ? OPENING_HOLD_MS : undefined}
+            />
+          )}
           {bigger && afterExpand && (
             <ExpandButton
               price={bigger.price}
