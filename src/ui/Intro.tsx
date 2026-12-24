@@ -29,16 +29,16 @@ const to = (value: Animated.Value, toValue: number, duration: number, delay: num
   Animated.timing(value, { toValue, duration, delay, easing, useNativeDriver: USE_NATIVE_DRIVER });
 
 /** لون الصفحة حول اللعبة (هوامش النوتش) يصير بلون الانترو، ويرجع معه. */
-function usePageColor(on: boolean) {
+export function usePageColor(on: boolean, background: string = LOGO.ink) {
   useEffect(() => {
     if (Platform.OS !== 'web' || !on) return;
     const doc = (globalThis as { document?: { body: { style: { background: string } }; documentElement: { style: { background: string } } } }).document;
     if (!doc) return;
     const styles = [doc.body.style, doc.documentElement.style];
     const before = styles.map((s) => s.background);
-    styles.forEach((s) => (s.background = LOGO.ink));
+    styles.forEach((s) => (s.background = background));
     return () => styles.forEach((s, i) => (s.background = before[i]!));
-  }, [on]);
+  }, [background, on]);
 }
 
 /**
