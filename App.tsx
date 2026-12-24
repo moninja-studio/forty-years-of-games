@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Intro } from './src/ui/Intro';
+import { IntroVideo } from './src/ui/IntroVideo';
 import { StudioGame } from './src/ui/StudioGame';
 import { COLORS, FONTS, FONT_FILES } from './src/ui/theme';
 
@@ -26,7 +26,7 @@ export default function App() {
   return (
     <>
       {intro !== 'on' && <StudioGame />}
-      {intro !== 'done' && <Intro onLeave={onLeave} onDone={onDone} />}
+      {intro !== 'done' && <IntroVideo onLeave={onLeave} onDone={onDone} />}
       <StatusBar style={intro === 'on' ? 'light' : 'dark'} />
     </>
   );

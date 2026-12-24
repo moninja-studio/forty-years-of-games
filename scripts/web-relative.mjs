@@ -1,4 +1,4 @@
-// يجهّز dist-web/ للنشر بعد `expo export`: ثلاث ملفات بس (index.html و game.js و favicon.ico).
+// يجهّز dist-web/ للنشر بعد `expo export`: أربع ملفات بس (index.html و game.js و favicon.ico وفيديو الانترو intro.mp4).
 //
 // - الحزمة تطلع باسم game.js جنب index.html: الاستضافة ترفض أي مسار يبدأ بـ«_» (مثل _expo/).
 // - كل الروابط نسبية، فالمجلد يشتغل من أي مسار (مثلاً مجلد فرعي في استضافة ثابتة).
@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const KEEP = ['index.html', 'game.js', 'favicon.ico'];
+const KEEP = ['index.html', 'game.js', 'favicon.ico', 'intro.mp4'];
 const MIME = { ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', mp3: 'audio/mpeg', wav: 'audio/wav' };
 
 const dir = process.argv[2] ?? 'dist-web';
