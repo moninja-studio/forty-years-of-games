@@ -179,7 +179,7 @@ export function OverScreen({ run, screenH, flyFrom, record, onNewRun }: Props) {
         loop.start();
         stop = () => loop.stop();
         if (!newBest) return;
-        feel.win('success');
+        feel.record();
         Animated.timing(paper, { toValue: 1, duration: 1600, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
       });
     });

@@ -40,10 +40,16 @@ export const SOUNDS = {
   'ready': { files: ['ready'], seconds: 2.95 },
   'dock': { files: ['dock'], seconds: 0.2 },
   'tally': { files: ['tally-1', 'tally-2', 'tally-3', 'tally-4'], seconds: 0.3 },
-  'win-survived': { files: ['win-survived'], seconds: 0.95 },
   'win-success': { files: ['win-success'], seconds: 1.9 },
-  'win-legend': { files: ['win-legend'], seconds: 3.2 },
   'shutter': { files: ['shutter'], seconds: 1.15 },
+  'bagOn': { files: ['bagOn'], seconds: 0.4 },
+  'bagBack': { files: ['bagBack-1', 'bagBack-2'], seconds: 0.22 },
+  'lost': { files: ['lost'], seconds: 0.48 },
+  'bagWon': { files: ['bagWon'], seconds: 0.55 },
+  'bagLost': { files: ['bagLost'], seconds: 0.78 },
+  'lastChance': { files: ['lastChance'], seconds: 2.6 },
+  'saved': { files: ['saved'], seconds: 1.3 },
+  'deskFree': { files: ['deskFree-1', 'deskFree-2'], seconds: 0.05 },
 } as const;
 export type SoundEvent = keyof typeof SOUNDS;
 

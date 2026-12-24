@@ -154,7 +154,7 @@ export function StudioGame() {
   useEffect(() => {
     // في الدكّان: أغنية الشغلة اللي خلصت، والجديدة تدخل مع لافتة عصرها
     const era = making ? eraOfYear(making.year) : eraAt(run.month - (run.settlement?.months ?? 0));
-    feel.scene({ screen: screen === 'start' ? 'choose' : screen, era: era.id, first: run.jobs === 0 });
+    feel.scene({ screen: screen === 'start' ? 'choose' : screen, era: era.id, first: run.jobs === 0, final: making ? making.final : run.chance === 'now' });
   }, [screen, run, making]);
 
   const [finished, setFinished] = useState<Making | null>(null);

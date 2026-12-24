@@ -133,7 +133,7 @@ add('shelve', 0.2, -24, (t) => {
   t.tone(0, { freq: 236, from: 300, glide: 0.02, amp: 1, attack: 0.001, decay: 0.028, partials: WOOD });
   t.noise(0, { amp: 0.5, decay: 0.006, low: 1800 });
   t.tone(0.085, { freq: 270, amp: 0.25, attack: 0.001, decay: 0.014, partials: WOOD });
-});
+}, { mp3: true, kbps: 48 });
 add('year', 0.3, -29, (t) => { paper(t, 0, 0.25, 1, 2000); }, { mp3: true });
 add('train', 0.34, -23, (t) => {
   clack(t, 0, 0.6);
@@ -191,7 +191,7 @@ add('era-2001', 3.2, -17, (t) => {
   paper(t, 0.17, 0.3, 0.5, 2300);
   pad(t, BEAT, 3.5 * BEAT, [47, 62, 66], 0.035);
   TUNE_2001.slice(0, 4).forEach((n, i) => pluck(t, BEAT * (1 + i), SCALE[n][1], 0.62 + i * 0.05, i === 3 ? 0.34 : 0.22));
-}, { mp3: true, kbps: 48 });
+}, { mp3: true, kbps: 40 });
 
 // ----- 3ب: مركز الأبحاث والمحرك -----
 /** خطوة على خشب. */
@@ -295,19 +295,11 @@ add('tally', 0.3, -21, (t, v) => {
   t.tone(0.004, { freq: HIGH[v], from: HIGH[v] * 0.84, glide: 0.028, amp: 0.8, attack: 0.002, decay: 0.062, partials: TINE });
 }, { variants: 4, mp3: true, kbps: 48 });
 const chord = (t, at, notes, amp, decay) => notes.forEach((n) => note(t, at, n, amp, decay));
-add('win-survived', 0.95, -22, (t) => { note(t, 0, 2, 0.6, 0.08); note(t, 0.16, 3, 0.6, 0.08); chord(t, 0.32, [2, 4], 0.45, 0.13); }, { mp3: true, kbps: 48 });
+// رقم جديد في عدد السنين
 add('win-success', 1.9, -17, (t) => {
   [2, 3, 4, 5].forEach((n, i) => note(t, i * 0.12, n, 0.6, 0.08));
   chord(t, 0.52, [2, 4, 7], 0.42, 0.24);
   claps(t, 0.55, 1.1, 75, 0.6);
-}, { mp3: true });
-add('win-legend', 3.2, -15, (t) => {
-  thud(t, 0, 0.9, 150, 0.05);
-  [2, 3, 4, 5, 4, 5, 6].forEach((n, i) => note(t, i * 0.12, n, 0.6, 0.08));
-  chord(t, 0.88, [2, 4, 7], 0.42, 0.14);
-  chord(t, 1.2, [3, 5, 6], 0.4, 0.12);
-  chord(t, 1.52, [2, 4, 5, 7], 0.42, 0.32);
-  claps(t, 0.9, 2.1, 170, 0.62);
 }, { mp3: true });
 // الشبّاك ينزل 620ms ويرتد على لحظات Easing.bounce
 add('shutter', 1.15, -18, (t) => {
@@ -318,6 +310,72 @@ add('shutter', 1.15, -18, (t) => {
     t.noise(at, { amp: amp * 0.6, decay: 0.03, band: 1900, q: 0.6 });
   });
 }, { mp3: true });
+
+// ----- «إلين ما أفلس»: الكيس، والخسارة، والفرصة الأخيرة -----
+/** قماش الكيس. */
+const cloth = (t, at, amp, band = 750) => t.noise(at, { amp, attack: 0.012, decay: 0.03, band, q: 0.6 });
+/** عملات تتخبط داخل الكيس. slope = نغمتها تطلع (+) أو تنزل (−) مع الوقت. */
+const coins = (t, at, seconds, count, amp, slope = 0) => {
+  for (let i = 0; i < count; i++) {
+    const k = i / Math.max(1, count - 1);
+    coin(t, at + seconds * k + t.rand() * 0.012, amp * (1 - 0.5 * k) * (0.7 + 0.3 * t.rand()), (1250 + t.rand() * 450) * 2 ** (slope * k));
+  }
+};
+// الكيس قعد على اللعبة: خبطة ثقيلة، والعملات تهدا بعدها
+add('bagOn', 0.4, -23, (t) => {
+  thud(t, 0, 0.8, 128, 0.042);
+  cloth(t, 0, 0.9, 520);
+  coins(t, 0.018, 0.17, 7, 0.24, -0.25);
+}, { mp3: true, kbps: 48 });
+// رجع مكانه: خشخشة بس، بدون خبطة
+add('bagBack', 0.22, -31, (t, v) => {
+  cloth(t, 0, 0.5, [900, 780][v]);
+  coins(t, 0.012, 0.09, 4, 0.2, 0.2);
+}, { variants: 2, mp3: true, kbps: 48 });
+// «خسّرتك»: هبّة، والختم يوصل على 190ms (نزلة اللوحة في Result.tsx). منخفض ومكتوم، بدون نغمة ولا نقرة حادة: يتكرر
+add('lost', 0.48, -22, (t) => {
+  t.noise(0, { amp: 0.16, attack: 0.18, decay: 0.012, band: 480, q: 0.7 });
+  t.tone(0.19, { freq: 118, from: 200, glide: 0.02, amp: 0.55, attack: 0.001, decay: 0.05, partials: [[1, 1, 1], [2, 0.8, 0.8], [3.3, 0.6, 0.6], [4.7, 0.4, 0.5]] });
+  t.noise(0.19, { amp: 1.2, attack: 0.001, decay: 0.024, band: 480, q: 0.6 });
+  thud(t, 0.275, 0.24, 98, 0.04);
+}, { mp3: true, kbps: 48 });
+// الكيس رجع: يحط بيدك وعملاته تطلع
+add('bagWon', 0.55, -22, (t) => {
+  thud(t, 0, 0.42, 165, 0.03);
+  cloth(t, 0, 0.45);
+  coins(t, 0.03, 0.3, 9, 0.34, 0.6);
+}, { mp3: true, kbps: 48 });
+// الكيس راح: ينفلت، وعملاته تنزل وتبعد، وخبطة بعيدة على 620ms (نزلته في Result.tsx)
+add('bagLost', 0.78, -25, (t) => {
+  cloth(t, 0, 0.7, 900);
+  t.tone(0.12, { freq: 105, from: 330, glide: 0.5, amp: 0.2, attack: 0.05, hold: 0.22, decay: 0.05, partials: [[1, 1, 1], [2, 0.5, 1], [3, 0.25, 1]] });
+  coins(t, 0.06, 0.42, 8, 0.32, -1);
+  thud(t, 0.62, 0.3, 105, 0.03);
+}, { mp3: true, kbps: 48 });
+// «آخر فرصة»: قاطع الكهرب ينزل مع اللافتة، والكهرب يموت، وسكوت، ودقتين قلب على نبض الأطراف (Night.tsx، من 650ms بعد دخول الدكّان)
+add('lastChance', 2.6, -20, (t) => {
+  thud(t, 0, 0.45, 150, 0.045);
+  clack(t, 0, 1, 1300);
+  t.tone(0, { freq: 392, amp: 0.4, attack: 0.001, decay: 0.045, partials: [[1, 1, 1], [1.53, 0.8, 0.8], [2.27, 0.6, 0.6]] });
+  clack(t, 0.055, 0.5, 2100);
+  t.tone(0.05, { freq: 55, from: 235, glide: 0.75, amp: 0.26, attack: 0.02, hold: 0.12, decay: 0.12, partials: [[1, 0.8, 1], [2, 0.7, 1], [3, 0.6, 0.9], [5, 0.3, 0.8]] });
+  for (const [at, amp] of [[0.73, 1], [2.03, 0.85]]) {
+    const beat = (when, a, freq) => t.tone(when, { freq, from: freq * 1.5, glide: 0.05, amp: a, attack: 0.008, decay: 0.05, partials: [[1, 0.8, 1], [2, 0.8, 0.9], [3, 0.6, 0.9], [4, 0.5, 0.8], [5, 0.35, 0.7]] });
+    beat(at, amp * 0.6, 98);
+    beat(at + 0.26, amp * 0.48, 112);
+  }
+}, { mp3: true, kbps: 32, rate: 24000 });
+// نجوت: القاطع يرتفع، والكهرب يصحى، وثلاث لمبات تنوّر على نغمة طالعة تقفل على البيت. بدون تصفيق: ارتياح مو حفلة
+add('saved', 1.3, -17, (t) => {
+  thud(t, 0, 0.5, 175, 0.035);
+  clack(t, 0, 0.5, 1700);
+  t.tone(0.02, { freq: 220, from: 70, glide: 0.4, amp: 0.13, attack: 0.05, hold: 0.32, decay: 0.05, partials: [[1, 0.8, 1], [2, 0.7, 1], [3, 0.5, 1]] });
+  [0, 3, 5].forEach((n, i) => { clack(t, 0.12 + i * 0.12, 0.14, 3600); note(t, 0.12 + i * 0.12, n, 0.5, 0.08); });
+  chord(t, 0.52, [2, 4, 7], 0.42, 0.2);
+  t.tone(0.52, { freq: SCALE[2][1] / 2, amp: 0.2, attack: 0.004, decay: 0.18, partials: [[1, 1, 1], [3, 0.2, 0.6]] });
+}, { mp3: true, kbps: 48 });
+// فضى مكتب وأنت تنتظر: أخف صوت في اللعبة، وأوطى من تكة الوقت عشان ما تلتبس معها
+add('deskFree', 0.05, -35, (t, v) => t.tone(0, { freq: [415, 370][v], amp: 0.6, attack: 0.002, decay: 0.0085, partials: WOOD }), { variants: 2 });
 
 export const EFFECTS = list.map((e) => ({
   ...e,

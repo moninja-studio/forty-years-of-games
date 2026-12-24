@@ -14,6 +14,8 @@ const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'sound
 
 /** أسماء الأحداث بالعربي. الجديد أول، والباقي بترتيب ملفه. */
 const NAMES = {
+  bagOn: 'الكيس قعد على اللعبة (كبيرة)', bagBack: 'الكيس رجع مكانه', bagWon: 'ضربت: الكيس رجع لك', bagLost: 'فشلت: الكيس راح', lost: 'لوحة «خسّرتك»',
+  lastChance: '«آخر فرصة»: الأنوار تنطفي ودقتين قلب', saved: '«نجوت!»: الأنوار ترجع', deskFree: 'خلص الانتظار: فضى مكتب',
   part: 'قطعة تركب على جهازك (الأولى، الثانية، الثالثة)', ready: '«جهازك جاهز!»', dock: 'الجهاز يرجع للرف', centre: 'شراء مركز الأبحاث', send: 'موظف راح للمركز', home: 'رجع من المركز',
   lamp: 'اللمبات توصل المحرك', engine: 'ترس المحرك (تحت نوتة اللحن)', level: 'المحرك كبر',
   intro: 'انترو الاستوديو: «MoNinja? Studio.»',
@@ -21,8 +23,9 @@ const NAMES = {
   pick: 'مسك', match: 'إفلات صحيح', off: 'إفلات مقبول', reject: 'رفض', land: 'المهمة ركبت', tick: 'آخر الوقت', timeup: 'خلص الوقت', done: 'خلصت كلها',
   pour: 'تختار لعبة', flip: 'ورقة ناقد', sales: 'عداد المبيعات', pay: 'راتب', hit: 'ضربة!', plain: 'مو ضربة', broke: 'الرصيد تحت الصفر',
   shelve: 'الغلاف على الرف', year: 'السنة تمشي', train: 'راح للدورة', graduate: 'رجع بنجمة', hire: 'توظيف', risk: 'خطر الإفلاس', walls: 'التوسعة', sign: '«المحل لك!»',
-  era: 'لافتة عصر الموسيقى (1991)', 'win-survived': 'صمد', 'win-success': 'نجح', 'win-legend': 'أسطوري', shutter: 'إفلاس: الشبّاك',
+  era: 'لافتة عصر الموسيقى (1991)', 'win-success': '«رقم جديد!»', shutter: 'إفلاس: الشبّاك',
 };
+const STAGE_OVER = ['bagOn', 'bagBack', 'lost', 'bagWon', 'bagLost', 'lastChance', 'saved', 'deskFree'];
 const STAGE_3B = ['ready', 'part', 'dock', 'centre', 'send', 'home', 'lamp', 'engine', 'level'];
 const STAGE_3A = ['tv', 'floor', 'era-2001', 'tally'];
 const files = {};
@@ -34,6 +37,8 @@ for (const e of Object.keys(events)) if (!NAMES[e]) throw new Error(`سمّ ال
 const button = (label, act) => `<button data-act='${JSON.stringify(act)}'>${label}</button>`;
 const row = (e) => `<li><span>${NAMES[e]}</span><div>${events[e].map((f, i) => button(events[e].length > 1 ? i + 1 : 'شغّل', { play: [[f, 0]] })).join('')}</div></li>`;
 const loop = (label, name, bars) => `<li><span>${label}</span><div>${button('شغّل', { loop: name, seconds: loopSeconds(bars) })}</div></li>`;
+/** قروش الرواتب على لحظات coinArrival في ReviewScreen.tsx. */
+const salaries = (n, from) => Array.from({ length: n }, (_, i) => [`pay-${(i % 2) + 1}`, +(from + 0.8 * (0.3 + (i / (n - 1)) * 0.67)).toFixed(3)]);
 /** اليد تعزف اللحن: إفلات كل 1.1 ثانية تقريباً، بدون ما يمشي على الضربة. */
 const hand = (tune, from = 1) => tune.map((n, i) => [`match-${n + 1}`, from + i * 1.13]);
 const scene = (label, act) => `<li><span>${label}</span><div>${button('شغّل', act)}</div></li>`;
@@ -48,6 +53,15 @@ button{min-width:48px;min-height:48px;padding:0 14px;border:2px solid #12352B;bo
 #stop{position:sticky;top:8px;width:100%;background:#12352B}
 </style>
 <h1>أصوات «أربعين سنة ألعاب»</h1><p>ارفع صوت الجوال. الأحسن تسمع مرة من السماعة ومرة من سماعات الأذن.</p><button id="stop">وقّف الكل</button>
+<h2>جديد «إلين ما أفلس»</h2><ul>${STAGE_OVER.map(row).join('')}
+${scene('كبيرة فشلت: الكيس يروح، والرواتب، ثم «خسّرتك»', { play: [['bagLost', 0], ...salaries(5, 0.2), ['lost', 1]] })}
+${scene('كبيرة ضربت: الختم، والكيس يرجع، والرواتب', { play: [['hit', 0], ['bagWon', 0.23], ...salaries(5, 0.43)] })}
+${scene('خسارة تفلّس: «خسّرتك» ثم نغمة الإفلاس', { play: [['lost', 0], ['broke', 0.45]] })}
+${scene('ليل الفرصة الأخيرة: الغلاف يوصل الرف، واللافتة تنزل', { play: [['shelve', 0], ['lastChance', 0.03]] })}
+${scene('ضربة في الفرصة الأخيرة، ثم «نجوت!»', { play: [['hit', 0], ['pay-1', 0.7], ['pay-2', 0.95], ['pay-1', 1.2], ['saved', 1.23]] })}
+${scene('عشر خسارات ورا بعض: يزعج؟', { play: Array.from({ length: 10 }, (_, i) => ['lost', i * 1.5]) })}
+${scene('عشرين انتظار ورا بعض فوق موسيقى الصناعة: يزعج؟', { loop: 'music-backing-2001', seconds: loopSeconds(BACKING_BARS), play: Array.from({ length: 20 }, (_, i) => [`deskFree-${(i % 2) + 1}`, 1 + i * 0.9]) })}
+</ul>
 <h2>جديد المرحلة 3ب</h2><ul>${STAGE_3B.map(row).join('')}
 ${scene('القطع الأربع ورا بعض، والجهاز يكتمل ويرجع', { play: [['part-1', 0], ['part-2', 1.2], ['part-3', 2.4], ['ready', 3.6], ['dock', 6.98]] })}
 ${scene('الموظف رجع بأربع لمبات، والمحرك كبر', { play: [['home', 0], ['lamp-1', 0.5], ['lamp-2', 0.63], ['lamp-3', 0.76], ['lamp-4', 0.89], ['level', 1.26]] })}
@@ -64,7 +78,7 @@ ${scene('صناعة 1993: يدك فوق الطبلة', { loop: 'music-backing', 
 ${scene('صناعة 2001: يدك فوق الطبلة', { loop: 'music-backing-2001', seconds: loopSeconds(BACKING_BARS), play: hand(TUNE_2001) })}
 </ul>
 <h2>الموسيقى</h2><ul>${loop('1993 كاملة', 'music-full', BARS)}${loop('1993 وقت الصناعة', 'music-backing', BACKING_BARS)}${loop('2001 كاملة', 'music-full-2001', BARS)}${loop('2001 وقت الصناعة', 'music-backing-2001', BACKING_BARS)}</ul>
-<h2>كل المؤثرات</h2><ul>${Object.keys(events).filter((e) => ![...STAGE_3A, ...STAGE_3B].includes(e)).map(row).join('')}</ul>
+<h2>كل المؤثرات</h2><ul>${Object.keys(events).filter((e) => ![...STAGE_3A, ...STAGE_3B, ...STAGE_OVER].includes(e)).map(row).join('')}</ul>
 <script>
 const FILES=${JSON.stringify(files)},LEVEL=0.8;let ctx,live=[];const cache={};
 const get=async n=>cache[n]??=await ctx.decodeAudioData(Uint8Array.from(atob(FILES[n].split(',')[1]),c=>c.charCodeAt(0)).buffer);

@@ -143,8 +143,8 @@ describe('الموسيقى', () => {
     r.mixer.play('shutter');
     expect(r.take()).toEqual(['shutter']);
     r.mixer.scene(scene('over', 'music'));
-    r.mixer.play('win-legend');
-    expect(r.take()).toEqual(['win-legend', `music music-full ${SOUNDS['win-legend'].seconds}`]);
+    r.mixer.play('win-success');
+    expect(r.take()).toEqual(['win-success', `music music-full ${SOUNDS['win-success'].seconds}`]);
     r.wait(1000);
     r.wait(4000); // اللحن خلص
     r.mixer.scene(scene('choose', 'pixel', true));
@@ -231,11 +231,11 @@ describe('الكتم والخلفية', () => {
     const r = rig();
     r.mixer.scene(scene('over', 'music'));
     r.mixer.play('match', 1);
-    r.mixer.play('win-legend');
+    r.mixer.play('win-success');
     r.mixer.play('pick');
     r.take();
     r.mixer.scene(scene('choose', 'pixel', true));
-    expect(r.take()).toEqual(['stop win-legend', 'music null 0']);
+    expect(r.take()).toEqual(['stop win-success', 'music null 0']);
   });
 
   it('يبدأ مكتوم إذا كان محفوظ', () => {

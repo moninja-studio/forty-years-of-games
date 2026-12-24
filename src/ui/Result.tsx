@@ -104,18 +104,23 @@ export function ResultPlate({ saved, verdict, review, project, width, height }: 
   );
 }
 
-/** كيس اللعبة الكبيرة جنب الغلاف: ينتظر النقاد، وبعدها يرجع لك بعلامة صح، أو يطيح ويروح ومكانه فاضي. */
-export function BagFate({ price, size, fate }: { price: number; size: number; fate: 'waits' | 'back' | 'gone' }) {
+/**
+ * كيس اللعبة الكبيرة جنب الغلاف: ينتظر النقاد، وبعدها يرجع لك بعلامة صح، أو يطيح ويروح ومكانه فاضي.
+ * quiet = اللاعب اختصر العد، فالنتيجة نزلت معه بنفس اللحظة: صوتها يكفي.
+ */
+export function BagFate({ price, size, fate, quiet }: { price: number; size: number; fate: 'waits' | 'back' | 'gone'; quiet: boolean }) {
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (fate === 'waits') return;
     if (fate === 'back') {
-      feel.bagWon();
+      if (!quiet) feel.bagWon();
       Animated.spring(t, { toValue: 1, speed: 12, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER }).start();
     } else {
-      feel.bagLost();
+      if (!quiet) feel.bagLost();
       Animated.timing(t, { toValue: 1, duration: 620, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }).start();
     }
+    // quiet وقت ما تغيّر مصيره بس
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fate, t]);
   const gone = fate === 'gone';
   const to = (outputRange: number[]) => t.interpolate({ inputRange: [0, 0.25, 1], outputRange });

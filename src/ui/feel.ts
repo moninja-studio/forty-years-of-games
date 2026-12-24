@@ -10,9 +10,6 @@ import { sound } from './sound';
 import { ERA_SOUND, type Scene } from './sound/mix';
 import { SCALE_STEPS, SOUNDS } from './sound/table';
 
-/** عناوين نهاية 2008 القديمة. الباقي منها أصواتها: «رقم جديد!» ياخذ وحدة. */
-type Grade = 'legend' | 'success' | 'survived';
-
 /** نوتات العد في النهاية: السلم، وفوقه نوتات tally. */
 const NOTES = SCALE_STEPS + SOUNDS.tally.files.length;
 
@@ -126,15 +123,15 @@ export const feel = {
   },
 
   // ----- عادية ولا كبيرة -----
-  /** الكيس نزل على رف لعبة: صارت كبيرة. صوته مؤقت (AUDIO.md بدون ملف له). */
+  /** الكيس نزل على رف لعبة: صارت كبيرة. */
   bagOn() {
     medium();
-    sound.play('shelve');
+    sound.play('bagOn');
   },
   /** الكيس رجع مكانه جنب العنوان. */
   bagBack() {
     soft();
-    sound.play('pick');
+    sound.play('bagBack');
   },
 
   // ----- الصناعة -----
@@ -156,9 +153,10 @@ export const feel = {
   firstIncome() {
     sound.play('pay');
   },
-  /** كنت تنتظر، وفضى واحد: نبضة في اليد. بدون صوت لين مسؤول الصوت: مهمته نفسها لها صوتها لما توصل. */
+  /** كنت تنتظر، وفضى واحد. مهمته نفسها لها صوتها لما توصل (land). */
   deskFree() {
     soft();
+    sound.play('deskFree');
   },
   /** نبضة من حلقة الوقت في آخره. */
   tick() {
@@ -204,29 +202,30 @@ export const feel = {
   pay() {
     sound.play('pay');
   },
-  /** لوحة «خسّرتك» انضربت على الشاشة. صوتها مؤقت: أقرب الموجود. */
+  /** لوحة «خسّرتك» بدت تنضرب: الختم في الملف على 190ms، لحظة وصولها. */
   lost() {
     warning();
-    sound.play('land');
+    sound.play('lost');
   },
-  /** كيس الكبيرة رجع مع الختم. مؤقت. */
+  /** كيس الكبيرة رجع مع الختم. */
   bagWon() {
-    sound.play('pay');
+    sound.play('bagWon');
   },
-  /** كيس الكبيرة طاح وراح. مؤقت. */
+  /** كيس الكبيرة طاح وراح. */
   bagLost() {
     medium();
-    sound.play('timeup');
+    sound.play('bagLost');
   },
-  /** البنك عطاه لعبة أخيرة: الأنوار تنطفي واللافتة تنزل. مؤقت. */
+  /** البنك عطاه لعبة أخيرة: الأنوار تنطفي واللافتة تنزل. دقتين القلب في الملف على نبض الأطراف (Night.tsx). */
   lastChance() {
     warning();
-    sound.play('risk');
+    sound.play('lastChance');
   },
-  /** ضرب في فرصته الأخيرة: النور يرجع. مؤقت. */
+  /** ضرب في فرصته الأخيرة: النور يرجع، والموسيقى بعده. */
   saved() {
     success();
-    sound.play('sign');
+    sound.stop('hit'); // اللي اختصر الرواتب: الختم لسه يرن
+    sound.play('saved');
   },
   /** خلص الحساب بدون ضربة. */
   plain() {
@@ -293,11 +292,10 @@ export const feel = {
     if (nth <= SCALE_STEPS) sound.play('match', nth);
     else sound.play('tally', nth - SCALE_STEPS); // الجولة أطول من السلم: نوتات أعلى منه
   },
-  /** العنوان نزل. */
-  win(grade: Grade) {
-    if (grade === 'survived') medium();
-    else success();
-    sound.play(`win-${grade}`);
+  /** «رقم جديد!»: صمد أكثر من أي مرة. */
+  record() {
+    success();
+    sound.play('win-success');
   },
   /** شبّاك الدكّان بدأ ينزل. */
   shutter() {

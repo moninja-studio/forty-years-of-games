@@ -16,9 +16,9 @@ export const PRIORITY: Record<SoundEvent, 1 | 2 | 3> = {
   intro: 1,
   match: 1, off: 1, reject: 1, timeup: 1, done: 1, hit: 1, broke: 1, train: 1, hire: 1, walls: 1, sign: 1, floor: 1, era: 1, 'era-2001': 1, tally: 1,
   centre: 1, send: 1, home: 1, engine: 1, level: 1, part: 1, ready: 1,
-  'win-legend': 1, 'win-success': 1, 'win-survived': 1, shutter: 1,
-  tick: 2, pour: 2, flip: 2, tv: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2, lamp: 2, dock: 2,
-  pick: 3, land: 3, year: 3,
+  'win-success': 1, shutter: 1, bagOn: 1, lost: 1, bagLost: 1, lastChance: 1, saved: 1,
+  tick: 2, pour: 2, flip: 2, tv: 2, sales: 2, pay: 2, plain: 2, shelve: 2, graduate: 2, risk: 2, lamp: 2, dock: 2, bagBack: 2, bagWon: 2,
+  pick: 3, land: 3, year: 3, deskFree: 3,
 };
 
 /** كل عصر: أغنيته (null = مؤثرات بس)، وصوت لافتته لما تنزل. عصر جديد بدون سطر هنا = خطأ في tsc. */
@@ -40,7 +40,7 @@ export const MUSIC_LEVEL = { shop: 0.8, choose: 0.8, make: 0.8, review: 0.4, urg
 /** الموسيقى تنخفض تحت هذي الأصوات. */
 const DUCKS: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['hit', 'sign', 'floor', 'ready']);
 /** أصوات شاشة النهاية الطويلة: «جولة جديدة» تقطعها، وما يصفّق السوق فوق 1985. */
-const FINALE: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['win-legend', 'win-success', 'win-survived', 'shutter']);
+const FINALE: ReadonlySet<SoundEvent> = new Set<SoundEvent>(['win-success', 'shutter']);
 
 export interface Scene {
   screen: 'choose' | 'make' | 'review' | 'shop' | 'over';
@@ -48,6 +48,8 @@ export interface Scene {
   era: Era['id'];
   /** أول لعبة في الجولة: اللحن يبدأ من أوله. */
   first: boolean;
+  /** الفرصة الأخيرة، من الدكّان لين النقاد. */
+  final?: boolean;
 }
 
 /** وش صار داخل المشهد نفسه. */
@@ -58,6 +60,8 @@ export interface Twist {
   silent?: boolean;
   /** بعد لحن الفوز. */
   outro?: boolean;
+  /** نجا في فرصته الأخيرة: الموسيقى ترجع مع النور. */
+  saved?: boolean;
   /** آخر جزء من الوقت. */
   urgent?: boolean;
 }
@@ -70,6 +74,8 @@ export function musicFor(scene: Scene, twist: Twist): { track: Track | null; lev
   const now = twist.entered ?? song;
   if (!now) return { track: null, level: 0 };
   const { full, backing } = TRACKS[now];
+  // ليل الفرصة الأخيرة: سكوت، وعلى الطاولة طبلة وباس بعيدة من أول الوقت مو من آخره
+  if (scene.final && !twist.saved) return scene.screen === 'make' ? { track: backing, level: MUSIC_LEVEL.urgent } : { track: null, level: 0 };
   if (scene.screen === 'make') return { track: backing, level: twist.urgent ? MUSIC_LEVEL.urgent : MUSIC_LEVEL.make };
   if (scene.screen === 'review') return { track: backing, level: MUSIC_LEVEL.review };
   return { track: full, level: MUSIC_LEVEL[scene.screen] };
@@ -213,7 +219,8 @@ export function createMixer(out: Out, now: () => number, store: ReturnType<typeo
       if (entering && hidden) missed = event;
       if (entering) change({ entered: entering }, ERA_MUSIC_AT);
       else if (event === 'broke' || event === 'shutter') change({ silent: true });
-      else if (event === 'win-legend' || event === 'win-success' || event === 'win-survived') change({ outro: true }, SOUNDS[event].seconds);
+      else if (event === 'win-success') change({ outro: true }, SOUNDS[event].seconds);
+      else if (event === 'saved') change({ saved: true }, SOUNDS[event].seconds);
     },
 
     /** يقطع صوت طويل (عداد المبيعات لما اللاعب يختصره). */

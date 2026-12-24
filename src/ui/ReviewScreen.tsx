@@ -286,6 +286,8 @@ function beats(t: Animated.Value, n: number, from: number, to: number) {
   return t.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
 }
 
+/** نغمة الإفلاس تنتظر ختم «خسّرتك» يوصل ويهدا، فما تنعزف فوقه. */
+const AFTER_LOSS_MS = 450;
 const SALES_COINS = 7;
 const LEDGER_GAP = 8;
 
@@ -347,12 +349,12 @@ export function ReviewScreen({ project, current, year, month, hq, seats, screenH
     (then?: () => void) => {
       if (stamped.current) return;
       stamped.current = true;
-      feel.hit();
+      if (then || !final) feel.hit(); // اختصر العد في فرصته الأخيرة: «نجوت!» بنفس اللحظة، وصوتها يكفي
       const shift = (to: number) => Animated.timing(quake, { toValue: to, duration: 45, useNativeDriver: USE_NATIVE_DRIVER });
       Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
       Animated.sequence([shift(7), shift(-6), shift(4), shift(-2), shift(0)]).start(then);
     },
-    [burst, quake],
+    [burst, final, quake],
   );
 
   // المبيعات تدخل الصندوق عملة عملة. وإذا ضربة: ختم ينضرب على الغلاف، وبعدها المصاريف
@@ -428,10 +430,12 @@ export function ReviewScreen({ project, current, year, month, hq, seats, screenH
       Animated.sequence([Animated.delay(170), ...[9, -8, 6, -4, 0].map(shift)]).start();
     }
     if (bankrupt) {
-      feel.broke();
       Animated.timing(broke, { toValue: 1, duration: 420, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-    } else if (final) feel.saved();
-    else if (!review.hit) feel.plain();
+      const t = setTimeout(feel.broke, net < 0 ? AFTER_LOSS_MS : 0);
+      return () => clearTimeout(t);
+    }
+    if (final) feel.saved();
+    else if (!review.hit && net >= 0) feel.plain(); // الخسارة لها ختمها
   }, [over, bankrupt, button, broke, review.hit, net, quake, final]);
 
   /** لمسة وقت العد = وصّلني للآخر. اللي ما وده ينتظر ما ينتظر. */
@@ -490,7 +494,7 @@ export function ReviewScreen({ project, current, year, month, hq, seats, screenH
             {genre && current.size === 'big' && (
               // الكيس واقف جنب الغلاف: يا يرجع مع الختم، يا يروح
               <View style={{ position: 'absolute', left: -bagSize - 14, bottom: 4 }}>
-                <BagFate price={costAt(year, 'big')} size={bagSize} fate={!paid ? 'waits' : review.hit ? 'back' : 'gone'} />
+                <BagFate price={costAt(year, 'big')} size={bagSize} fate={!paid ? 'waits' : review.hit ? 'back' : 'gone'} quiet={over} />
               </View>
             )}
             <View ref={coverRef} style={{ width: coverSize, height: coverHeight(coverSize) }}>
