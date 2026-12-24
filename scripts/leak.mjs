@@ -1,5 +1,5 @@
 /**
- * فحص تسريب الذاكرة على نسخة الويب: يلعب جولات كاملة ورا بعض بدون إعادة تحميل، ويقيس بعد كل مشروع.
+ * فحص تسريب الذاكرة على نسخة الويب: يلعب جولات كاملة ورا بعض بدون إعادة تحميل، ويقيس بعد كل لعبة. ويرسل موظف للمركز كل ما يقدر.
  *   npm run web:build && npm run web:serve
  *   node scripts/leak.mjs http://localhost:8080/ [عدد الجولات = 3]
  * يحتاج Playwright مركّب على الجهاز (مو من حزم المشروع). يطلع بخطأ (1) إذا فيه تسريب.
@@ -37,6 +37,9 @@ const wait = async (...ids) => {
   for (const t = Date.now(); Date.now() - t < 60000; await sleep(50)) for (const id of ids) if (await has(id)) return id;
   throw new Error(`ما طلع: ${ids}`);
 };
+const gone = async (id) => {
+  for (const t = Date.now(); await has(id); await sleep(50)) if (Date.now() - t > 60000) throw new Error(`ما راح: ${id}`);
+};
 const spot = (selector) =>
   ev((s) => {
     const r = document.querySelector(s)?.getBoundingClientRect();
@@ -61,8 +64,8 @@ const tap = async (selector) => {
   await touch('touchEnd');
 };
 const id = (name) => `[data-testid="${name}"]`;
-/** يوصل لحالة الجولة من داخل React: رصيد يكفي، وإذا soon فالمشروع يقرب يخلص (عشان الفحص ما يطول). */
-const boost = (soon) =>
+/** يوصل لحالة الجولة من داخل React: رصيد يكفي، وsoon يقدّم الوقت لقرب نهاية الشغلة (عشان الفحص ما يطول). */
+const boost = (soon = false) =>
   ev((near) => {
     const el = document.querySelector('[data-testid="choose"],[data-testid="shop"],[data-testid="review"],[data-testid^="desk-"]');
     let f = el[Object.keys(el).find((k) => k.startsWith('__reactFiber$'))];
@@ -71,11 +74,25 @@ const boost = (soon) =>
         const r = h.memoizedState;
         if (!r || typeof r !== 'object' || !('rngState' in r && 'covers' in r)) continue;
         r.cash = 3000;
-        if (near) r.current.project.tick = r.current.project.totalTicks - 30;
+        if (r.phase === 'making' && r.month >= 276) r.chance = 'now'; // الجولة ما تنتهي إلا بالإفلاس: من 2008 أول لعبة ما تضرب تقفلها
+        const p = r.current?.project;
+        if (near) p.tick = p.totalTicks - 30;
         return;
       }
     throw new Error('ما لقينا حالة الجولة');
   }, soon);
+
+/** سحبات على الموظفين والمحرك، ثم يقدّم الوقت. */
+async function work() {
+  await sleep(1000);
+  for (let k = 0; k < 4; k++) {
+    await drag(await spot(id(`task-${k}`)), await spot(id(`desk-${k % 3}`))); // آخر وحدة على موظف مشغول: ترجع مكانها
+    await sleep(150);
+  }
+  if (await has('engine')) await drag(await spot(id('task-5')), await spot(id('engine')));
+  await sleep(300);
+  await boost(true);
+}
 
 async function measure(at) {
   for (let i = 0; i < 4; i++) {
@@ -96,6 +113,13 @@ async function measure(at) {
 }
 
 await page.goto(url);
+// الانترو فيديو: يهبط وينام، ولمسة تشغّله، والثانية تتخطاه. الاختيار تحته، فما نلمس شي لين يختفي
+await wait('intro');
+await sleep(2000);
+await tap(id('intro'));
+await sleep(500);
+await tap(id('intro'));
+await gone('intro');
 await wait('choose');
 await sleep(800);
 const all = [await measure('البداية')];
@@ -105,12 +129,7 @@ for (let r = 1; r <= rounds; r++) {
     await sleep(700);
     await tap('[data-testid^="cover-"]:not([aria-disabled="true"])');
     await wait('task-0');
-    await sleep(1000);
-    for (let k = 0; k < 4; k++) {
-      await drag(await spot(id(`task-${k}`)), await spot(id(`desk-${k % 3}`))); // آخر وحدة على موظف مشغول: ترجع مكانها
-      await sleep(150);
-    }
-    await boost(true);
+    await work();
     await wait('review');
     await sleep(300);
     for (const c of [0, 1, 2]) {
@@ -120,20 +139,32 @@ for (let r = 1; r <= rounds; r++) {
     await wait('next');
     await sleep(700);
     await tap(id('next'));
-    if ((await wait('shop', 'finished', 'bankrupt')) !== 'shop') break;
+    if ((await wait('shop', 'bankrupt')) !== 'shop') break;
     await sleep(2000);
-    await boost(false);
+    await boost();
     if (await has('expand')) {
       await tap(id('expand'));
       await sleep(1800);
     }
     if (await has('candidate-0')) await drag(await spot(id('candidate-0')), await spot('[data-testid^="empty-desk-"]'));
-    else await drag(await spot(id('shop-desk-1')), await spot(id('training')));
-    await sleep(800);
+    else if (i % 3 !== 0) await drag(await spot(id('shop-desk-1')), await spot(id('training')));
+    await sleep(400);
+    if (await has('bag')) {
+      await drag(await spot(id('bag')), await spot(id('training')));
+      await sleep(3200);
+    }
+    if (await has('lamps')) {
+      const half = await ev(() => {
+        const r = document.querySelector('[data-testid="training"]').getBoundingClientRect();
+        return { x: r.left + r.width / 4, y: r.top + r.height / 2 };
+      });
+      await drag(await spot('[data-testid^="shop-desk-"]'), half); // الدورة يمين، والمركز يسار
+      await sleep(400);
+    }
     await tap(id('next-project'));
     await wait('choose');
     await sleep(800);
-    all.push(await measure(`جولة ${r}، بعد مشروع ${i}`));
+    all.push(await measure(`جولة ${r}، بعد لعبة ${i}`));
   }
   await sleep(3000);
   await tap(id('new-run'));

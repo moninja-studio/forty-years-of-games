@@ -31,3 +31,44 @@ export function runStore(storage: () => Storage | null | undefined) {
     },
   };
 }
+
+export const BEST_KEY = 'studio-best';
+/** الرقم اللي كان قبل آخر جولة: اللي أعاد التحميل على شاشة الإفلاس يقارن به، مو برقم نفس الجولة. */
+const BEFORE_KEY = 'studio-best-before';
+
+/** أحسن رقم: كم سنة صمد في أطول جولة. لحاله، فما يضيع إذا تغيّرت نسخة الجولة. وبدون تخزين يبقى لين تنقفل الصفحة. */
+export function bestStore(storage: () => Storage | null | undefined) {
+  const kept: Record<string, number> = {};
+  const read = (key: string): number | null => {
+    let text: string | null | undefined;
+    try {
+      text = storage()?.getItem(key);
+    } catch {
+      // بدون تخزين: اللي في الذاكرة
+    }
+    if (text === null || text === undefined) return kept[key] ?? null;
+    const years = Number(text);
+    return text !== '' && Number.isInteger(years) && years >= 0 ? years : null;
+  };
+  const write = (key: string, years: number) => {
+    kept[key] = years;
+    try {
+      storage()?.setItem(key, String(years));
+    } catch {
+      // بدون تخزين: يبقى في الذاكرة
+    }
+  };
+  const load = (): number => read(BEST_KEY) ?? 0;
+  return {
+    load,
+    /** أحسن رقم قبل آخر جولة خلصت. */
+    before: (): number => read(BEFORE_KEY) ?? load(),
+    /** جولة خلصت أو انتركت: يحفظ سنينها إذا هي الأحسن، ويرجّع الرقم اللي قبلها. */
+    beat(years: number): number {
+      const before = load();
+      write(BEFORE_KEY, before);
+      if (years > before) write(BEST_KEY, years);
+      return before;
+    },
+  };
+}

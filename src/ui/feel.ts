@@ -6,10 +6,12 @@
  */
 import * as Haptics from 'expo-haptics';
 import type { Era } from '../data/balance';
-import type { Grade } from '../engine/run';
 import { sound } from './sound';
 import { ERA_SOUND, type Scene } from './sound/mix';
-import { SCALE_STEPS } from './sound/table';
+import { SCALE_STEPS, SOUNDS } from './sound/table';
+
+/** نوتات العد في النهاية: السلم، وفوقه نوتات tally. */
+const NOTES = SCALE_STEPS + SOUNDS.tally.files.length;
 
 /**
  * المتصفح يمنع الاهتزاز قبل أول لمسة، ويكتبها خطأ في الكونسول (شاشة النهاية تنفتح من المحفوظ بدون لمسة).
@@ -34,6 +36,16 @@ const warning = () => safe(() => Haptics.notificationAsync(Haptics.NotificationF
 const success = () => safe(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
 
 export const feel = {
+  /** أول لمسة في الانترو: عيون النينجا تنفتح، وينقال اسم الاستوديو. */
+  intro() {
+    medium();
+    sound.play('intro');
+  },
+  /** اللاعب تخطى الانترو: الكلام يذوب. */
+  introCut() {
+    sound.stop('intro');
+  },
+
   // ----- اليد -----
   /** مسكت مهمة أو موظف أو مرشّح. */
   pick() {
@@ -60,6 +72,68 @@ export const feel = {
     sound.play('reject');
   },
 
+  // ----- الأبحاث (3ب) -----
+  /** المحرك خلّص مهمة: متقنة، فلها نوتتها من اللحن، وترسه يدور تحتها. */
+  engine() {
+    medium();
+    sound.play('match');
+    sound.play('engine');
+  },
+  /** لمبة من اللي جابها الراجع من المركز وصلت المحرك. nth = ترتيبها من 1: كل وحدة أعلى. */
+  lampOn(nth: number) {
+    soft();
+    sound.play('lamp', nth);
+  },
+  /** المحرك كبر. */
+  engineUp() {
+    success();
+    sound.play('level');
+  },
+  /** المركز صار لك. */
+  centre() {
+    success();
+    sound.play('centre');
+  },
+  /** موظف دخل المركز. */
+  send() {
+    medium();
+    sound.play('send');
+  },
+  /** رجع من المركز لمكتبه، لحاله أو بيدك. */
+  comeHome() {
+    soft();
+    sound.play('home');
+  },
+
+  // ----- جهازك (3ب، خطوة 2) -----
+  /** القطعة ركبت مكانها على الجهاز. nth = 1 إلى 3: كل وحدة أعلى من اللي قبلها. */
+  part(nth: number) {
+    success();
+    sound.play('part', nth);
+  },
+  /** القطعة الرابعة ركبت: الجهاز اكتمل. */
+  consoleDone() {
+    success();
+    sound.play('ready');
+  },
+  /** رجع لمكانه على الرف بعد احتفاله. */
+  dock() {
+    soft();
+    sound.play('dock');
+  },
+
+  // ----- عادية ولا كبيرة -----
+  /** الكيس نزل على رف لعبة: صارت كبيرة. */
+  bagOn() {
+    medium();
+    sound.play('bagOn');
+  },
+  /** الكيس رجع مكانه جنب العنوان. */
+  bagBack() {
+    soft();
+    sound.play('bagBack');
+  },
+
   // ----- الصناعة -----
   /** لمست غلاف، ومهامه تنكب على الطاولة. */
   choose() {
@@ -74,6 +148,15 @@ export const feel = {
   /** آخر جزء من الوقت بدأ أو خلص. */
   urgent(on: boolean) {
     sound.urgent(on);
+  },
+  /** أول عملة تجي من لعبة قديمة، مرة في الجولة. الشهور اللي بعدها بدون صوت: 11 إلى 16 مرة في كل لعبة. */
+  firstIncome() {
+    sound.play('pay');
+  },
+  /** كنت تنتظر، وفضى واحد. مهمته نفسها لها صوتها لما توصل (land). */
+  deskFree() {
+    soft();
+    sound.play('deskFree');
   },
   /** نبضة من حلقة الوقت في آخره. */
   tick() {
@@ -97,6 +180,11 @@ export const feel = {
   flip() {
     select();
   },
+  /** الجمهور كان يبيها: العداد ينط لمرة ونص. */
+  wanted() {
+    medium();
+    sound.play('pay');
+  },
   /** عداد المبيعات بدأ. */
   sales() {
     sound.play('sales');
@@ -114,6 +202,31 @@ export const feel = {
   pay() {
     sound.play('pay');
   },
+  /** لوحة «خسّرتك» بدت تنضرب: الختم في الملف على 190ms، لحظة وصولها. */
+  lost() {
+    warning();
+    sound.play('lost');
+  },
+  /** كيس الكبيرة رجع مع الختم. */
+  bagWon() {
+    sound.play('bagWon');
+  },
+  /** كيس الكبيرة طاح وراح. */
+  bagLost() {
+    medium();
+    sound.play('bagLost');
+  },
+  /** البنك عطاه لعبة أخيرة: الأنوار تنطفي واللافتة تنزل. دقتين القلب في الملف على نبض الأطراف (Night.tsx). */
+  lastChance() {
+    warning();
+    sound.play('lastChance');
+  },
+  /** ضرب في فرصته الأخيرة: النور يرجع، والموسيقى بعده. */
+  saved() {
+    success();
+    sound.stop('hit'); // اللي اختصر الرواتب: الختم لسه يرن
+    sound.play('saved');
+  },
   /** خلص الحساب بدون ضربة. */
   plain() {
     sound.play('plain');
@@ -130,7 +243,7 @@ export const feel = {
     soft();
     sound.play('shelve');
   },
-  /** ورقة التقويم تنقلب. */
+  /** سنة جديدة على التقويم. الشهور تنقلب بدون صوت: كل ثانيتين كثير. */
   year() {
     sound.play('year');
   },
@@ -172,17 +285,17 @@ export const feel = {
   },
 
   // ----- النهاية -----
-  /** ضربة على الرف تنعد. nth = كم وصل العد: كل وحدة أعلى من اللي قبلها. */
-  tally(nth: number) {
+  /** ضربة على الرف تنعد. nth = كم وصل العد من كم: كل وحدة أعلى من اللي قبلها، وإذا الضربات أكثر من النوتات تتوزع عليها. */
+  tally(count: number, total: number) {
     soft();
+    const nth = Math.ceil((count * Math.min(total, NOTES)) / total);
     if (nth <= SCALE_STEPS) sound.play('match', nth);
     else sound.play('tally', nth - SCALE_STEPS); // الجولة أطول من السلم: نوتات أعلى منه
   },
-  /** العنوان نزل. */
-  win(grade: Grade) {
-    if (grade === 'survived') medium();
-    else success();
-    sound.play(`win-${grade}`);
+  /** «رقم جديد!»: صمد أكثر من أي مرة. */
+  record() {
+    success();
+    sound.play('win-success');
   },
   /** شبّاك الدكّان بدأ ينزل. */
   shutter() {

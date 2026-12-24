@@ -2,20 +2,18 @@
  * بوتات تلعب اللعبة بدون شاشة، عشان نقيس التوازن.
  * البوت عنده يد وحدة: كل سحبة تاخذ STUDIO.BOT_DRAG_SECONDS قبل ما توصل (مثل الإنسان).
  */
-import { ERAS, HQS, RUN, STUDIO } from '../data/balance';
+import { CLOCK, ERAS, HQS, RESEARCH, RUN, STUDIO } from '../data/balance';
 import {
-  assign, createProject, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
+  advance, assign, createProject, feedEngine, isFree, secondsToTicks, SKILLS, step, taskTicks, type Project, type ProjectSetup, type Skill,
 } from './project';
 import { pick, randInt, seedToState, type RngHolder } from './rng';
 import {
-  billOf, checkTrain, chooseGenre, createRun, emptyDesks, eraOfYear, eraSkills, expand, hire, nextHq, nextProject, presentTeam, RUN_PROJECTS,
-  salariesOf, salaryOf, settle, train, yearOf, type Genre, type Run,
+  billOf, buyCentre, buyPart, checkPart, checkSend, checkSize, checkTrain, chooseGenre, createRun, emptyDesks, eraAt, eraOfYear, eraSkills, expand, gameProject, hire, nextGame, nextHq, nextPart, presentTeam,
+  salariesOf, salaryOf, sendToCentre, settle, startConsole, train, yearAt, type Cover, type GameSize, type Genre, type Member, type Run,
 } from './run';
 
-export interface Move {
-  taskId: number;
-  employeeId: number;
-}
+/** سحبة: مهمة لموظف، أو مهمة للمحرك. */
+export type Move = { taskId: number; employeeId: number | 'engine' };
 
 /** يقرر السحبة الجاية، أو null إذا ينتظر. */
 export type Policy = (p: Project, rng: RngHolder, dragTicks: number) => Move | null;
@@ -55,28 +53,46 @@ export function specialistsFinishTicks(p: Project, skill: Skill, count: number, 
  * ما يكفي ينتظر أهل التخصص (وبشرط إن الغريب يلحق يخلّصها).
  */
 export const smartPolicy: Policy = (p, _rng, dragTicks) => {
-  if (!p.employees.some(isFree)) return null; // ينادى كل خطوة: أغلب الوقت كلهم مشغولين
-  const waiting = p.tasks.filter((t) => t.status === 'waiting');
-  if (!waiting.length) return null;
-  const free = p.employees.filter(isFree);
-
-  for (const e of free) {
-    const t = waiting.find((w) => w.skill === e.skill);
+  const { employees, tasks } = p;
+  let free = false;
+  for (const e of employees) {
+    if (!isFree(e)) continue;
+    free = true;
+    const t = tasks.find((w) => w.status === 'waiting' && w.skill === e.skill);
     if (t) return { employeeId: e.id, taskId: t.id };
   }
+  if (!free) return null; // ينادى كل خطوة: أغلب الوقت كلهم مشغولين
 
   const left = p.totalTicks - p.tick;
-  for (const e of free) {
+  for (const e of employees) {
+    if (!isFree(e)) continue;
     for (const skill of SKILLS) {
       if (skill === e.skill) continue;
-      const tasks = waiting.filter((w) => w.skill === skill);
-      if (!tasks.length) continue;
-      if (specialistsFinishTicks(p, skill, tasks.length, dragTicks) <= left) continue; // ننتظر أهلها
-      if (dragTicks + taskTicks(e, skill, p.taskLength) > left) continue; // ما يلحق حتى لو أخذها
-      return { employeeId: e.id, taskId: tasks[0].id };
+      const first = tasks.find((w) => w.status === 'waiting' && w.skill === skill);
+      if (!first || dragTicks + taskTicks(e, skill, p.taskLength) > left) continue; // ما يلحق حتى لو أخذها
+      const count = tasks.reduce((n, w) => n + Number(w.status === 'waiting' && w.skill === skill), 0);
+      if (specialistsFinishTicks(p, skill, count, dragTicks) <= left) continue; // ننتظر أهلها
+      return { employeeId: e.id, taskId: first.id };
     }
   }
   return null;
+};
+
+/** الذكي ومعه المحرك: ياخذ اللون اللي ما عندك له أحد قبل أي شي، وبعده اللون اللي أهله يتأخرون عليه أكثر. */
+export const studioPolicy: Policy = (p, rng, dragTicks) => {
+  if (p.charges <= 0) return smartPolicy(p, rng, dragTicks);
+  const waiting = p.tasks.filter((t) => t.status === 'waiting');
+  const missing = waiting.find((t) => !p.employees.some((e) => e.skill === t.skill));
+  if (missing) return { taskId: missing.id, employeeId: 'engine' };
+  if (!waiting.length || p.employees.some((e) => isFree(e) && waiting.some((t) => t.skill === e.skill))) return smartPolicy(p, rng, dragTicks);
+  let task = waiting[0];
+  let latest = -1;
+  for (const skill of SKILLS) {
+    const tasks = waiting.filter((t) => t.skill === skill);
+    const end = tasks.length ? specialistsFinishTicks(p, skill, tasks.length, dragTicks) : -1;
+    if (end > latest) [task, latest] = [tasks[0], end];
+  }
+  return { taskId: task.id, employeeId: 'engine' };
 };
 
 export interface BotOptions {
@@ -84,22 +100,31 @@ export interface BotOptions {
   setup?: ProjectSetup;
 }
 
+/** بعد كم خطوة يخلّص أول مشغول. Infinity = كلهم فاضين. */
+const nextFreeTicks = (p: Project): number => p.employees.reduce((soonest, e) => (isFree(e) ? soonest : Math.min(soonest, e.workNeeded - e.workDone)), Infinity);
+
 /**
  * يلعب مشروع جاهز لين ينتهي. nextDrag = كم خطوة تاخذ السحبة الجاية،
  * وplanDrag = الوقت اللي يحسب عليه البوت قراره (ما يدري كم بتاخذ سحبته بالضبط).
+ * البوت اللي يرد null ما ينسأل ثاني لين يفضى موظف: قراره من حالة الطاولة، والوقت لحاله ما يفتح له سحبة
+ * (انتظار أهل التخصص والوقت الباقي ينقصون سوا). ثلثين الأسئلة كانت كذا، والقياس صار أسرع والنتايج نفسها بالحرف.
  */
 export function playProject(p: Project, policy: Policy, rng: RngHolder, nextDrag: () => number, planDrag: number): void {
   let pending: (Move & { at: number }) | null = null;
-  while (!p.review) {
+  while (!p.over) {
     for (;;) {
       if (pending) {
         if (p.tick < pending.at) break;
-        const res = assign(p, pending.taskId, pending.employeeId);
+        const { taskId, employeeId } = pending;
+        const res = employeeId === 'engine' ? feedEngine(p, taskId) : assign(p, taskId, employeeId);
         pending = null;
         if (res !== 'ok') break;
       }
       const move = policy(p, rng, planDrag);
-      if (!move) break;
+      if (!move) {
+        advance(p, nextFreeTicks(p) - 1); // والخطوة الأخيرة تحت، مثل غيرها
+        break;
+      }
       pending = { ...move, at: p.tick + nextDrag() };
     }
     step(p);
@@ -146,26 +171,37 @@ export type HandSpeed = readonly [min: number, max: number];
 /** سرعة الإنسان في معايير الوثيقة. */
 export const HUMAN_HAND: HandSpeed = [RUN.BOT_DRAG_SECONDS_MIN, RUN.BOT_DRAG_SECONDS_MAX];
 
+/**
+ * لاعب مثل المدير: أول 4 ألعاب يتعلم بيد بطيئة، وبعدها يد وسط. مضبوط على جولته الحقيقية في 3أ (ضرب 8 من 12 وخلّص بـ607):
+ * نفس اليد في 3أ تضرب 7.8 من 12، منها 1.2 في أول 4، وتخلّص بـ724.
+ */
+export const learnerHand = (run: Run): HandSpeed => (run.shelf.length < 4 ? [1.7, 2.7] : [1, 2]);
+
 /** يختار نوع من الأغلفة المفتوحة. */
 export type GenrePolicy = (run: Run, rng: RngHolder, hand: HandSpeed) => Genre;
-/** يدير الدكّان بين مشروعين: توسعة وتوظيف وتدريب. */
+/** يدير الدكّان بين شغلتين: توسعة وتوظيف وتدريب ومركز. */
 export type Manager = (run: Run, rng: RngHolder) => void;
 
-function openGenres(run: Run): Genre[] {
+function openCovers(run: Run): Genre[] {
   return run.covers.filter((c) => !c.locked).map((c) => c.genre);
 }
 
 /** عشوائي: غلاف عشوائي من المتاح. */
-export const randomGenre: GenrePolicy = (run, rng) => pick(rng, openGenres(run));
+export const randomGenre: GenrePolicy = (run, rng) => pick(rng, openCovers(run));
 
-/** الأنسب: يجرب كل غلاف متاح على نسخة من الجولة، ويختار اللي يطلع له أعلى درجة (التعادل: بالقرعة). */
+/** يجرب غلاف على مشروع لحاله (الجولة ما تتغير)، ويرجّع درجته. */
+function tryGenre(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed, size: GameSize = 'normal'): number {
+  const project = gameProject(run, run.covers.find((c) => c.genre === genre)!, 1, size);
+  playByHand(project, { rngState: rng.rngState }, hand);
+  return project.review!.score;
+}
+
+/** الأنسب: يجرب كل غلاف متاح، ويختار اللي يطلع له أعلى درجة (التعادل: بالقرعة). ما يشوف اللامع. */
 export const bestGenre: GenrePolicy = (run, rng, hand) => {
   let best: Genre[] = [];
   let bestScore = -1;
-  for (const genre of openGenres(run)) {
-    const copy: Run = JSON.parse(JSON.stringify(run));
-    makeByHand(copy, genre, { rngState: rng.rngState }, hand);
-    const { score } = copy.current!.project.review!;
+  for (const genre of openCovers(run)) {
+    const score = tryGenre(run, genre, rng, hand);
     if (score > bestScore) {
       best = [];
       bestScore = score;
@@ -175,18 +211,69 @@ export const bestGenre: GenrePolicy = (run, rng, hand) => {
   return pick(rng, best);
 };
 
-/** يختار النوع ويوزّع مهامه بالبوت الذكي بسرعة اليد. */
-export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND): void {
-  const [min, max] = hand.map(secondsToTicks);
-  if (chooseGenre(run, genre) !== 'ok') throw new Error(`النوع ${genre} ما ينختار`);
-  playProject(run.current!.project, smartPolicy, rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
+/** دايم اللامع: ما يطالع فريقه. */
+export const wantedGenre: GenrePolicy = (run) => run.wanted!;
+
+/** يوازن: اللامع إذا درجته في التجربة ضربة، وإلا الأنسب. */
+export const balancedGenre: GenrePolicy = (run, rng, hand) => (tryGenre(run, run.wanted!, rng, hand) >= STUDIO.HIT_AVERAGE ? run.wanted! : bestGenre(run, rng, hand));
+
+/** يناسب فريقه بالعين: كل ألوان هذي المهام لها أحد حاضر، وأكثر لون فيها له اثنين. */
+function fitsByEye(run: Run, tasks: readonly Skill[]): boolean {
+  const heads = (skill: Skill) => presentTeam(run).filter((m) => m.skill === skill).length;
+  const counts = SKILLS.map((s) => tasks.filter((t) => t === s).length);
+  const most = Math.max(...counts);
+  return SKILLS.every((s, i) => !counts[i] || (heads(s) > 0 && (counts[i] < most || heads(s) > 1)));
 }
+
+/** يختار حجم اللعبة بعد ما اختار غلافها. */
+export type SizePolicy = (run: Run, cover: Cover, rng: RngHolder, hand: HandSpeed) => GameSize;
+export const alwaysNormal: SizePolicy = () => 'normal';
+/** دايم كبيرة، إذا الكيس معه. */
+export const alwaysBig: SizePolicy = (run) => (checkSize(run, 'big') === 'ok' ? 'big' : 'normal');
+/** مثل المدير: كبيرة إذا الغلاف (بمربعاته الزيادة) يناسب فريقه بالعين. */
+export const eyeSize: SizePolicy = (run, { tasks, extra }) => (checkSize(run, 'big') === 'ok' && fitsByEye(run, [...tasks, ...extra]) ? 'big' : 'normal');
+/** يوازن: كبيرة إذا درجتها في التجربة ضربة. */
+export const balancedSize: SizePolicy = (run, { genre }, rng, hand) => (checkSize(run, 'big') === 'ok' && tryGenre(run, genre, rng, hand, 'big') >= STUDIO.HIT_AVERAGE ? 'big' : 'normal');
+
+/**
+ * بالعين: ما يجرّب شي، يطالع مربعات الغلاف ووجوه فريقه. اللامع إذا كل ألوانه لها أحد حاضر وأكثر لون فيه له اثنين،
+ * وإلا الغلاف اللي ألوانه أقرب لألوان الفريق (التعادل: بالقرعة).
+ */
+export const eyeGenre: GenrePolicy = (run, rng) => {
+  const team = presentTeam(run);
+  const heads = (skill: Skill) => team.filter((m) => m.skill === skill).length;
+  const open = run.covers.filter((c) => !c.locked);
+  const count = (tasks: readonly Skill[], skill: Skill) => tasks.filter((t) => t === skill).length;
+  const wanted = open.find((c) => c.genre === run.wanted);
+  if (wanted && fitsByEye(run, wanted.tasks)) return wanted.genre;
+  /** كم تبعد نسب ألوان الغلاف عن نسب ألوان الفريق. */
+  const far = (tasks: readonly Skill[]) => SKILLS.reduce((sum, s) => sum + Math.abs(count(tasks, s) / tasks.length - heads(s) / team.length), 0);
+  const nearest = Math.min(...open.map((c) => far(c.tasks)));
+  return pick(rng, open.filter((c) => far(c.tasks) - nearest < 1e-9)).genre;
+};
+
+/** يوزّع مهام المشروع بالبوت الذكي بسرعة اليد. */
+export function playByHand(project: Project, rng: RngHolder, hand: HandSpeed): void {
+  const [min, max] = hand.map(secondsToTicks);
+  playProject(project, studioPolicy, rng, () => randInt(rng, min, max), Math.round((min + max) / 2));
+}
+
+/** يختار النوع ويصنعه. */
+export function makeByHand(run: Run, genre: Genre, rng: RngHolder, hand: HandSpeed = HUMAN_HAND, size: GameSize = 'normal'): void {
+  if (chooseGenre(run, genre, size) !== 'ok') throw new Error(`النوع ${genre} ما ينختار`);
+  playByHand(run.current!.project, rng, hand);
+}
+
+/** مصاريف أطول لعبة (الكبيرة إذا فتحت) بهذي المصاريف في الشهر، لو بدت الحين. */
+export const gameBill = (run: Run, bill = billOf(run)): number => (eraAt(run.month).big ?? eraAt(run.month)).months * bill;
 
 export interface ManagerStyle {
   /** ما يوظف إلا هذا التخصص (بوت «يوظف تخصص واحد بس»). */
   only?: Skill;
   /** أكبر مقر يشتريه (بوت «يبقى في المحل» = 1). بدونه: كلهم. */
   maxHq?: number;
+  /** ما يشتري ولا قطعة من جهازه. */
+  noConsole?: boolean;
 }
 
 /**
@@ -197,13 +284,13 @@ export interface ManagerStyle {
 export const goodManager = ({ only, maxHq = HQS.length - 1 }: ManagerStyle = {}): Manager => (run) => {
   const target = () => (run.hq < maxHq ? nextHq(run) : null);
   const missing = (skill: Skill) => !run.team.some((m) => m.skill === skill);
-  const canPay = (cost: number, bill: number, reserve: number = RUN.BOT_RESERVE) => run.cash - cost >= bill * reserve;
+  const canPay = (cost: number, bill: number, reserve: number = RUN.BOT_RESERVE) => run.cash - cost >= gameBill(run, bill) * reserve;
 
   const next = target();
   if (next && canPay(next.price, salariesOf(run) + next.rent)) expand(run);
 
   const bigger = target();
-  const needed = eraSkills(bigger ? eraOfYear(bigger.opens - RUN.YEARS_PER_PROJECT) : ERAS[ERAS.length - 1]);
+  const needed = eraSkills(bigger ? eraOfYear(bigger.opens - 1) : ERAS[ERAS.length - 1]);
 
   // الناقص أول، وبعده تخصصات العصر حسب ترتيبهم عند الباب
   run.candidates
@@ -217,11 +304,51 @@ export const goodManager = ({ only, maxHq = HQS.length - 1 }: ManagerStyle = {})
     });
 
   // قبل ما تمتلي المكاتب يخلي الفلوس للرواتب
-  if ((bigger && bigger.opens <= yearOf(run.index + 1)) || emptyDesks(run).length || !canPay(RUN.TRAIN_COST, billOf(run), RUN.BOT_TRAIN_RESERVE)) return;
+  if ((bigger && bigger.opens <= yearAt(run.month)) || emptyDesks(run).length || !canPay(RUN.TRAIN_COST, billOf(run), RUN.BOT_TRAIN_RESERVE)) return;
   const [pupil] = run.team
     .filter((m) => checkTrain(run, m.id) === 'ok' && presentTeam(run).some((o) => o !== m && o.skill === m.skill))
     .sort((a, b) => a.stars - b.stars);
   if (pupil) train(run, pupil.id);
+};
+
+/**
+ * يدير زين ومعه المركز وقطع جهازه: يشتري إذا بقى له بعدها مصاريف 11 شهر.
+ * والدور قبل القطع: من 2000 وهو في المحل يخلي سعره.
+ */
+export const fullManager = (style: ManagerStyle = {}): Manager => (run, rng) => {
+  goodManager(style)(run, rng);
+  const spare = (price: number) => run.cash - price >= RESEARCH.SPARE_MONTHS * billOf(run);
+  if (spare(RESEARCH.PRICE)) buyCentre(run);
+  const bigger = run.hq < (style.maxHq ?? HQS.length) && yearAt(run.month) >= RUN.BOT_FLOOR_YEAR ? nextHq(run) : null;
+  while (!style.noConsole && checkPart(run) === 'ok' && spare(nextPart(run)!.price + (bigger?.price ?? 0))) buyPart(run);
+};
+
+/** يصرف كل شي ومعه المركز والقطع. */
+export const spendAllManager: Manager = (run, rng) => {
+  spendManager(run, rng);
+  buyCentre(run);
+  while (buyPart(run) === 'ok');
+};
+
+/** يرسل موظف للمركز (أو ما يرسل)، بعد ما خلّص المدير دكّانه. */
+export type Researcher = (run: Run) => void;
+
+/** أقل الحاضرين نجوم اللي ينقبلون في المركز، من اللي بقوا بعد الشرط. */
+function sendWeakest(run: Run, may: (m: Member) => boolean = () => true): void {
+  const [who] = run.team.filter((m) => checkSend(run, m.id) === 'ok' && may(m)).sort((a, b) => a.stars - b.stars);
+  if (who) sendToCentre(run, who.id);
+}
+
+/** أقل واحد نجوم له زميل حاضر من لونه. وإذا أرسل أحد للدورة في نفس الزيارة، بس إذا بقى 3 حاضرين. */
+export const timelyResearch: Researcher = (run) => {
+  if (run.team.some((m) => m.training) && presentTeam(run).length <= RUN.BOT_KEEP_PRESENT) return;
+  sendWeakest(run, (m) => presentTeam(run).some((o) => o !== m && o.skill === m.skill));
+};
+/** كل مرة، ولو نقص لون. */
+export const alwaysResearch: Researcher = (run) => sendWeakest(run);
+/** مثل «يلعب كامل»، بس من 2004. */
+export const lateResearch: Researcher = (run) => {
+  if (yearAt(run.month) >= 2004) timelyResearch(run);
 };
 
 /** يصرف كل شي أول ما يقدر، بدون احتياطي: يوسّع، ويوظف أي أحد، ويدرّب كل اللي يقدر عليهم. */
@@ -245,41 +372,58 @@ export interface FillStyle {
 export const fillManager = ({ skip = [], saver = false }: FillStyle = {}): Manager => (run, rng) => {
   const reserve = saver ? 1 : RUN.BOT_RESERVE;
   const shop = HQS[1];
-  if (run.hq === 0 && run.cash - shop.price >= (salariesOf(run) + shop.rent) * reserve) expand(run);
+  if (run.hq === 0 && run.cash - shop.price >= gameBill(run, salariesOf(run) + shop.rent) * reserve) expand(run);
   if (run.hq === 1) {
     if (saver) expand(run);
     if (run.hq === 1) {
       for (const c of run.candidates.slice()) {
         const [desk] = emptyDesks(run);
-        if (desk !== undefined && !skip.includes(c.skill) && run.cash >= (billOf(run) + salaryOf(c)) * reserve) hire(run, c.id, desk);
+        if (desk !== undefined && !skip.includes(c.skill) && run.cash >= gameBill(run, billOf(run) + salaryOf(c)) * reserve) hire(run, c.id, desk);
       }
     }
   }
   if (run.hq === 2 || (run.hq === 1 && !saver && !emptyDesks(run).length)) goodManager()(run, rng);
 };
 
+/** «ما أفلس» بعد هذي السنة: القياس يوقف هنا، والجولة تنحسب ما أفلست. */
+export const GIVE_UP = 2060;
+
 export interface RunOptions {
   manager?: Manager;
-  hand?: HandSpeed;
-  /** يوقف بعد هذا العدد من المشاريع (بدونه: الجولة كاملة). */
-  projects?: number;
+  /** حجم كل لعبة (بدونه: عادية). */
+  size?: SizePolicy;
+  /** مين يرسل للمركز (بدونه: ما يرسل أحد). */
+  research?: Researcher;
+  /** سرعة اليد، ثابتة أو تتغير مع الجولة. */
+  hand?: HandSpeed | ((run: Run) => HandSpeed);
+  /** يوقف قبل الشغلة اللي تبدأ في هذي السنة أو بعدها (بدونه: إلين يفلس، أو GIVE_UP). */
+  until?: number;
+  /** يشوف الجولة بعد كل حساب، قبل ما يتصرف في الدكّان. */
+  onSettle?(run: Run): void;
 }
 
-/** جولة: يختار بـ genrePolicy، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان بين المشاريع. */
-export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, hand = HUMAN_HAND, projects = RUN_PROJECTS }: RunOptions = {}): Run {
+/** جولة: يختار بـ genrePolicy وsize، ويوزّع بالذكي بسرعة اليد، وmanager يدير الدكّان، وresearch يرسل للمركز. وجهازه يصنعه أول ما يكمّل قطعه. */
+export function playRun(seed: number, genrePolicy: GenrePolicy, { manager, size = alwaysNormal, research, hand = HUMAN_HAND, until = GIVE_UP, onSettle }: RunOptions = {}): Run {
   const run = createRun(seed);
   const rng: RngHolder = { rngState: seedToState(seed ^ 0x5bd1e995) };
+  const speed = () => (typeof hand === 'function' ? hand(run) : hand);
   for (;;) {
-    makeByHand(run, genrePolicy(run, rng, hand), rng, hand);
+    if (run.phase === 'making') playByHand(run.current!.project, rng, speed());
+    else {
+      const genre = genrePolicy(run, rng, speed());
+      makeByHand(run, genre, rng, speed(), size(run, run.covers.find((c) => c.genre === genre)!, rng, speed()));
+    }
     settle(run);
-    if (run.outcome || run.shelf.length >= projects) return run;
+    onSettle?.(run);
+    if (run.outcome || yearAt(run.month) >= until) return run;
     manager?.(run, rng);
-    nextProject(run);
+    research?.(run);
+    if (!startConsole(run)) nextGame(run);
   }
 }
 
-/** نسبة الضربات من كل المشاريع على كل البذور. from = من أي مشروع نعد (1993 تبدأ من 4، و2001 من 8)، وto = لين أي واحد. */
-export function runHitRate(runs: readonly Run[], from = 0, to = RUN_PROJECTS): number {
-  const games = runs.flatMap((r) => r.shelf.slice(from, to));
+/** نسبة الضربات من كل الألعاب على كل البذور. from وto = سنين بداية اللعبة، شاملة. */
+export function runHitRate(runs: readonly Run[], from: number = CLOCK.START_YEAR, to: number = Infinity): number {
+  const games = runs.flatMap((r) => r.shelf.filter((g) => g.year >= from && g.year <= to));
   return games.filter((g) => g.hit).length / games.length;
 }

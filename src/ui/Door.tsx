@@ -68,7 +68,7 @@ function DraggableCandidate({ candidate, order, width, height, liftedId, drag, o
     <View
       ref={ref}
       testID={`candidate-${candidate.id}`}
-      accessibilityLabel={`${personLabel(candidate)}، النجوم ${candidate.stars}، الراتب ${salary} كل لعبة. اسحب لمكتب فاضي`}
+      accessibilityLabel={`${personLabel(candidate)}، النجوم ${candidate.stars}، الراتب ${salary} ألف في الشهر. اسحب لمكتب فاضي`}
       onLayout={() => onView(candidate.id, ref.current)}
       style={{ width, height, justifyContent: 'flex-end' }}
       {...panHandlers}

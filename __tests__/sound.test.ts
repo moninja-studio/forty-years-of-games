@@ -99,11 +99,11 @@ describe('الزحمة', () => {
 });
 
 describe('الموسيقى', () => {
-  it('ما تشتغل قبل 1993 في أي شاشة', () => {
+  it('ما تشتغل قبل عصر الموسيقى في أي شاشة', () => {
     for (const s of ['choose', 'make', 'review', 'shop', 'over'] as const) expect(musicFor(scene(s), {}).track).toBeNull();
   });
 
-  it('لافتة 1993 تدخلها على الضربة، والانتقال للاختيار ما يعيدها', () => {
+  it('لافتة الموسيقى تدخلها على الضربة، والانتقال للاختيار ما يعيدها', () => {
     const r = rig();
     r.mixer.scene(scene('shop'));
     r.mixer.play('era');
@@ -143,8 +143,8 @@ describe('الموسيقى', () => {
     r.mixer.play('shutter');
     expect(r.take()).toEqual(['shutter']);
     r.mixer.scene(scene('over', 'music'));
-    r.mixer.play('win-legend');
-    expect(r.take()).toEqual(['win-legend', `music music-full ${SOUNDS['win-legend'].seconds}`]);
+    r.mixer.play('win-success');
+    expect(r.take()).toEqual(['win-success', `music music-full ${SOUNDS['win-success'].seconds}`]);
     r.wait(1000);
     r.wait(4000); // اللحن خلص
     r.mixer.scene(scene('choose', 'pixel', true));
@@ -192,9 +192,10 @@ describe('2001', () => {
     expect(r.take()).toEqual([`match-${TUNE[0] + 1}`]);
   });
 
-  it('كل عصر له سطر، والسلم مع نوتات العد فوقه يكفي أطول جولة', () => {
+  it('كل عصر له سطر، والسلم فوقه نوتات العد', () => {
     expect(Object.keys(ERA_SOUND).sort()).toEqual(ERAS.map((e) => e.id).sort());
-    expect(SCALE_STEPS + SOUNDS.tally.files.length).toBeGreaterThanOrEqual(ERAS.reduce((n, e) => n + e.projects, 0));
+    // كان يكفي 12 لعبة بنوتة لكل ضربة. الجولة صارت حول 25، فالضربات تتوزع على النوتات (feel.tally)
+    expect(SCALE_STEPS + SOUNDS.tally.files.length).toBe(12);
     expect([1, 4].map((n) => createPicker().next('tally', n))).toEqual(['tally-1', 'tally-4']);
   });
 
@@ -230,11 +231,11 @@ describe('الكتم والخلفية', () => {
     const r = rig();
     r.mixer.scene(scene('over', 'music'));
     r.mixer.play('match', 1);
-    r.mixer.play('win-legend');
+    r.mixer.play('win-success');
     r.mixer.play('pick');
     r.take();
     r.mixer.scene(scene('choose', 'pixel', true));
-    expect(r.take()).toEqual(['stop win-legend', 'music null 0']);
+    expect(r.take()).toEqual(['stop win-success', 'music null 0']);
   });
 
   it('يبدأ مكتوم إذا كان محفوظ', () => {

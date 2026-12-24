@@ -1,27 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { STUDIO } from '../data/balance';
+import { AUDIENCE, CONSOLE, STUDIO } from '../data/balance';
 import type { Project, Task } from '../engine/project';
-import type { Genre, Seat, Settlement } from '../engine/run';
+import { costAt, verdictOf, type Run, type Seat, type Settlement } from '../engine/run';
 import { BIG_BUTTON_H, BigButton } from './BigButton';
+import { ConsoleArt } from './Console';
 import { Confetti } from './Confetti';
 import { feel } from './feel';
 import { coverHeight, GameCover, gameForm, type GameForm } from './GameCover';
 import { ShopTop } from './icons';
-import { countNumber, signed } from './numbers';
+import { countNumber, fitMoney, moneyUp } from './numbers';
+import { Night } from './Night';
 import { Head } from './People';
 import { AlertIcon, CheckIcon } from './Risk';
+import { BagFate, ResultPlate } from './Result';
 import { HitStamp, stampSpot } from './Shelf';
-import { Backdrop } from './ShopParts';
-import type { Rect } from './stage';
+import { CoverBurst, PartsLine, WantedLine } from './Shine';
+import { Backdrop, CalendarPage, Money } from './ShopParts';
+import { calendarBox, type Rect } from './stage';
 import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
+import { billText, HIT_RULE } from './words';
 
 interface Props {
   project: Project;
-  genre: Genre;
-  name: string;
+  /** اللعبة نفسها. genre = null: جهازك. */
+  current: NonNullable<Run['current']>;
+  /** سنة بدايتها، والتاريخ الحين (نزلت فيه). */
   year: number;
+  month: number;
   /** رقم المقر، ومكاتبه وقت المشروع (null = فاضي). كل الفريق ياخذ راتبه، حتى اللي في دورة. */
   hq: number;
   seats: readonly (Seat | null)[];
@@ -29,7 +36,11 @@ interface Props {
   screenH: number;
   done: readonly Task[];
   settlement: Settlement;
-  /** آخر مشروع في الجولة أو إفلاس: الزر يودّي للنهاية بدل الدكّان. */
+  /** لعبته الأخيرة: ليل، ولو ضرب يرجع النور. */
+  final: boolean;
+  /** ما ضرب ولا مرة قبلها: نقول له وش هي الضربة. */
+  teach: boolean;
+  /** أفلس: الزر يودّي للنهاية بدل الدكّان. */
   last: boolean;
   /** cover = مكان الغلاف على الشاشة، منه يطير للرف. */
   onNext(cover: Rect | null): void;
@@ -277,32 +288,42 @@ function beats(t: Animated.Value, n: number, from: number, to: number) {
   return t.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
 }
 
+/** نغمة الإفلاس تنتظر ختم «خسّرتك» يوصل ويهدا، فما تنعزف فوقه. */
+const AFTER_LOSS_MS = 450;
 const SALES_COINS = 7;
 const LEDGER_GAP = 8;
 
-export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, done, settlement, last, onNext }: Props) {
+export function ReviewScreen({ project, current, year, month, hq, seats, screenH, done, settlement, last, final, teach, onNext }: Props) {
   const review = project.review!;
+  const { genre, name } = current;
   const { width } = useWindowDimensions();
   const W = Math.min(width, 480);
   const pad = W < 360 ? 12 : 16;
   const inner = W - 2 * pad;
   const tight = screenH < 600;
   const small = screenH < 720;
+  const calendar = calendarBox(screenH);
   const cardW = Math.floor((inner - 2 * 12) / 3);
   const cardH = Math.round(cardW * (tight ? 1.12 : small ? 1.15 : 1.35));
-  const coverSize = tight ? 102 : small ? 118 : Math.min(190, Math.round(screenH * 0.215));
+  const coverSize = screenH < 560 ? 92 : tight ? 102 : small ? 118 : Math.min(190, Math.round(screenH * 0.215));
 
   const [flipped, setFlipped] = useState<boolean[]>(() => review.critics.map(() => false));
   const allOpen = flipped.every(Boolean);
   const [step, setStep] = useState<Step>('cards');
   const [sales, setSales] = useState(0);
+  /** الجمهور كان يبيها، أو جهازك يزيد المبيعات: فيه نطة بعد العد. */
+  const lifted = project.wanted || project.parts > 0;
+  /** النطة صارت. */
+  const [boosted, setBoosted] = useState(false);
   const [bill, setBill] = useState(0);
-  const cash = settlement.cashBefore + sales - bill;
-  const fullBill = settlement.salaries + settlement.rent;
+  const over = step === 'done';
+  /** في الأخير البنك يرجّعه لصفر إذا أنقذه. */
+  const cash = settlement.cashBefore + sales - bill + (over ? settlement.bank : 0);
+  const fullBill = settlement.salaries + settlement.rent + settlement.cost;
   const people = seats.filter((s) => s !== null);
   const paidPeople = people.length;
   /** كان لازم تبيع هذا عشان تغطي المصاريف (null = الرصيد كان يغطيها): على خانة المبيعات، وتصير صح لما تتعدّاه. */
-  const target = fullBill > settlement.cashBefore ? fullBill - settlement.cashBefore : null;
+  const target = settlement.bank > 0 && review.hit ? null : last && settlement.cashAfter >= 0 ? null : fullBill > settlement.cashBefore ? fullBill - settlement.cashBefore : null;
 
   useEffect(() => {
     if (allOpen) setStep('sales');
@@ -312,6 +333,8 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
   const stamp = useRef(new Animated.Value(0)).current;
   const stamped = useRef(false);
   const burst = useRef(new Animated.Value(0)).current;
+  /** نجمة الجمهور تطلع ورا الغلاف مع نطة المبيعات. */
+  const shine = useRef(new Animated.Value(0)).current;
   const quake = useRef(new Animated.Value(0)).current;
   const button = useRef(new Animated.Value(0)).current;
   const income = useRef(new Animated.Value(0)).current;
@@ -328,12 +351,12 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     (then?: () => void) => {
       if (stamped.current) return;
       stamped.current = true;
-      feel.hit();
+      if (then || !final) feel.hit(); // اختصر العد في فرصته الأخيرة: «نجوت!» بنفس اللحظة، وصوتها يكفي
       const shift = (to: number) => Animated.timing(quake, { toValue: to, duration: 45, useNativeDriver: USE_NATIVE_DRIVER });
       Animated.timing(burst, { toValue: 1, duration: 1100, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
       Animated.sequence([shift(7), shift(-6), shift(4), shift(-2), shift(0)]).start(then);
     },
-    [burst, quake],
+    [burst, final, quake],
   );
 
   // المبيعات تدخل الصندوق عملة عملة. وإذا ضربة: ختم ينضرب على الغلاف، وبعدها المصاريف
@@ -343,7 +366,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     const coins = Animated.timing(income, { toValue: 1, duration: MOTION.salesCount, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER });
     coins.start();
     feel.sales();
-    const stop = countNumber(0, settlement.sales, MOTION.salesCount, setSales, () => {
+    const counted = () => {
       if (!review.hit) {
         toBill();
         return;
@@ -351,12 +374,25 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
       Animated.timing(stamp, { toValue: 1, duration: MOTION.stamp, easing: Easing.in(Easing.cubic), useNativeDriver: USE_NATIVE_DRIVER }).start(({ finished }) => {
         if (finished) celebrate(toBill);
       });
+    };
+    // اللامعة، أو عندك قطع من جهازك: العداد يوقف على المبيعات العادية لحظة، وبعدها ينط
+    let stop = countNumber(0, settlement.baseSales, MOTION.salesCount, setSales, () => {
+      if (!lifted) {
+        counted();
+        return;
+      }
+      const pause = setTimeout(() => {
+        setBoosted(true);
+        feel.wanted();
+        stop = countNumber(settlement.baseSales, settlement.sales, MOTION.wantedJump, setSales, counted);
+      }, MOTION.wantedPause);
+      stop = () => clearTimeout(pause);
     });
     return () => {
       stop();
       coins.stop();
     };
-  }, [step, settlement.sales, review.hit, stamp, income, celebrate]);
+  }, [step, settlement.baseSales, settlement.sales, lifted, review.hit, stamp, income, celebrate]);
 
   // الرواتب تطلع من الصندوق للموظفين واحد واحد
   useEffect(() => {
@@ -379,22 +415,37 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
     };
   }, [step, fullBill, payday, paidPeople]);
 
-  const over = step === 'done';
-  const bankrupt = settlement.cashAfter < 0;
+  useEffect(() => {
+    if (boosted) Animated.spring(shine, { toValue: 1, speed: 16, bounciness: 18, useNativeDriver: USE_NATIVE_DRIVER }).start();
+  }, [boosted, shine]);
+
+  const verdict = verdictOf(current, settlement);
+  /** البنك أنقذه أول مرة: لعبة أخيرة قدّامه. */
+  const rescued = settlement.bank > 0 && !review.hit;
+  const bankrupt = last || rescued;
+  const { net } = verdict;
   useEffect(() => {
     if (!over) return;
     Animated.spring(button, { toValue: 1, speed: 14, bounciness: 8, useNativeDriver: USE_NATIVE_DRIVER }).start();
+    if (net < 0) {
+      const shift = (to: number) => Animated.timing(quake, { toValue: to, duration: 50, useNativeDriver: USE_NATIVE_DRIVER });
+      Animated.sequence([Animated.delay(170), ...[9, -8, 6, -4, 0].map(shift)]).start();
+    }
     if (bankrupt) {
-      feel.broke();
       Animated.timing(broke, { toValue: 1, duration: 420, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-    } else if (!review.hit) feel.plain();
-  }, [over, bankrupt, button, broke, review.hit]);
+      const t = setTimeout(feel.broke, net < 0 ? AFTER_LOSS_MS : 0);
+      return () => clearTimeout(t);
+    }
+    if (final) feel.saved();
+    else if (!review.hit && net >= 0) feel.plain(); // الخسارة لها ختمها
+  }, [over, bankrupt, button, broke, review.hit, net, quake, final]);
 
   /** لمسة وقت العد = وصّلني للآخر. اللي ما وده ينتظر ما ينتظر. */
   const counting = step === 'sales' || step === 'bill';
   const skip = () => {
     feel.salesCut();
     setSales(settlement.sales);
+    setBoosted(lifted);
     setBill(fullBill);
     if (review.hit) {
       stamp.stopAnimation();
@@ -414,11 +465,21 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
   const paid = step === 'bill' || over;
   const headSize = 30;
-  // خانات الحساب من اليمين: المبيعات، المصاريف، الصندوق. نص كل خانة (من اليسار):
-  const cellX = (fromRight: number) => (inner / 3) * (2.5 - fromRight);
+  // خانات الحساب من اليمين: المبيعات، المصاريف، الصندوق. المصاريف أوسع: «رواتب وإيجار 14 شهر»
+  const billW = Math.round((inner - 2 * LEDGER_GAP) * 0.39);
+  const sideW = (inner - 2 * LEDGER_GAP - billW) / 2;
+  /** نص كل خانة (من اليسار). */
+  const cellX = [inner - sideW / 2, inner / 2, sideW / 2];
+  const digits = W < 360 ? 23 : 27;
+  const cellRoom = (cell: number) => cell - 2 * LINE - 6;
+  const coverH = coverHeight(coverSize);
+  /** اللوحة مكان الاسم وسطره، وتنزل على الفراغ اللي فوق النقاد. الاسم مكتوب على الغلاف نفسه. */
+  const plateH = screenH < 560 ? 70 : tight ? 76 : 88;
+  const bagSize = Math.min(66, Math.floor((inner - coverSize) / 2) - 14);
   return (
     <View style={styles.root} testID="review" onStartShouldSetResponder={() => counting} onResponderGrant={skip}>
       <Backdrop hq={hq} year={year} floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
+      {final && <Night lift={over && review.hit} />}
       <ShopTop hq={hq} />
       <Animated.View
         style={[
@@ -427,10 +488,20 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
           { transform: [{ translateX: quake }] },
         ]}
       >
+        <View style={{ position: 'absolute', top: calendar.top, right: pad }}>
+          <CalendarPage month={month} width={calendar.w} height={calendar.h} />
+        </View>
         <View style={styles.top}>
           <Animated.View style={{ transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }}>
+            {genre && current.size === 'big' && (
+              // الكيس واقف جنب الغلاف: يا يرجع مع الختم، يا يروح
+              <View style={{ position: 'absolute', left: -bagSize - 14, bottom: 4 }}>
+                <BagFate price={costAt(year, 'big')} size={bagSize} fate={!paid ? 'waits' : review.hit ? 'back' : 'gone'} quiet={over} />
+              </View>
+            )}
             <View ref={coverRef} style={{ width: coverSize, height: coverHeight(coverSize) }}>
-              <GameCover genre={genre} name={name} year={year} size={coverSize} work={{ done, total: project.tasks.length }} />
+              {project.wanted && <CoverBurst width={coverSize} height={coverHeight(coverSize)} t={shine} />}
+              {genre ? <GameCover genre={genre} name={name} year={year} size={coverSize} work={{ done, total: project.tasks.length }} /> : <ConsoleArt parts={CONSOLE.PARTS.length} size={coverSize} />}
             </View>
           </Animated.View>
           {review.hit && (
@@ -453,12 +524,27 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
               </Animated.View>
             </View>
           )}
-          <Text testID="game-name" style={[styles.gameName, tight && styles.gameNameSmall]} numberOfLines={1}>
+          <Text testID="game-name" style={[styles.gameName, tight && styles.gameNameSmall, final && styles.onNight, over && styles.hidden]} numberOfLines={1}>
             {name}
           </Text>
-          <Text style={styles.gameGenre}>
-            {GENRE_NAME[genre]}، {year}
-          </Text>
+          {/* مكان سطر النوع: الشاشة ما تطول */}
+          <View style={styles.under}>
+            {boosted && !over && project.wanted ? (
+              <WantedLine mult={AUDIENCE.SALES_MULT} t={shine} />
+            ) : final ? (
+              <Text style={[styles.finalText, over && styles.hidden]}>لازم ضربة</Text>
+            ) : (
+              <Text style={[styles.gameGenre, over && styles.hidden]}>
+                {teach ? HIT_RULE : `${genre ? `${GENRE_NAME[genre]}، ` : ''}${year}`}
+              </Text>
+            )}
+            {!over && boosted && project.parts > 0 && <PartsLine parts={project.parts} t={shine} />}
+          </View>
+          {over && (
+            <View style={[styles.plate, { top: coverH + (tight ? 3 : 10) }]}>
+              <ResultPlate saved={final && review.hit} verdict={verdict} review={review} project={project} width={inner} height={plateH} />
+            </View>
+          )}
         </View>
 
         <View style={styles.cards}>
@@ -469,28 +555,26 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
 
         {/* الحساب: الصندوق ظاهر من البداية، والمبيعات تدخله والرواتب تطلع منه قدّامك */}
         <View style={[styles.ledger, { marginTop: headSize - 14 }]}>
-          <View style={[styles.cell, { opacity: step === 'cards' ? 0 : 1 }]}>
-            <View style={[styles.face, styles.paper]}>
+          <Animated.View style={[{ width: sideW, opacity: step === 'cards' ? 0 : 1, transform: [{ scale: shine.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.12, 1], extrapolate: 'clamp' }) }] }]}>
+            <View style={[styles.face, styles.paper, boosted && styles.boosted]}>
               <Text style={styles.cellLabel}>المبيعات</Text>
-              <Text testID="sales" style={styles.cellValue}>
-                {signed(sales, true)}
-              </Text>
+              <Money testID="sales" value={sales} size={fitMoney([settlement.sales], cellRoom(sideW), digits, true)} color={COLORS.ink} plus />
             </View>
             {target !== null && (
-              <View testID="sales-target" style={[styles.target, sales >= target && styles.targetMet]}>
-                {sales >= target ? <CheckIcon size={13} color={COLORS.onBrand} /> : <AlertIcon size={13} />}
-                <Text style={[styles.targetText, sales >= target && styles.targetTextMet]}>لازم {target}</Text>
+              <View testID="sales-target" style={[styles.target, W < 375 && styles.targetSmall, sales >= target && styles.targetMet]}>
+                {sales >= target ? <CheckIcon size={W < 375 ? 11 : 13} color={COLORS.onBrand} /> : <AlertIcon size={W < 375 ? 11 : 13} />}
+                <Text numberOfLines={1} style={[styles.targetText, W < 375 && styles.targetTextSmall, sales >= target && styles.targetTextMet]}>لازم {moneyUp(target)}</Text>
               </View>
             )}
-          </View>
-          <View style={[styles.cell, { opacity: paid ? 1 : 0 }]}>
+          </Animated.View>
+          <View style={{ width: billW, opacity: paid ? 1 : 0 }}>
             {/* الفريق يستلم: كل واحد ينط لما توصله عملته */}
             <View style={[styles.payees, { top: -headSize * 0.68 }]}>
               {people.map((m, i) => (
                 <Animated.View
                   key={m.id}
                   style={{
-                    marginHorizontal: -Math.max(0, (people.length * headSize - inner / 3) / (2 * people.length)),
+                    marginHorizontal: -Math.max(0, (people.length * headSize - billW) / (2 * people.length)),
                     transform: [
                       {
                         translateY: payday.interpolate({
@@ -507,16 +591,16 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
               ))}
             </View>
             <View style={[styles.face, styles.paper]}>
-              <Text style={styles.cellLabel}>{settlement.rent > 0 ? 'رواتب وإيجار' : 'الرواتب'}</Text>
-              <Text testID="salaries" style={styles.cellValue}>
-                {signed(-bill)}
+              <Text style={[styles.cellLabel, W < 375 && styles.cellLabelSmall]} numberOfLines={1}>
+                {billText(settlement)}
               </Text>
+              <Money testID="salaries" value={-bill} size={fitMoney([-fullBill], cellRoom(billW), digits)} color={COLORS.ink} />
             </View>
           </View>
           <Animated.View
             style={[
-              styles.cell,
               {
+                width: sideW,
                 transform: [
                   { translateX: broke.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, 7, -7, 5, -5, 0] }) },
                   { scale: beats(income, SALES_COINS, 1, 1.06) },
@@ -526,19 +610,17 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
           >
             <View style={[styles.face, styles.register]}>
               <Text style={[styles.cellLabel, styles.registerLabel]}>الرصيد</Text>
-              <Text testID="cash" style={[styles.cellValue, styles.registerValue]}>
-                {signed(cash)}
-              </Text>
+              <Money testID="cash" value={cash} size={fitMoney([settlement.cashBefore, settlement.cashBefore + settlement.sales, settlement.cashAfter - settlement.bank], cellRoom(sideW), digits)} color={COLORS.card} />
             </View>
             {bankrupt && (
               <Animated.View style={[styles.brokeSign, { opacity: broke.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 1, 1] }) }]}>
-                <Text style={styles.brokeText}>تحت الصفر</Text>
+                <Text style={styles.brokeText}>{rescued ? 'البنك سدّدها' : settlement.cashAfter < 0 ? 'تحت الصفر' : 'ما ضربت'}</Text>
               </Animated.View>
             )}
           </Animated.View>
           <View style={styles.coins}>
-            {step === 'sales' && <Coins t={income} n={SALES_COINS} fromX={cellX(0)} toX={cellX(2)} />}
-            {step === 'bill' && <Coins t={payday} n={people.length} fromX={cellX(2)} toX={cellX(1)} />}
+            {step === 'sales' && <Coins t={income} n={SALES_COINS} fromX={cellX[0]} toX={cellX[2]} />}
+            {step === 'bill' && <Coins t={payday} n={people.length} fromX={cellX[2]} toX={cellX[1]} />}
           </View>
         </View>
 
@@ -549,7 +631,7 @@ export function ReviewScreen({ project, genre, name, year, hq, seats, screenH, d
             { opacity: button, transform: [{ translateY: button.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
           ]}
         >
-          {over && <BigButton testID="next" label={last ? 'النهاية' : `لل${HQ_NAME[hq]}`} onPress={next} />}
+          {over && <BigButton testID="next" label={last ? 'أفلست' : `لل${HQ_NAME[hq]}`} onPress={next} />}
         </Animated.View>
       </Animated.View>
     </View>
@@ -563,6 +645,11 @@ const styles = StyleSheet.create({
   top: { alignItems: 'center' },
   gameName: { marginTop: 7, fontFamily: FONTS.display, fontSize: 28, lineHeight: 38, color: COLORS.ink },
   gameNameSmall: { marginTop: 5, fontSize: 23, lineHeight: 30 },
+  under: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hidden: { opacity: 0 },
+  onNight: { color: COLORS.card },
+  finalText: { fontFamily: FONTS.text, fontSize: 16, lineHeight: 22, color: COLORS.card },
+  plate: { position: 'absolute', zIndex: 1 },
   gameGenre: { marginTop: -3, fontFamily: FONTS.text, fontSize: 14, lineHeight: 19, color: COLORS.inkSoft },
   stampWrap: { position: 'absolute', top: 0, pointerEvents: 'none' },
   burst: { position: 'absolute', top: 24, left: 34 },
@@ -621,11 +708,11 @@ const styles = StyleSheet.create({
   score: { fontFamily: FONTS.display, color: COLORS.ink },
   outOf: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft, marginTop: -6 },
   ledger: { flexDirection: 'row', gap: LEDGER_GAP },
-  cell: { flex: 1 },
-  face: { alignItems: 'center', paddingVertical: 4, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink },
+  face: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, borderRadius: 12, borderWidth: LINE, borderColor: COLORS.ink },
   paper: { backgroundColor: COLORS.card },
+  boosted: { backgroundColor: COLORS.glow },
   cellLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 20, color: COLORS.inkSoft },
-  cellValue: { fontFamily: FONTS.display, fontSize: 29, lineHeight: 37, color: COLORS.ink },
+  cellLabelSmall: { fontSize: 11 },
   // على حافة الخانة: وش كان لازم تبيع. أسفلها فوق راس كلمة «المبيعات»
   target: {
     position: 'absolute',
@@ -640,13 +727,15 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ink,
     backgroundColor: COLORS.card,
   },
+  // «لازم 744 ألف» سطر واحد في خانة 320 و360
+  targetSmall: { gap: 2, paddingHorizontal: 4 },
+  targetTextSmall: { fontSize: 11 },
   targetMet: { backgroundColor: COLORS.brand },
   targetText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18, color: COLORS.ink },
   targetTextMet: { color: COLORS.onBrand },
   payees: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
   register: { backgroundColor: COLORS.ink, boxShadow: hardShadow(3, SHOP.shade) },
   registerLabel: { color: COLORS.track },
-  registerValue: { color: COLORS.card },
   brokeSign: {
     position: 'absolute',
     alignSelf: 'center',

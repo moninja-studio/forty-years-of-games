@@ -15,3 +15,13 @@ export function freshGuard(born: number, hold: number = FRESH_MS): (now: number)
     return false;
   };
 }
+
+/** أول مرة يصير الشي بس: ترجع true مرة وحدة، وبعدها false دايماً. on = false: ولا مرة. */
+export function firstTime(on: boolean): (happened: boolean) => boolean {
+  let waiting = on;
+  return (happened) => {
+    if (!waiting || !happened) return false;
+    waiting = false;
+    return true;
+  };
+}

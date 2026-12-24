@@ -1,4 +1,4 @@
-// يولّد كل أصوات اللعبة في assets/sounds/ من كود، بدون أي عينة ولا حزمة. الشرح في docs/studio/AUDIO.md.
+// يولّد كل أصوات اللعبة في assets/sounds/ من كود، بدون حزمة. العيّنة الوحيدة كلام الانترو (scripts/sounds/intro.mjs). الشرح في docs/studio/AUDIO.md.
 // ويكتب معها جدولها في src/ui/sound/ (table.ts وfiles*.ts): تغيير نوتة أو مدة أو عدد نسخ ما يحتاج لمس كود الربط.
 //
 //   node scripts/sounds.mjs           يكتب الملفات
@@ -44,7 +44,7 @@ for (const e of EFFECTS) {
 }
 // كل أغنية حلقتين: كاملة، وبدون اللحن لوقت الصناعة. تنقاس بنافذة طويلة: علوها العام، مو علو ضربة وحدة
 const SONGS = [
-  { suffix: '', loop: musicLoop, rate: RATE, kbps: 48, loud: MUSIC_LOUD },
+  { suffix: '', loop: musicLoop, rate: RATE, kbps: 40, loud: MUSIC_LOUD },
   { suffix: '-2001', loop: musicLoop2001, rate: RATE_2001, kbps: 32, loud: MUSIC_LOUD - 1 }, // آلاتها أكثر، فأهدأ شوي عشان ما تغطي أصوات اليد
 ];
 const lengths = {};

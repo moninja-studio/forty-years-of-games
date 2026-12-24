@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { STUDIO, type Era } from '../data/balance';
 import { SKILLS, type Task } from '../engine/project';
-import { eraOfYear, type Cover, type Genre, type ShelfGame } from '../engine/run';
+import { eraOfYear, type Cover, type Genre, type GameSize, type ShelfGame } from '../engine/run';
 import { CoverScene } from './CoverScene';
 import { DISC_SPINE, DiscCase, FloppyBody, Slot } from './GameBox';
 import { GenreIcon } from './icons';
@@ -99,8 +99,9 @@ export const GameCover = memo(function GameCover({ genre, size, name, year, work
 });
 
 /** «سباق: 7 برمجة، 3 رسم» لقارئ الشاشة. */
-export function coverLabel(cover: Cover): string {
-  const parts = SKILLS.map((s) => [s, cover.tasks.filter((t) => t === s).length] as const).filter(([, n]) => n > 0);
+export function coverLabel(cover: Cover, size: GameSize = 'normal'): string {
+  const tasks = size === 'big' ? [...cover.tasks, ...cover.extra] : cover.tasks;
+  const parts = SKILLS.map((s) => [s, tasks.filter((t) => t === s).length] as const).filter(([, n]) => n > 0);
   return `${GENRE_NAME[cover.genre]}: ${parts.map(([s, n]) => `${n} ${SKILL_NAME[s].task}`).join('، ')}${cover.locked ? '. مقفل، توّك سويتها' : ''}`;
 }
 

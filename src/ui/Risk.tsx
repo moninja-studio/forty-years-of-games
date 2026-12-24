@@ -1,5 +1,5 @@
 /**
- * لافتة الخطر: «لازم تبيع 71» أو «لازم ضربة». نفس الشكل في كل مكان (اللوحة، والأزرار، والاختيار)، عشان تنعرف من النظرة.
+ * لافتة الخطر: «لازم تبيع 71» أو «ما يكفي إلا اللامع». نفس الشكل في كل مكان (اللوحة، والأزرار، والاختيار)، عشان تنعرف من النظرة.
  * الخطر ما يعتمد على اللون: مثلث تنبيه، وكلام، ولما يقوى تنقلب حبر بأطراف مخططة وتهتز.
  */
 import { useEffect, useRef } from 'react';
@@ -41,7 +41,7 @@ export function Tape({ width, height }: { width: number; height: number }) {
 }
 
 /** الخطر القوي: احتمال الإفلاس صار حقيقي (الأرقام في RUN.RISKY_SCORE). */
-export const isGrave = ({ risk }: Outlook) => risk === 'risky' || risk === 'hit' || risk === 'short';
+export const isGrave = ({ risk }: Outlook) => risk === 'last' || risk === 'risky' || risk === 'hit' || risk === 'wanted' || risk === 'short';
 
 export const RISK_H = 21;
 

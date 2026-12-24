@@ -5,11 +5,12 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import type { Outlook } from '../engine/run';
+import { yearAt, type Outlook } from '../engine/run';
 import { feel } from './feel';
 import { gameForm } from './GameCover';
-import { signed, useCountTo } from './numbers';
+import { fitMoney, moneyParts, useCountTo } from './numbers';
 import { AlertIcon, CheckIcon, isGrave, Tape } from './Risk';
+import { dateText, monthName } from './words';
 import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
 
 const SKIRTING = 8;
@@ -151,43 +152,48 @@ export const Backdrop = memo(function Backdrop({ hq, year, floor, dado = 0 }: { 
   );
 });
 
-/** تقويم الجدار: السنة. لو تغيّرت (from) تنقلب الورقة قدّامك: الزمن يمشي. */
-export function YearPage({ year, from = year, height, testID, label }: { year: number; from?: number; height: number; testID: string; label?: string }) {
-  const [shown, setShown] = useState(from);
+/**
+ * ورقة التقويم: الشهر فوق والسنة تحته، بنفس المكان والمقاس في كل الشاشات (calendarBox). وقت الشغل تنقلب ورقة كل شهر قدّامك.
+ */
+export function CalendarPage({ month, width, height }: { month: number; width: number; height: number }) {
+  const [shown, setShown] = useState(month);
   const flip = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (shown === year) return;
+    if (shown === month) return;
+    if (yearAt(shown) !== yearAt(month)) feel.year();
     const half = (toValue: number, easing: (n: number) => number) =>
       Animated.timing(flip, { toValue, duration: MOTION.page / 2, easing, useNativeDriver: USE_NATIVE_DRIVER });
     const close = half(0, Easing.in(Easing.quad));
-    const wait = setTimeout(() => {
-      feel.year();
-      close.start(({ finished }) => {
-        if (!finished) return;
-        setShown(year);
-        half(1, Easing.out(Easing.back(2))).start();
-      });
-    }, 380);
-    return () => {
-      clearTimeout(wait);
-      close.stop();
-    };
+    close.start(({ finished }) => {
+      if (!finished) return;
+      setShown(month);
+      half(1, Easing.out(Easing.back(2))).start();
+    });
+    return () => close.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year]);
-  const top = Math.round(height * 0.24);
-  const font = height * 0.6;
+  }, [month]);
+  const top = Math.round(height * 0.46);
   return (
-    <View style={[styles.page, { height, width: height * 1.72 }]} accessibilityLabel={label}>
-      <View style={[styles.pageTop, { height: top }]}>
-        <View style={styles.ring} />
-        <View style={styles.ring} />
-      </View>
-      <Animated.View style={[styles.pageBody, { transform: [{ scaleY: flip }] }]}>
-        <Text testID={testID} style={[styles.pageYear, { fontSize: font, lineHeight: height - top - LINE * 2 }]}>
-          {shown}
-        </Text>
+    <View testID="date" accessibilityLabel={`التاريخ ${dateText(month)}`} style={[styles.page, { height, width }]}>
+      <Animated.View style={[styles.sheet, { transform: [{ scaleY: flip }] }]}>
+        <View style={[styles.pageTop, { height: top }]}>
+          <Text style={[styles.pageMonth, { fontSize: height * 0.35, lineHeight: height * 0.44 }]}>{monthName(shown)}</Text>
+        </View>
+        <View style={styles.pageBody}>
+          <Text style={[styles.pageYear, { fontSize: height * 0.48, lineHeight: height - top - LINE * 2 }]}>{yearAt(shown)}</Text>
+        </View>
       </Animated.View>
     </View>
+  );
+}
+
+/** «412 ألف»: الرقم بخط اللافتات، ووحدته أصغر جنبه. */
+export function Money({ value, size, color, plus, testID }: { value: number; size: number; color: string; plus?: boolean; testID?: string }) {
+  const [n, unit] = moneyParts(value, plus);
+  return (
+    <Text testID={testID} numberOfLines={1} style={{ fontFamily: FONTS.display, fontSize: size, lineHeight: Math.round(size * 1.4), color, writingDirection: 'rtl' }}>
+      {n} <Text style={{ fontFamily: FONTS.text, fontSize: Math.max(11, size * 0.58) }}>{unit}</Text>
+    </Text>
   );
 }
 
@@ -195,7 +201,7 @@ export function YearPage({ year, from = year, height, testID, label }: { year: n
 const TAPE_W = 9;
 
 /**
- * المصاريف اللي تنخصم بعد كل لعبة (رواتب وإيجار). look = الحال لو سويت اللي بيدك (preview)، أو الحال الحين.
+ * المصاريف في الشهر (رواتب وإيجار)، وتنخصم لما تخلص الشغلة. look = الحال لو سويت اللي بيدك (preview)، أو الحال الحين.
  * خضراء بعلامة صح = الرصيد يغطيها. مثلث وشريط مخطط = الرصيد أقل منها، واللعبة الجاية لازم تغطي الفرق.
  */
 export function BillTag({ look, preview, height }: { look: Outlook; preview: boolean; height: number }) {
@@ -215,7 +221,7 @@ export function BillTag({ look, preview, height }: { look: Outlook; preview: boo
   return (
     <Animated.View
       testID="bill"
-      accessibilityLabel={`المصاريف ${preview ? 'تصير ' : ''}${look.bill} كل لعبة${danger ? '، والرصيد ما يغطيها' : ''}`}
+      accessibilityLabel={`المصاريف ${preview ? 'تصير ' : ''}${look.bill} ألف في الشهر${danger ? '، والرصيد ما يغطيها' : ''}`}
       style={[styles.bill, { height, transform: [{ scale: pop }] }, fine && styles.billFine, danger && styles.billDanger]}
     >
       {danger && (
@@ -228,15 +234,21 @@ export function BillTag({ look, preview, height }: { look: Outlook; preview: boo
         {danger && <AlertIcon size={15} />}
         {fine && <CheckIcon size={15} color={COLORS.onBrand} />}
         <Text style={[styles.billValue, fine && styles.onGreen]}>{look.bill}</Text>
-        {!preview && <Text style={styles.billUnit}>كل لعبة</Text>}
+        <Text style={[styles.billUnit, fine && styles.onGreen]}>ألف في الشهر</Text>
       </View>
     </Animated.View>
   );
 }
 
+/** عرض الرقم ووحدته في الصندوق: أكبر من كذا يزاحم التقويم. */
+const CASH_ROOM = { tight: 76, wide: 78 };
+
 /** الصندوق: شاشة حبر وعليها الرصيد. نفسه في الدكّان والحساب. preview = كم يصير لو أفلتت اللي بيدك (دورة). */
 export function CashBox({ value, height, testID, delta, preview }: { value: number; height: number; testID: string; delta?: { id: number; amount: number } | null; preview?: number }) {
   const shown = useCountTo(preview ?? value, MOTION.spend);
+  // على 360 لافتة المصاريف وهي تحذّر عريضة، وكانت تطلع من الشاشة: الرصيد يصير سطرين مثل الشاشة القصيرة
+  const { width } = useWindowDimensions();
+  const tight = height < 40 || width < 375;
   const float = useRef(new Animated.Value(1)).current;
   const id = delta?.id;
   useEffect(() => {
@@ -246,11 +258,9 @@ export function CashBox({ value, height, testID, delta, preview }: { value: numb
   }, [id, float]);
   return (
     <View>
-      <View style={[styles.cash, height < 40 && styles.cashTight, { height }]}>
-        <Text style={styles.cashLabel}>{preview === undefined ? 'الرصيد' : 'يصير'}</Text>
-        <Text testID={testID} style={[styles.cashValue, { fontSize: height * 0.6, lineHeight: height * 0.86 }]}>
-          {signed(shown)}
-        </Text>
+      <View style={[styles.cash, tight && styles.cashTight, { height }]}>
+        <Text style={[styles.cashLabel, tight && styles.cashLabelTight]}>{preview === undefined ? 'الرصيد' : 'يصير'}</Text>
+        <Money testID={testID} value={shown} size={fitMoney([preview ?? value], tight ? CASH_ROOM.tight : CASH_ROOM.wide, tight ? 18 : 26)} color={COLORS.card} />
       </View>
       {delta && (
         <Animated.View
@@ -262,7 +272,7 @@ export function CashBox({ value, height, testID, delta, preview }: { value: numb
             },
           ]}
         >
-          <Text style={styles.deltaText}>{signed(delta.amount, true)}</Text>
+          <Money value={delta.amount} size={21} color={COLORS.ink} plus />
         </Animated.View>
       )}
     </View>
@@ -330,8 +340,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: hardShadow(3, SHOP.shade),
   },
-  pageTop: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', backgroundColor: COLORS.brand },
-  ring: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.card },
+  sheet: { flex: 1 },
+  pageTop: { alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.brand },
+  pageMonth: { fontFamily: FONTS.text, color: COLORS.onBrand },
   pageBody: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.card },
   pageYear: { fontFamily: FONTS.display, color: COLORS.ink },
   cash: {
@@ -347,9 +358,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ink,
     boxShadow: hardShadow(3, SHOP.shade),
   },
-  cashTight: { minWidth: 108, paddingHorizontal: 9, gap: 6 },
+  // 320: الكلمة فوق الرقم مثل خانة المصاريف، فيبقى بين الثلاثة فراغ حتى مع «1.94 مليون»
+  cashTight: { flexDirection: 'column', justifyContent: 'center', minWidth: 92, paddingHorizontal: 9, gap: 0 },
+  cashLabelTight: { fontSize: 12, lineHeight: 13, marginBottom: -4 },
   cashLabel: { fontFamily: FONTS.text, fontSize: 14, lineHeight: 22, color: COLORS.track },
-  cashValue: { fontFamily: FONTS.display, color: COLORS.card },
   // تحت الصندوق، فوق حافة الرف
   delta: {
     position: 'absolute',
@@ -362,7 +374,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     pointerEvents: 'none',
   },
-  deltaText: { fontFamily: FONTS.display, fontSize: 22, lineHeight: 30, color: COLORS.ink },
   bill: {
     minWidth: 92,
     paddingHorizontal: 8,

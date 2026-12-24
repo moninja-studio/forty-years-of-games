@@ -92,6 +92,37 @@ export const DESKS_BOTTOM = 18;
 /** حواف شاشة الصناعة: فوق وتحت الحلقة، وحول المهام على الطاولة. */
 export const MAKE = { top: AWNING_H + 6, ringPad: 6, tablePad: 12 } as const;
 
+/** ورقة التقويم: أول شي فوق على اليمين، بنفس المكان والمقاس في كل الشاشات. */
+export const calendarBox = (H: number) => (H < 600 ? { top: AWNING_H + 4, w: 62, h: 36 } : { top: AWNING_H + 12, w: 76, h: 46 });
+
+/** بين التقويم والرصيد والأغلفة وقت الشغل، وبينهم وبين الحلقة. */
+const COLUMN_GAP = 6;
+const RING_CLEAR = 3;
+/** الرصيد وقت الشغل: الرقم فوق والوحدة تحته. */
+const WORK_CASH = { w: 62, h: 32 };
+/** الأغلفة الصغار اللي تبيع: عرضها بالكثير، وأقل عرض تنعرف فيه. تحته تنشال، والتقويم والرصيد ما ينشالون. */
+const MINI = { max: 26, min: 20, gap: 3 };
+
+/**
+ * يمين الحلقة وقت الشغل: التقويم، وتحته الرصيد، وتحته غلافين من ألعابك اللي تبيع. الحلقة دايرة، فالمكان عند طرفها فوق أوسع من نصها.
+ * كلها من فوق الشاشة. covers = null إذا ما بقى لهم مكان. free = كم نقطة فاضية يمين الحلقة بين ارتفاعين.
+ */
+export function workColumn(W: number, pad: number, H: number, ringSize: number) {
+  const R = ringSize / 2;
+  const middle = MAKE.top + MAKE.ringPad + R;
+  const free = (from: number, to: number) => {
+    const dy = Math.max(0, from - middle, middle - to);
+    return Math.floor((W - 2 * pad) / 2 - Math.sqrt(Math.max(0, R * R - dy * dy)) - RING_CLEAR);
+  };
+  const calendar = calendarBox(H);
+  const cashTop = calendar.top + calendar.h + COLUMN_GAP;
+  const cash = { top: cashTop, h: WORK_CASH.h, w: Math.min(WORK_CASH.w, free(cashTop, cashTop + WORK_CASH.h)) };
+  const top = cash.top + cash.h + COLUMN_GAP;
+  const bottom = middle + R + MAKE.ringPad;
+  const width = Math.min(MINI.max, Math.floor((bottom - top) / 1.28), Math.floor((free(top, bottom) - MINI.gap) / 2));
+  return { calendar, cash, covers: width >= MINI.min ? { top, w: width, gap: MINI.gap } : null, bottom, free };
+}
+
 /**
  * حلقة الوقت تصغر إذا المهام والمكاتب ما تركوا لها مكان: 14 مهمة = 3 صفوف، وعلى 320×568 لازم كل شي
  * يبان بدون تمرير. below = المكاتب وروسها واللي تحتها.
@@ -111,8 +142,7 @@ export function shopLayout(W: number, H: number, pad: number, desks: number, des
   const small = H < 720;
   const grid = deskGrid(W, pad, desks, H);
   const circle = grid.compact ? COMPACT_RING : Math.min(tight ? 52 : 64, grid.width - 16);
-  const top = AWNING_H + (tight ? 4 : 12);
-  const header = tight ? 36 : 46;
+  const { top, h: header } = calendarBox(H);
   const board = tight ? 66 : small ? 92 : 112;
   const gap = tight ? 6 : 12;
   const bottom = tight ? 9 : 16;
