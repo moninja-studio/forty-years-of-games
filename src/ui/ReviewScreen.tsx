@@ -20,7 +20,7 @@ import { CoverBurst, PartsLine, WantedLine } from './Shine';
 import { Backdrop, CalendarPage, Money } from './ShopParts';
 import { calendarBox, type Rect } from './stage';
 import { AWNING_H, COLORS, COVER_TONES, FONTS, GENRE_NAME, HQ_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { billText } from './words';
+import { billText, HIT_RULE } from './words';
 
 interface Props {
   project: Project;
@@ -38,6 +38,8 @@ interface Props {
   settlement: Settlement;
   /** لعبته الأخيرة: ليل، ولو ضرب يرجع النور. */
   final: boolean;
+  /** ما ضرب ولا مرة قبلها: نقول له وش هي الضربة. */
+  teach: boolean;
   /** أفلس: الزر يودّي للنهاية بدل الدكّان. */
   last: boolean;
   /** cover = مكان الغلاف على الشاشة، منه يطير للرف. */
@@ -291,7 +293,7 @@ const AFTER_LOSS_MS = 450;
 const SALES_COINS = 7;
 const LEDGER_GAP = 8;
 
-export function ReviewScreen({ project, current, year, month, hq, seats, screenH, done, settlement, last, final, onNext }: Props) {
+export function ReviewScreen({ project, current, year, month, hq, seats, screenH, done, settlement, last, final, teach, onNext }: Props) {
   const review = project.review!;
   const { genre, name } = current;
   const { width } = useWindowDimensions();
@@ -533,7 +535,7 @@ export function ReviewScreen({ project, current, year, month, hq, seats, screenH
               <Text style={[styles.finalText, over && styles.hidden]}>لازم ضربة</Text>
             ) : (
               <Text style={[styles.gameGenre, over && styles.hidden]}>
-                {genre ? `${GENRE_NAME[genre]}، ` : ''}{year}
+                {teach ? HIT_RULE : `${genre ? `${GENRE_NAME[genre]}، ` : ''}${year}`}
               </Text>
             )}
             {!over && boosted && project.parts > 0 && <PartsLine parts={project.parts} t={shine} />}

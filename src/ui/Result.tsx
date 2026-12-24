@@ -1,5 +1,5 @@
 /**
- * نتيجة اللعبة بعد الحساب: لوحة تنضرب على الشاشة فيها كم خسّرتك أو ربّحتك، وتحتها السبب مرسوم.
+ * نتيجة اللعبة بعد الحساب: لوحة تنضرب على الشاشة فيها كم خسّرتك أو ربّحتك، وتحتها ليش ما ضربت مرسوم.
  * الخسارة حبر بشريط تحذير، والربح أخضر: يفترقون بالشكل والإضاءة، مو باللون بس. ومعها كيس الكبيرة وين راح.
  */
 import { useEffect, useRef } from 'react';
@@ -95,7 +95,7 @@ export function ResultPlate({ saved, verdict, review, project, width, height }: 
         {lost && <Tape width={TAPE} height={top} />}
       </View>
       <View style={[styles.foot, { height: foot }]}>
-        {lost && cause && <CauseArt project={project} cause={cause} size={cell} />}
+        {cause && <CauseArt project={project} cause={cause} size={cell} />}
         <Text testID="verdict-cause" style={styles.cause} numberOfLines={1}>
           {plateText(verdict, review)}
         </Text>

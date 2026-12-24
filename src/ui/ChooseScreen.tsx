@@ -19,7 +19,7 @@ import { BIG, SizeBag } from './SizeBag';
 import { money } from './numbers';
 import { calendarBox, deskGrid, DESKS_BOTTOM, gridHeight, HEAD_PEEK, inRows, stageLayout, type Rect } from './stage';
 import { COLORS, FONTS, GENRE_NAME, LINE, MIN_TOUCH, MOTION, SHOP, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
-import { shortText } from './words';
+import { chooseLine, shortText } from './words';
 
 /** الغلاف اللي انلمس: من مكانه يطلع لفوق، ومن قطعه تنكب المهام. */
 export interface Pick {
@@ -54,9 +54,6 @@ const COVER_MIN = 24;
 const STRIP_BELOW = 88;
 const STRIP_H = 26;
 const STRIP_GAP = 4;
-
-/** سطر «الجمهور يبي اللامع» في أول كم اختيار. */
-const TEACH_WANTED = 2;
 
 /** كيس «كبيرة» جنب العنوان: مقاسه، وبعده عن زر الكتم. */
 const BAG = { tight: MIN_TOUCH, wide: 54, gap: 4 };
@@ -261,7 +258,7 @@ export function ChooseScreen({ run, screenH, desksFrom, note, onPick }: Props) {
   }, [teachBag, target, rowH, width]);
 
   const title = first ? 'اختر أول لعبة' : last ? 'اختر لعبتك الأخيرة' : hand ? 'حطه على لعبة' : loaded ? 'المسها وابدأ' : 'اختر اللعبة الجاية';
-  const line = poor ? shortText(cost - run.cash) : run.shelf.length < TEACH_WANTED ? 'الجمهور يبي اللامع: يبيع مرة ونص' : big ? 'لو ضربت يرجع الكيس' : sized ? `لو فشلت ${money(-costAt(year, 'normal'))}` : 'المربعات مهامها، وفريقك تحت';
+  const line = poor ? shortText(cost - run.cash) : chooseLine({ games: run.shelf.length, big: big !== null, costs: sized ? money(-costAt(year, 'normal')) : null });
   const status = note && !poor ? (
     <Text testID="save-note" style={[styles.sub, styles.note, tight && styles.noteSmall, last && styles.onNight]} numberOfLines={1} adjustsFontSizeToFit>
       {note}

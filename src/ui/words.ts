@@ -1,5 +1,5 @@
 /** نصوص تتغير حسب الشخص (مذكر، مؤنث، جمع). منطق نقي بدون React Native عشان ينختبر في Jest. */
-import { CONSOLE, ENGINES, type ConsolePart } from '../data/balance';
+import { CONSOLE, ENGINES, STUDIO, type ConsolePart } from '../data/balance';
 import { FEMALE_NAMES } from '../data/names';
 import type { Hq } from '../data/balance';
 import type { Review, Skill } from '../engine/project';
@@ -143,7 +143,7 @@ export const yearsText = (n: number): string => (n === 1 ? 'سنة' : n === 2 ? 
 /** الكلمة لحالها جنب الرقم الكبير. */
 export const yearsWord = (n: number): string => (n >= 3 && n <= 10 ? 'سنين' : 'سنة');
 
-/** ليش خسّرتك: تحت المبلغ على اللوحة، وقبله رسمته. */
+/** ليش ما ضربت: تحت المبلغ على اللوحة، وقبله رسمته. */
 export function causeText(cause: MissCause, { unfinished, offSkill }: Pick<Review, 'unfinished' | 'offSkill'>): string {
   if (cause === 'late') return `ما لحقت ${tasksText(unfinished)}`;
   return cause === 'offSkill' ? `${tasksText(offSkill)} من غير أهلها` : 'النقاد ما اتفقوا عليها';
@@ -151,13 +151,29 @@ export function causeText(cause: MissCause, { unfinished, offSkill }: Pick<Revie
 /** الربح محسوب معه دخلها في الشهور الجاية. */
 const LATER_TEXT = 'مع اللي بيجيك';
 
-/** السطر اللي تحت المبلغ. ضربة وخسّرتك (مصاريفها أكبر من بيعها) ما لها سبب من الطاولة. */
-export const plateText = ({ net, cause }: Verdict, review: Pick<Review, 'unfinished' | 'offSkill'>): string => (net < 0 && cause ? causeText(cause, review) : LATER_TEXT);
+/** السطر اللي تحت المبلغ: الفاشلة سببها، حتى لو ربّحت (وإلا ما يدري وش كان ناقصه). والضربة ما لها سبب. */
+export function plateText({ net, cause }: Verdict, review: Pick<Review, 'unfinished' | 'offSkill'>): string {
+  if (!cause) return LATER_TEXT;
+  return `${net < 0 ? '' : 'ما ضربت: '}${causeText(cause, review)}`;
+}
+
+/** تحت الاسم لين أول ضربة: وش يخليها ضربة، قبل ما يقلب الأوراق. */
+export const HIT_RULE = `ضربة إذا المتوسط ${STUDIO.HIT_AVERAGE} وفوق`;
+
+/** كم اختيار يقول إن اللامع يبيع أكثر، بعد أول لعبة. */
+const TEACH_WANTED = 2;
+
+/** سطر الاختيار. أول لعبة: وش المربعات، لأنه يختار عليها. وبعدها كم مرة اللامع. */
+export function chooseLine({ games, big, costs }: { games: number; big: boolean; costs: string | null }): string {
+  if (games > 0 && games <= TEACH_WANTED) return 'الجمهور يبي اللامع: يبيع مرة ونص';
+  if (big) return 'لو ضربت يرجع الكيس';
+  return costs === null ? 'المربعات مهامها، وفريقك تحت' : `لو فشلت ${costs}`;
+}
 
 /** اللوحة كلها بجملة وحدة، لقارئ الشاشة. */
 export function verdictText(verdict: Verdict, review: Pick<Review, 'unfinished' | 'offSkill'>): string {
   const { net, cause } = verdict;
-  return `${net < 0 ? 'خسّرتك' : 'ربّحتك'} ${money(Math.abs(net))}${net < 0 && cause ? ':' : ''} ${plateText(verdict, review)}`;
+  return `${net < 0 ? 'خسّرتك' : 'ربّحتك'} ${money(Math.abs(net))}${cause ? (net < 0 ? ':' : '،') : ''} ${plateText(verdict, review)}`;
 }
 
 /** تحت السنين في الإفلاس: «19 ضربة، وصنعت جهازك» أو «باقي قطعتين على جهازك». */

@@ -271,7 +271,7 @@ describe('كلام الحساب والنهاية', () => {
 
   test('سطر النتيجة: ربّحتك، أو خسّرتك ومعها السبب بالعدد', () => {
     expect(verdictText({ net: 260, cause: null }, none)).toBe('ربّحتك 260 ألف مع اللي بيجيك');
-    expect(verdictText({ net: 12, cause: 'critics' }, none)).toBe('ربّحتك 12 ألف مع اللي بيجيك'); // ما ضربت وربّحت: ما نقول خسّرت
+    expect(verdictText({ net: 12, cause: 'critics' }, none)).toBe('ربّحتك 12 ألف، ما ضربت: النقاد ما اتفقوا عليها'); // ربّحت بدون ضربة: يعرف وش كان ناقصه
     expect(verdictText({ net: -90, cause: 'late' }, { unfinished: 3, offSkill: 1 })).toBe('خسّرتك 90 ألف: ما لحقت 3 مهام');
     expect(verdictText({ net: -90, cause: 'offSkill' }, { unfinished: 0, offSkill: 2 })).toBe('خسّرتك 90 ألف: مهمتين من غير أهلها');
     expect(verdictText({ net: -90, cause: 'critics' }, none)).toBe('خسّرتك 90 ألف: النقاد ما اتفقوا عليها');

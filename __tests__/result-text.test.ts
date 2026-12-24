@@ -2,7 +2,7 @@
 import { fitMoney } from '../src/ui/numbers';
 import { pipLayout, bigPipLayout } from '../src/ui/pipLayout';
 import type { Skill } from '../src/engine/project';
-import { causeText, chaseText, verdictText } from '../src/ui/words';
+import { causeText, chaseText, chooseLine, plateText, verdictText } from '../src/ui/words';
 
 test('السبب تحت المبلغ', () => {
   const review = { unfinished: 15, offSkill: 2 };
@@ -14,6 +14,20 @@ test('السبب تحت المبلغ', () => {
 test('ضربة خسّرته: ما نلوم النقاد ولا الطاولة', () => {
   const review = { unfinished: 0, offSkill: 0 };
   expect(verdictText({ net: -20, cause: null }, review)).toBe('خسّرتك 20 ألف مع اللي بيجيك');
+});
+
+test('ربّحت بدون ضربة: يقول وش كان ناقصها', () => {
+  expect(plateText({ net: 160, cause: 'late' }, { unfinished: 2, offSkill: 0 })).toBe('ما ضربت: ما لحقت مهمتين');
+  expect(plateText({ net: 365, cause: null }, { unfinished: 0, offSkill: 0 })).toBe('مع اللي بيجيك');
+});
+
+test('أول اختيار يشرح المربعات، وبعده اللامع، وبعده التكلفة', () => {
+  const line = (games: number, costs: string | null = null, big = false) => chooseLine({ games, big, costs });
+  expect(line(0)).toBe('المربعات مهامها، وفريقك تحت');
+  expect([line(1), line(2)]).toEqual(Array(2).fill('الجمهور يبي اللامع: يبيع مرة ونص'));
+  expect(line(3)).toBe(line(0));
+  expect(line(9, '−60 ألف')).toBe('لو فشلت −60 ألف');
+  expect(line(9, '−60 ألف', true)).toBe('لو ضربت يرجع الكيس');
 });
 
 test('كم باقي على رقمه', () => {

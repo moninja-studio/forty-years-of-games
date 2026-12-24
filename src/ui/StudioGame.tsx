@@ -247,6 +247,7 @@ export function StudioGame() {
             settlement={run.settlement!}
             last={run.outcome !== null}
             final={making.final}
+            teach={run.shelf.slice(0, -1).every((g) => !g.hit)}
             onNext={leaveReview}
           />
         </View>
