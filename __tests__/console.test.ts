@@ -2,8 +2,8 @@
 import { CONSOLE, RESEARCH, STUDIO, TAIL } from '../src/data/balance';
 import { balancedGenre, fullManager, playRun, spendAllManager, timelyResearch } from '../src/engine/bots';
 import { consoleSales, salesFor, wantedSales } from '../src/engine/project';
-import { billOf, buyCentre, buyPart, checkPart, chooseGenre, createRun, eraAt, incomeOf, monthAt, nextGame, nextPart, outlook, yearAt, type Run } from '../src/engine/run';
-import { bonusText, CONSOLE_GOAL, consoleLabel, PART_GIVES, partDone, partShort, partTitle } from '../src/ui/words';
+import { billOf, buyCentre, buyPart, checkPart, chooseGenre, createRun, END_MONTH, eraAt, incomeOf, monthAt, nextGame, nextPart, outlook, yearAt, type Run } from '../src/engine/run';
+import { bonusText, CONSOLE_GOAL, consoleLabel, endLine, PART_GIVES, partDone, partFor, partTitle, shortText } from '../src/ui/words';
 import { fromYear, plainCover, play, range, shopWhen } from './play';
 
 /** في الدكّان من سنة معيّنة ومعه المركز وكذا قطعة. */
@@ -156,6 +156,7 @@ describe('نصوص الوثيقة بالحرف', () => {
   test('الهدف، وأنت شايل الكيس، وبعد الشراء', () => {
     const [chip, screen, speaker, pad] = CONSOLE.PARTS;
     expect([CONSOLE_GOAL, partTitle(screen), PART_GIVES]).toEqual(['اجمع 4 قطع، واصنع جهازك', 'الشاشة لجهازك', 'ألعابك تبيع 3٪ أكثر']);
+    const partShort = (part: typeof screen, short: number) => `${shortText(short)} ${partFor(part)}`; // السطرين مثل ما ينقرون على اللوحة
     expect([partShort(screen, 120), partShort(chip, 5), partShort(speaker, 1250), partShort(pad, 1255), partShort(pad, 90)]).toEqual([
       'ناقصك 120 ألف للشاشة', 'ناقصك 5 ألف للمعالج', 'ناقصك 1.25 مليون للسماعة', 'ناقصك 1.26 مليون ليد التحكم', 'ناقصك 90 ألف ليد التحكم',
     ]);
@@ -163,4 +164,15 @@ describe('نصوص الوثيقة بالحرف', () => {
     expect([1, 2, 4].map((n) => bonusText(n).replace(/[‎‏]/g, ''))).toEqual(['+3٪ جهازك', '+6٪ جهازك', '+12٪ جهازك']);
     expect(consoleSales(200, 2)).toBe(212);
   });
+});
+
+test('لافتة النهاية تجاوب عن الهدف: صنعت جهازك، أو كم باقي', () => {
+  const at = (parts: number) => endLine({ month: END_MONTH, parts });
+  expect([4, 3, 2, 1, 0].map(at)).toEqual([
+    'وصلت 2008، وصنعت جهازك',
+    'وصلت 2008، وباقي قطعة على جهازك',
+    'وصلت 2008، وباقي قطعتين على جهازك',
+    'وصلت 2008، وباقي 3 قطع على جهازك',
+    'وصلت 2008، وباقي 4 قطع على جهازك',
+  ]);
 });

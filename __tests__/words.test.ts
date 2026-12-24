@@ -6,17 +6,17 @@ import { money } from '../src/ui/numbers';
 
 describe('لوحة الدورة: «يغيب» أو «تغيب» حسب اللي راح', () => {
   test('كل اسم مؤنث بصيغة المؤنث، وكل اسم مذكر بصيغة المذكر', () => {
-    for (const n of FEMALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, true, 'تغيب الشغلة الجاية، وترجع بنجمة']);
-    for (const n of MALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, false, 'يغيب الشغلة الجاية، ويرجع بنجمة']);
+    for (const n of FEMALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, true, 'تغيب اللعبة الجاية، وترجع بنجمة']);
+    for (const n of MALE_NAMES) expect([n, isFemale(n), awayHint([n], false)]).toEqual([n, false, 'يغيب اللعبة الجاية، ويرجع بنجمة']);
   });
 
   test('قبل آخر لعبة يقول إنه يغيب عنها، بدل ما يوعد بنجمة ما تلحق تفيد', () => {
-    expect(trainHint(false)).toBe('يغيب شغلة وحدة، ويرجع بنجمة وراتب أعلى');
+    expect(trainHint(false)).toBe('يغيب لعبة، ويرجع بنجمة وراتب أعلى');
     expect(trainHint(true)).toBe('يغيب عن آخر لعبة');
   });
 
   test('اثنين مع بعض: جمع', () => {
-    expect(awayHint(['نورة', 'خالد'], false)).toBe('يغيبون شغلة وحدة، ويرجعون بنجمة');
+    expect(awayHint(['نورة', 'خالد'], false)).toBe('يغيبون لعبة، ويرجعون بنجمة');
   });
 
   test('اللي راح قبل آخر لعبة: ما نوعده بنجمة، نفس اللي قلناه قبل ما يروح', () => {

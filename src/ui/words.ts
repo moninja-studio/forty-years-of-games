@@ -15,7 +15,7 @@ export function isFemale(name: string): boolean {
  * ونجمته ما تلحق تفيد في هذي الجولة. نقولها بدل ما يدفع 60 ويكتشفها. ومثلها الراتب: كل نجمة تزيده لين آخر الجولة.
  */
 export function trainHint(lastGame: boolean): string {
-  return lastGame ? 'يغيب عن آخر لعبة' : 'يغيب شغلة وحدة، ويرجع بنجمة وراتب أعلى';
+  return lastGame ? 'يغيب عن آخر لعبة' : 'يغيب لعبة، ويرجع بنجمة وراتب أعلى';
 }
 
 /** وأنت شايل مرشّح: وش يزيد عليك كل شهر لو وظّفته. */
@@ -49,8 +49,8 @@ export function placeHint(name: string): string {
 export function awayHint(names: readonly string[], lastGame: boolean): string {
   const verb = names.length > 1 ? 'يغيبون' : isFemale(names[0]) ? 'تغيب' : 'يغيب';
   if (lastGame) return `${verb} عن آخر لعبة`;
-  if (names.length > 1) return 'يغيبون شغلة وحدة، ويرجعون بنجمة';
-  return `${verb} الشغلة الجاية، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
+  if (names.length > 1) return 'يغيبون لعبة، ويرجعون بنجمة';
+  return `${verb} اللعبة الجاية، و${isFemale(names[0]) ? 'ترجع' : 'يرجع'} بنجمة`;
 }
 
 /**
@@ -127,10 +127,16 @@ export const PART_GIVES = `ألعابك تبيع ${Math.round(CONSOLE.SALES_BONU
 export const shortText = (short: number): string => `ناقصك ${money(short < 1000 ? short : Math.ceil(short / 10) * 10)}`;
 /** «ليد التحكم»: سطر لحاله تحت النقص، وإلا ينكسر على 320. */
 export const partFor = (part: ConsolePart): string => PART_NAME[part.id].to;
-export const partShort = (part: ConsolePart, short: number): string => `${shortText(short)} ${partFor(part)}`;
 
 /** بعد الشراء. parts = كم صار عنده. */
 export const partDone = (parts: number): string => (parts >= PARTS ? 'جهازك جاهز!' : `ركّبت ${PART_NAME[CONSOLE.PARTS[parts - 1].id].name}! ${parts} من ${PARTS}`);
+
+/** لافتة النهاية: وين وصل، ووش صار بجهازه. الجهاز هو الهدف، فالنهاية لازم تجاوب عنه. */
+export function endLine({ month, parts }: Pick<Run, 'month' | 'parts'>): string {
+  const left = PARTS - parts;
+  const mine = left <= 0 ? 'وصنعت جهازك' : `وباقي ${left === 1 ? 'قطعة' : left === 2 ? 'قطعتين' : `${left} قطع`} على جهازك`;
+  return `وصلت ${yearAt(month)}، ${mine}`;
+}
 
 /** الضربة وعددها: ضربة، ضربتين، 3 إلى 10 ضربات، ومن 11 ترجع مفرد («12 ضربة»). الرقم نفسه مكتوب كبير جنبها. */
 export function hitsWord(hits: number): string {

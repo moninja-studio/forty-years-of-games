@@ -76,8 +76,12 @@ const HINT_BAG = 40;
 const HERO_MAX = 156;
 /** «المركز لك!»: يقعد أطول من الرفض. */
 const NEWS_MS = 3400;
+/** هدف الجولة ينقال مرة وحدة، والغلاف يطير معه: ياخذ وقته لين ينقرا. */
+const GOAL_MS = 6000;
 /** مكان مسك الكيس ينزل عن الصندوق كذا: 36 + 12 = 48 على أصغر شاشة. ما تحته شي ينلمس. */
 const GRAB_BELOW = 12;
+/** أقل عرض للوحة يوسع عنوانها الكبير وجنبه المقعد. */
+const BOARD_ROOMY = 180;
 const BAG = 58;
 /** كل لمبة ورا الثانية، ومدة طيرانها، وحجمها. */
 const LAMP_GAP_MS = 130;
@@ -263,7 +267,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   /** كلام قصير على اللوحة: ليش ما انقبل، أو وش صار بعد التوسعة. */
   const [notice, setNotice] = useState<{ text: string; more?: string; ms: number; engine?: number } | null>(() =>
     // أول زيارة للتوظيف، والثانية تعرّفه بهدفه
-    run.jobs === 2 && run.parts === 0 ? { text: CONSOLE_GOAL, ms: NEWS_MS } : null,
+    run.jobs === 2 && run.parts === 0 ? { text: CONSOLE_GOAL, ms: GOAL_MS } : null,
   );
   const [spent, setSpent] = useState<{ id: number; amount: number } | null>(null);
 
@@ -724,7 +728,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     if (gap && look.risk !== 'none') return gapText(gap); // الخطر ياخذ السطر الثاني
     if (canTrain && !choice) return `دورة ${money(RUN.TRAIN_COST)}`; // هو بيدك: السعر أهم من «اسحب»
     if (trainees.length && !lift) return 'في الدورة';
-    return L.tight ? 'اسحب موظف هنا' : 'اسحب موظف للدورة';
+    return 'اسحب موظف هنا';
   };
   const boardHint = () => {
     if (notice) return notice.more;
@@ -820,6 +824,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
   };
 
   const seat = L.tight ? 36 : trainees.length > 1 ? 46 : 56;
+  /** اللوحة قصيرة، أو ضيقة (360): كلامها بالمقاس الصغير، وإلا يطلع من حدودها. */
+  const cramped = L.tight || L.boardW < BOARD_ROOMY;
   const halfSeat = L.tight ? 32 : 46;
   const bagSpot = L.tight ? 44 : 62;
   const expandW = L.tight ? 108 : 124;
@@ -960,12 +966,12 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             ) : (
               <>
             <View style={styles.boardText}>
-              <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, L.tight && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, hero && styles.boardHero, (buying?.part || lifted || (hiring && W < 390)) && !L.tight && styles.boardPart, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
+              <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, cramped && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, hero && styles.boardHero, (buying?.part || lifted || (hiring && W < 390)) && !L.tight && styles.boardPart, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
                 {boardTitle()}
               </Text>
               {/* وأنت شايل موظف للدورة، الخطر ياخذ مكان الشرح. إلا «يغيب عن آخر لعبة»: هذا يبقى */}
               {(notice === null || !!newsMore) && !(ready && look.risk !== 'none' && !(canTrain && lastGame)) && !(warn && look.risk !== 'none') && (
-                <Text style={[styles.boardHint, L.tight && styles.boardHintSmall]}>
+                <Text style={[styles.boardHint, cramped && styles.boardHintSmall]}>
                   {boardHint()}
                 </Text>
               )}

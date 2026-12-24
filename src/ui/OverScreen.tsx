@@ -14,7 +14,7 @@ import { finalLayout, Shelf, Sidewalk, sidewalkLayout } from './Shelf';
 import { Backdrop } from './ShopParts';
 import { stageLayout, type Rect } from './stage';
 import { AWNING_H, COLORS, FONTS, LINE, MOTION, SHOP, USE_NATIVE_DRIVER, hardShadow } from './theme';
-import { goalText, gradeTitle, hitsLabel, hitsWord } from './words';
+import { endLine, goalText, gradeTitle, hitsLabel, hitsWord } from './words';
 
 interface Props {
   run: Run;
@@ -202,7 +202,7 @@ function Finished({ run, screenH, flyFrom, onNewRun }: Props) {
               <Text style={[styles.title, L.tight && styles.titleSmall, plain && styles.inkText]}>{gradeTitle(hits)}</Text>
               {grade === 'legend' && <Stars stars={1} max={1} size={L.tight ? 20 : 28} color={COLORS.onBrand} />}
             </View>
-            <Text testID="reached" style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>وصلت {yearAt(run.month)}</Text>
+            <Text testID="reached" style={[styles.years, L.tight && styles.yearsSmall, plain && styles.inkText]}>{endLine(run)}</Text>
           </View>
         </Animated.View>
         <View style={styles.center}>
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: FONTS.display, fontSize: 32, lineHeight: 42, color: COLORS.onBrand },
   titleSmall: { fontSize: 23, lineHeight: 28 },
   years: { marginTop: -4, marginBottom: 4, fontFamily: FONTS.text, fontSize: 15, lineHeight: 21, color: COLORS.onBrand },
-  yearsSmall: { marginTop: -4, marginBottom: 1, fontSize: 13, lineHeight: 15 },
+  yearsSmall: { marginTop: -1, marginBottom: 1, fontSize: 13, lineHeight: 15 },
   burst: { position: 'absolute', left: '50%', zIndex: 3, pointerEvents: 'none' },
 
   crew: { flexDirection: 'row', justifyContent: 'space-evenly' },

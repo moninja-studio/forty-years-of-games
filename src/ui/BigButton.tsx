@@ -108,7 +108,7 @@ export function ExpandButton({ price, rent, desks, cash, locked, early, look, wi
           )}
           <View style={styles.row}>
             {locked && <LockIcon size={15} color={COLORS.ink} />}
-            <Text style={[styles.expandText, early && styles.earlyText, !!need && styles.expandWarned]}>{early ? early[0] : `وسّع ${price} ألف`}</Text>
+            <Text style={[styles.expandText, locked && styles.lockedPrice, early && styles.earlyText, !!need && styles.expandWarned]}>{early ? early[0] : `وسّع ${price} ألف`}</Text>
           </View>
           <Text style={[styles.rent, locked && styles.lockedText, !!need && styles.rentWarned]}>{early ? early[1] : `إيجاره ${rent} في الشهر`}</Text>
           {need && <Warning look={look} testID="expand-risk" />}
@@ -137,6 +137,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   expandText: { fontFamily: FONTS.display, fontSize: 19, lineHeight: 25, color: COLORS.ink },
+  // القفل جنبها ياخذ مكان: سطر واحد على أضيق زر
+  lockedPrice: { fontSize: 14, lineHeight: 21 },
   earlyText: { fontSize: 15, lineHeight: 22 },
   rent: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 17, color: COLORS.inkSoft },
   lockedText: { color: COLORS.ink },
