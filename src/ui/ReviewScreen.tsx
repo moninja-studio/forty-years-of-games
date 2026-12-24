@@ -449,6 +449,8 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
   /** نص كل خانة (من اليسار). */
   const cellX = [inner - sideW / 2, inner / 2, sideW / 2];
   const digits = W < 360 ? 23 : 27;
+  /** «+1.03 مليون» أطول من خانتها: أصغر من البداية، عشان ما ينط المقاس وسط العد. */
+  const salesDigits = settlement.sales >= 1000 ? Math.round(digits * 0.78) : digits;
   return (
     <View style={styles.root} testID="review" onStartShouldSetResponder={() => counting} onResponderGrant={skip}>
       <Backdrop hq={hq} year={year} floor={BIG_BUTTON_H + 26} dado={tight ? 96 : 128} />
@@ -517,12 +519,12 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
           <Animated.View style={[{ width: sideW, opacity: step === 'cards' ? 0 : 1, transform: [{ scale: shine.interpolate({ inputRange: [0, 0.4, 1], outputRange: [1, 1.12, 1], extrapolate: 'clamp' }) }] }]}>
             <View style={[styles.face, styles.paper, boosted && styles.boosted]}>
               <Text style={styles.cellLabel}>المبيعات</Text>
-              <Money testID="sales" value={sales} size={digits} color={COLORS.ink} plus />
+              <Money testID="sales" value={sales} size={salesDigits} color={COLORS.ink} plus />
             </View>
             {target !== null && (
-              <View testID="sales-target" style={[styles.target, sales >= target && styles.targetMet]}>
-                {sales >= target ? <CheckIcon size={13} color={COLORS.onBrand} /> : <AlertIcon size={13} />}
-                <Text style={[styles.targetText, sales >= target && styles.targetTextMet]}>لازم {target} ألف</Text>
+              <View testID="sales-target" style={[styles.target, W < 375 && styles.targetSmall, sales >= target && styles.targetMet]}>
+                {sales >= target ? <CheckIcon size={W < 375 ? 11 : 13} color={COLORS.onBrand} /> : <AlertIcon size={W < 375 ? 11 : 13} />}
+                <Text numberOfLines={1} style={[styles.targetText, W < 375 && styles.targetTextSmall, sales >= target && styles.targetTextMet]}>لازم {target} ألف</Text>
               </View>
             )}
           </Animated.View>
@@ -550,7 +552,7 @@ export function ReviewScreen({ project, genre, name, year, month, hq, seats, scr
               ))}
             </View>
             <View style={[styles.face, styles.paper]}>
-              <Text style={[styles.cellLabel, W < 360 && styles.cellLabelSmall]} numberOfLines={1}>
+              <Text style={[styles.cellLabel, W < 375 && styles.cellLabelSmall]} numberOfLines={1}>
                 {billText(settlement)}
               </Text>
               <Money testID="salaries" value={-bill} size={digits} color={COLORS.ink} />
@@ -682,6 +684,9 @@ const styles = StyleSheet.create({
     borderColor: COLORS.ink,
     backgroundColor: COLORS.card,
   },
+  // «لازم 744 ألف» سطر واحد في خانة 320 و360
+  targetSmall: { gap: 2, paddingHorizontal: 4 },
+  targetTextSmall: { fontSize: 11 },
   targetMet: { backgroundColor: COLORS.brand },
   targetText: { fontFamily: FONTS.text, fontSize: 13, lineHeight: 18, color: COLORS.ink },
   targetTextMet: { color: COLORS.onBrand },

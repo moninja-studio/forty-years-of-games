@@ -16,12 +16,16 @@ import { COLORS, COVER_TONES, ERA_NAME, FONTS, GENRE_NAME, LINE, MOTION, SHOP, S
 
 const linear = Easing.linear;
 
-/** ينزل من فوق، ويقعد stay، ويطلع. onLand لحظة ما يوصل. */
-function useDrop(delay: number, stay: number, onLand: () => void) {
+/** طلعة سريعة: تخلص قبل ما الجهاز يطلع من الرف (HERO.wait في Console.tsx). */
+const LEAVE_MS = 200;
+
+/** ينزل من فوق، ويقعد stay، ويطلع. onLand لحظة ما يوصل. leave = فيه لحظة أكبر تبي نفس المكان: يطلع فوراً (أو ما ينزل أصلاً). */
+function useDrop(delay: number, stay: number, leave: boolean, onLand: () => void) {
   const t = useRef(new Animated.Value(0)).current;
   const burst = useRef(new Animated.Value(0)).current;
   const [gone, setGone] = useState(false);
   const land = useRef(onLand);
+  const cancel = useRef(() => {});
   useEffect(() => {
     const go = (toValue: number, duration: number, easing: (n: number) => number) => Animated.timing(t, { toValue, duration, easing, useNativeDriver: USE_NATIVE_DRIVER });
     const rest = Animated.sequence([Animated.delay(stay), go(0, 260, Easing.in(Easing.quad))]);
@@ -31,14 +35,20 @@ function useDrop(delay: number, stay: number, onLand: () => void) {
       Animated.timing(burst, { toValue: 1, duration: 1500, easing: linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
     }, delay + 230);
     fall.start(({ finished }) => finished && rest.start((end) => end.finished && setGone(true)));
-    return () => {
+    cancel.current = () => {
       clearTimeout(boom);
       fall.stop();
       rest.stop();
     };
+    return cancel.current;
     // مرة وحدة
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (!leave) return;
+    cancel.current();
+    Animated.timing(t, { toValue: 0, duration: LEAVE_MS, easing: Easing.in(Easing.quad), useNativeDriver: USE_NATIVE_DRIVER }).start(() => setGone(true));
+  }, [leave, t]);
   return { t, burst, gone };
 }
 
@@ -83,8 +93,8 @@ const SHORT_UP = 12;
  * العصر الجديد ينزل على شكل لعبته (فلوبي، أو علبة قرص): على ملصقها السنة واسم العصر، والجديد فيه (التخصص والنوع والمهام الأطول).
  * room = ارتفاع الرف: ما تزيد عنه. وإذا كان أقصر من BANNER_MIN: السنة على اليمين، واسم العصر والجديد جنبها.
  */
-export function EraBanner({ from, era, year, width, room, onLand }: { from: Era; era: Era; year: number; width: number; room: number; onLand(): void }) {
-  const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, () => {
+export function EraBanner({ from, era, year, width, room, leave, onLand }: { from: Era; era: Era; year: number; width: number; room: number; leave: boolean; onLand(): void }) {
+  const { t, burst, gone } = useDrop(MOTION.eraDelay, MOTION.eraStay, leave, () => {
     feel.era(era.id);
     onLand();
   });
@@ -182,8 +192,8 @@ function DeskMark({ fresh, order, size }: { fresh: boolean; order: number; size:
 }
 
 /** «المحل لك!» أو «الدور لك!»: لافتة معلّقة تنزل فوق الرف (خشب للمحل، وحديد للدور)، وعليها مكاتبك: اللي كان عندك واللي زاد. */
-export function MoveInSign({ hq, before, after, width, room, onLand }: { hq: number; before: number; after: number; width: number; room: number; onLand(): void }) {
-  const { t, burst, gone } = useDrop(260, MOTION.dealStay, () => {
+export function MoveInSign({ hq, before, after, width, room, leave, onLand }: { hq: number; before: number; after: number; width: number; room: number; leave: boolean; onLand(): void }) {
+  const { t, burst, gone } = useDrop(260, MOTION.dealStay, leave, () => {
     feel.sign(hq);
     onLand();
   });

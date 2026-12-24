@@ -12,6 +12,7 @@ import { averageText, signed } from './numbers';
 import type { Rect } from './stage';
 import { TaskSquare } from './TaskTile';
 import { COLORS, COVER_TONES, FONTS, LINE, MOTION, SHOP, SKILL_NAME, USE_NATIVE_DRIVER, fixture, hardShadow } from './theme';
+import { walkGap } from './walkGap';
 
 const GAP = 7;
 const POST = 9;
@@ -370,10 +371,11 @@ export function Sidewalk({ games, width, layout, flyFrom }: { games: readonly Sh
   const { cols, cover } = layout;
   const { tag, land, last } = useLanding(games.length, !!flyFrom);
   const rows = Math.ceil(games.length / cols);
+  const gap = walkGap(width, cols, cover);
   return (
     <View testID="shelf" style={{ width, gap: 6 }}>
       {Array.from({ length: rows }, (_, r) => (
-        <View key={r} style={[styles.walkRow, { zIndex: last >= r * cols && last < (r + 1) * cols ? 1 : 0 }]}>
+        <View key={r} style={[styles.walkRow, { gap, zIndex: last >= r * cols && last < (r + 1) * cols ? 1 : 0 }]}>
           {games.slice(r * cols, (r + 1) * cols).map((game, c) => {
             const i = r * cols + c;
             return (
@@ -463,6 +465,6 @@ const styles = StyleSheet.create({
     boxShadow: hardShadow(2),
   },
   stampText: { fontFamily: FONTS.display, color: COLORS.onBrand },
-  walkRow: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
+  walkRow: { flexDirection: 'row', justifyContent: 'center' },
   walkTag: { marginTop: -2 },
 });

@@ -649,6 +649,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
     }
     const had = hqOf(run).desks;
     if (expand(run) !== 'ok') return;
+    setHero(null); // لافتة المقر تنزل نفس المكان: الجهاز يرجع للرف
     feel.walls();
     shakeAll();
     spend(bigger.price);
@@ -881,8 +882,8 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
               },
             }}
           />
-          {eraBefore !== eraNow && !opening && <EraBanner from={eraBefore} era={eraNow} year={yearAt(run.month)} width={inner} room={shelf.height} onLand={shakeAll} />}
-          {opening && <MoveInSign hq={run.hq} before={opening.desks} after={desks.length} width={inner} room={shelf.height} onLand={shakeAll} />}
+          {eraBefore !== eraNow && !opening && <EraBanner from={eraBefore} era={eraNow} year={yearAt(run.month)} width={inner} room={shelf.height} leave={hero !== null} onLand={shakeAll} />}
+          {opening && <MoveInSign hq={run.hq} before={opening.desks} after={desks.length} width={inner} room={shelf.height} leave={hero !== null} onLand={shakeAll} />}
         </View>
 
         <View style={[styles.wall, { height: L.board }, choosing && styles.wallUp]}>
@@ -893,7 +894,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             style={[
               styles.board,
               L.tight && styles.boardTight,
-              L.tight && (bagging || !!notice?.engine) && styles.boardSnug,
+              ((L.tight && bagging) || !!notice?.engine) && styles.boardSnug,
               { width: L.boardW, height: L.board, opacity: dimBoard ? 0.5 : 1, transform: [{ scale: boardPop }] },
               boardTarget && styles.boardReady,
               boardTarget && over === 'board' && styles.boardOver,
@@ -959,7 +960,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
             ) : (
               <>
             <View style={styles.boardText}>
-              <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, L.tight && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, hero && styles.boardHero, (buying?.part || lifted) && !L.tight && styles.boardPart, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
+              <Text testID={warn ? 'last-desk' : undefined} style={[styles.boardTitle, L.tight && styles.boardTitleSmall, !!newsMore && styles.boardNews, L.tight && !!newsMore && styles.boardNewsSmall, hero && styles.boardHero, (buying?.part || lifted || (hiring && W < 390)) && !L.tight && styles.boardPart, warn && styles.boardWarn, warn && L.tight && styles.boardWarnSmall]} numberOfLines={warn ? 2 : hiring ? 1 : undefined}>
                 {boardTitle()}
               </Text>
               {/* وأنت شايل موظف للدورة، الخطر ياخذ مكان الشرح. إلا «يغيب عن آخر لعبة»: هذا يبقى */}
@@ -981,7 +982,7 @@ export function ShopScreen({ run, screenH, flyFrom, showHint, onFirstHire, showB
                 {over === 'board' ? <Bag price={RESEARCH.PRICE} size={bagSpot} short={!canBag} /> : <MachineShade level={1} size={bagSpot * 0.56} color={canBag ? COLORS.glow : SHOP.steel} hole={COLORS.ink} />}
               </Animated.View>
             )}
-            {notice?.engine && <MachineArrives level={notice.engine} size={L.tight ? 28 : 46} />}
+            {notice?.engine && <MachineArrives level={notice.engine} size={L.tight || W < 370 ? 28 : W < 390 ? 34 : 46} />}
             {/* آخر مكتب: التخصص الناقص نفسه اللي على المكتب، عشان الكلام والمكان ينربطون */}
             {warn && <TaskSquare skill={warn.skill} size={L.tight ? 30 : 36} />}
             <View ref={seatRef} style={[styles.seats, !showSeats && styles.hidden, warn && styles.gone]}>

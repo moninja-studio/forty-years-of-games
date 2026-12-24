@@ -5,6 +5,7 @@ import { monthsOf } from '../engine/project';
 import { incomeOf, sellingGames, type ShelfGame } from '../engine/run';
 import { coverHeight, GameCover } from './GameCover';
 import { feel } from './feel';
+import { firstTime } from './fresh';
 import { moneyParts, useCountTo } from './numbers';
 import { useRunnerVersion, type ProjectRunner } from './runner';
 import { CalendarPage } from './ShopParts';
@@ -43,19 +44,19 @@ export function WorkColumn({ runner, start, cash, shelf, layout, pad, lesson }: 
   /** كل شهر فيه دخل: عملة من كل غلاف. */
   const coin = useRef(new Animated.Value(1)).current;
   const [teaching, setTeaching] = useState(false);
-  const first = useRef(lesson);
+  /** أول شهر فيه دخل بس: السطر والصوت مرة وحدة، مو مع كل شهر. */
+  const [first] = useState(() => firstTime(lesson));
   useEffect(() => {
-    if (!earned || !first.current) return;
-    first.current = false;
+    if (!first(earned > 0)) return;
+    setTeaching(true);
     const t = setTimeout(feel.firstIncome, MOTION.income * COIN_LANDS);
     return () => clearTimeout(t);
-  }, [earned]);
+  }, [earned, first]);
   useEffect(() => {
     if (!earned) return;
-    if (lesson) setTeaching(true);
     coin.setValue(0);
     Animated.timing(coin, { toValue: 1, duration: MOTION.income, easing: Easing.linear, useNativeDriver: USE_NATIVE_DRIVER }).start();
-  }, [coin, earned, lesson]);
+  }, [coin, earned]);
   useEffect(() => {
     if (!teaching) return;
     const t = setTimeout(() => setTeaching(false), LINE_MS);
